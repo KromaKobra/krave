@@ -210,8 +210,8 @@ bool Project::load(const QUrl &url)
     }
     if (version < kFormatVersion) {
         setError(tr("%1 is an older project format (%2); this build reads format %3 "
-                    "only. Convert it with tools/migrate_v2_to_v3.py, which writes a "
-                    "new file and leaves the original alone.")
+                    "only. An older copy of Krave's source has a converter for it, "
+                    "tools/migrate_v2_to_v3.py.")
                      .arg(QFileInfo(path).fileName())
                      .arg(version)
                      .arg(kFormatVersion));

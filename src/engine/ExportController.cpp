@@ -6,6 +6,7 @@
 #include "SpectrumEngine.h"
 
 #include <FfmpegLocator.h>
+#include <H264Encoder.h>
 
 #include <QAnimationDriver>
 #include <QFile>
@@ -30,7 +31,7 @@ namespace {
 /// frames). Large enough to keep the encoder fed, small enough to bound memory.
 constexpr qint64 kWriteHighWaterMark = 32 * 1024 * 1024;
 
-constexpr auto kCanvasUrl = "qrc:/qt/qml/krave/VisualizerCanvas.qml";
+constexpr auto kCanvasUrl = "qrc:/qt/qml/krave/canvas/VisualizerCanvas.qml";
 
 /// Advances the Qt animation clock by exactly one output frame at a time.
 ///
@@ -251,12 +252,7 @@ QStringList ExportController::buildFfmpegArgs() const
              << QStringLiteral("-profile:v") << QStringLiteral("3")
              << QStringLiteral("-pix_fmt") << QStringLiteral("yuv422p10le");
     } else {
-        args << QStringLiteral("-c:v") << QStringLiteral("libx264")
-             << QStringLiteral("-preset") << QStringLiteral("medium")
-             << QStringLiteral("-crf") << QString::number(m_quality)
-             // yuv420p rather than the default yuv444p: some players and most
-             // hardware decoders will not touch 4:4:4 H.264.
-             << QStringLiteral("-pix_fmt") << QStringLiteral("yuv420p");
+        args << m_h264Arguments;
     }
 
     if (withAudio) {
@@ -286,6 +282,15 @@ bool ExportController::startProcess()
     connect(m_process, &QProcess::bytesWritten, this, [this](qint64) {
         // The pipe has drained enough; pick the render loop back up.
         if (m_paused && m_process->bytesToWrite() < kWriteHighWaterMark / 2) {
+            m_paused = false;
+            m_frameTimer.start();
+        }
+    });
+
+    connect(m_process, &QProcess::finished, this, [this] {
+        // A process that is gone drains nothing, so a loop waiting for it would wait for
+        // good. Restarted, it finds out why and says so.
+        if (m_paused) {
             m_paused = false;
             m_frameTimer.start();
         }
@@ -343,6 +348,17 @@ bool ExportController::start(const QUrl &outputUrl)
         return false;
     }
 
+    if (m_videoCodec != QLatin1String("prores")) {
+        m_h264Arguments = ffmpeg::h264Arguments(m_quality, QSize(m_width, m_height));
+        if (m_h264Arguments.isEmpty()) {
+            fail(tr("The ffmpeg on this computer can't make an H.264 video at %1×%2. Choose "
+                    "ProRes, or install an ffmpeg that includes libx264.")
+                     .arg(m_width)
+                     .arg(m_height));
+            return false;
+        }
+    }
+
     m_lastError.clear();
     Q_EMIT lastErrorChanged();
 
@@ -387,16 +403,16 @@ void ExportController::renderNextFrame()
         return;
     }
 
+    if (m_process->state() != QProcess::Running) {
+        fail(tr("ffmpeg exited unexpectedly: %1")
+                 .arg(QString::fromUtf8(m_process->readAllStandardError()).trimmed()));
+        return;
+    }
+
     // Back off while ffmpeg catches up rather than queueing unbounded frames.
     if (m_process->bytesToWrite() >= kWriteHighWaterMark) {
         m_paused = true;
         m_frameTimer.stop();
-        return;
-    }
-
-    if (m_process->state() != QProcess::Running) {
-        fail(tr("ffmpeg exited unexpectedly: %1")
-                 .arg(QString::fromUtf8(m_process->readAllStandardError()).trimmed()));
         return;
     }
 

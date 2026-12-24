@@ -43,5 +43,5 @@ ShaderEffect {
     property real maskInvert: pass.node && pass.node.maskInvert ? 1 : 0
     property real maskOn: pass.node && pass.node.maskEnabled ? 1 : 0
 
-    fragmentShader: "qrc:/qt/qml/krave/shaders/blur_separable.frag.qsb"
+    fragmentShader: "qrc:/qt/qml/krave/canvas/shaders/blur_separable.frag.qsb"
 }

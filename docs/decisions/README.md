@@ -76,6 +76,7 @@ All three concern rendered pixels, which no test looks at — see
 | # | Decision | Pinned by |
 |---|---|---|
 | [0023](0023-the-editor-is-built-on-quilt.md) | The editor is built on Quilt, and duplicates nothing it has | `tst_ui`: `loadsWithoutWarnings`, `everyPropertyHasARow` |
+| [0024](0024-cpp-in-src-qml-in-gui.md) | C++ in `src/`, QML in `gui/`, and the canvas a module of its own | `tst_canvas` |
 
 ---
 

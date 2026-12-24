@@ -29,7 +29,7 @@ An organising node that *encloses* a subgraph (like transform and blur) needs ex
 
 ## The checklist
 
-### 1 · `src/app/Node.h` — declare the class
+### 1 · `src/document/Node.h` — declare the class
 
 Subclass the right base. Declare each setting as:
 
@@ -46,12 +46,12 @@ here rather than duplicating it. Look at `TransformNode`'s and `BlurNode`'s head
 standard — they state what the node does, what it costs, and what it deliberately cannot
 do.
 
-### 2 · `src/app/Node.cpp` — constructor
+### 2 · `src/document/Node.cpp` — constructor
 
 Set the `tr()` display name and any default overrides (e.g. `SpectrumNode` sets
 `m_sizeH = 0.5`). Audio sources also implement `analysisParams()` and `applyFrame()`.
 
-### 3 · `src/app/NodePorts.cpp` — the table row
+### 3 · `src/document/NodePorts.cpp` — the table row
 
 ```cpp
 { QStringLiteral("mytype"),
@@ -67,11 +67,11 @@ carefully — [ADR-0004](../decisions/0004-connections-keyed-by-port-name.md). M
 `required` only if the node is useless without it —
 [ADR-0009](../decisions/0009-required-marks-data-dependencies.md).
 
-### 4 · `src/app/NodeGraph.cpp` — the factory
+### 4 · `src/document/NodeGraph.cpp` — the factory
 
 One branch in `createNode()`. There is no fallback: an unknown type returns `nullptr`.
 
-### 5 · `src/app/RenderList.{h,cpp}` — only for enclosing nodes
+### 5 · `src/document/RenderList.{h,cpp}` — only for enclosing nodes
 
 **Skip this unless your node wraps a subgraph.** Transform and blur each needed a stack in
 `Entry`, pushed before descending and popped after, plus a member in `operator==` so
@@ -81,21 +81,21 @@ Read [4 · render-list](../4-code/render-list.md) and
 [ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md) before adding a
 third — the flat-list argument only holds for operations that distribute over a group.
 
-### 6 · `src/app/qml/layers/XLayerView.qml` — only if it draws
+### 6 · `gui/canvas/XLayerView.qml` — only if it draws
 
 Build on `LayerFrame`. Remember **`frame.width`/`frame.height` are the canvas**, not the
 layer box, and all geometry arrives normalized 0..1 —
 [ADR-0019](../decisions/0019-normalized-geometry.md).
 
-**Do not import `krave` or touch a context property here.** The `layers/` subtree is
+**Do not import `krave` or touch a context property here.** `gui/canvas/` is
 deliberately self-contained so `ExportController` can instantiate `VisualizerCanvas.qml`
 standalone.
 
-### 7 · `src/app/qml/VisualizerCanvas.qml` — dispatch
+### 7 · `gui/canvas/VisualizerCanvas.qml` — dispatch
 
 A `case` in the `typeId` switch plus a `Component`. Only needed if the node draws.
 
-### 8 · `src/app/qml/layers/LayerFrame.qml` — only for enclosing nodes
+### 8 · `gui/canvas/LayerFrame.qml` — only for enclosing nodes
 
 Both node-adding commits touched this. An enclosing node needs its stack consumed here —
 transforms fold into `composedMatrix()`, effects feed the `BlurChain` and rebind
@@ -106,7 +106,7 @@ transforms fold into `composedMatrix()`, effects feed the `BlurChain` and rebind
 Without one, the node already gets the shared rows: its name, and placement and compositing
 if it draws. Write a file when it has settings of its own.
 
-Create `src/app/qml/panels/inspectors/XInspector.qml`:
+Create `gui/inspectors/XInspector.qml`:
 
 ```qml
 import QtQuick
@@ -134,25 +134,25 @@ Then add **one line** to the `inspectors` table in `PropertyPanel.qml`:
 mytype: "XInspector",
 ```
 
-The rows are in [4 · qml-kit](../4-code/qml-kit.md#property-rows--panelsinspectorsrowqml). Use `visible:` for
+The rows are in [4 · qml-kit](../4-code/qml-kit.md#property-rows--inspectorsrowqml). Use `visible:` for
 rows that depend on a switch. Give every row a one-line `info`; reserve `details` for
 genuinely subtle ones.
 
 If your node is not a `VisualNode` but still needs placement, carry your own rows for it the
 way `TransformInspector` and `BlurInspector` do.
 
-### 10 · `src/app/CMakeLists.txt` — **the step everybody misses**
+### 10 · `gui/CMakeLists.txt` — **the step everybody misses**
 
-Add every new `.qml` to `app_qml_files`. **There is no glob.** Omitting it is the single
+Add every new `.qml` to its list, or to the one in `gui/canvas/CMakeLists.txt` for a layer view. **There is no glob.** Omitting it is the single
 easiest way to break this build, and the error is not obvious.
 
 New shaders go in the `qt_add_shaders` block — see
 [add-a-shader-effect](add-a-shader-effect.md).
 
-### 11 · `src/app/qml/NodeTypes.qml` — presentation
+### 11 · `gui/graph/NodeTypes.qml` — presentation
 
 Add `{typeId, title, label, icon, hint}`. `icon` names a glyph: one of Quilt's, or a path you
-add to `theme/Glyphs.js`. This file is **presentation only** — ports and creatability live in the C++ table
+add to `gui/theme/Glyphs.js`. This file is **presentation only** — ports and creatability live in the C++ table
 ([ADR-0003](../decisions/0003-port-table-in-cpp.md)) — and
 `tst_ui::everyPropertyHasARow` fails if the type has no entry.
 
@@ -189,8 +189,6 @@ writable property has a row**, and that each row edits the node and can be reset
 
 - **An example project.** Both commits updated
   `examples/SyrexAttemptv3-lightweight.mvproj`. `everyExampleProjectLoads` then covers it.
-- **`tools/migrate_v2_to_v3.py`**, if old files should map onto the new type (`4e40c67`
-  touched it).
 
 ---
 

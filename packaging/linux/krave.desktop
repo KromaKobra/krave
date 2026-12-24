@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Krave
+GenericName=Music Visualizer
+Comment=Build music visualizers and export them as video
+Exec=krave
+Icon=krave
+Terminal=false
+Categories=AudioVideo;AudioVideoEditing;
+Keywords=music;audio;visualizer;spectrum;video;export;
+StartupNotify=true
+# This file's own name is what matters on Wayland: src/app/main.cpp passes "krave" to
+# setDesktopFileName(), and a window whose app id matches no entry gets a blank icon.
+# StartupWMClass is the same link on X11.
+StartupWMClass=krave

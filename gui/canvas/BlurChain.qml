@@ -152,7 +152,7 @@ Item {
             property real maskInvert: chain.node && chain.node.maskInvert ? 1 : 0
             property real maskOn: chain.node && chain.node.maskEnabled ? 1 : 0
 
-            fragmentShader: "qrc:/qt/qml/krave/shaders/chroma_split.frag.qsb"
+            fragmentShader: "qrc:/qt/qml/krave/canvas/shaders/chroma_split.frag.qsb"
         }
     }
 }

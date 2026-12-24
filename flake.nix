@@ -14,7 +14,7 @@
     {
       packages = forAllSystems (system: pkgs: {
         default = self.packages.${system}.krave;
-        krave = pkgs.callPackage ./nix/package.nix { };
+        krave = pkgs.callPackage ./packaging/nix/package.nix { };
       });
 
       apps = forAllSystems (system: pkgs: {

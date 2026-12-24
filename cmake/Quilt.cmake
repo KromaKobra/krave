@@ -23,6 +23,11 @@ set_property(CACHE KRAVE_QUILT PROPERTY STRINGS auto source)
 
 include(FetchContent)
 
+# Give unpacked files the time they were unpacked, so a new version is rebuilt.
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+
 if(KRAVE_QUILT STREQUAL "auto" AND NOT FETCHCONTENT_SOURCE_DIR_QUILT)
     find_package(Quilt ${quilt_version} CONFIG QUIET)
 

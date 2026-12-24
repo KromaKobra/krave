@@ -48,7 +48,7 @@ Item {
             loader.shownType = node.typeId
             const file = root.inspectors[node.typeId]
                 ?? (node.posX !== undefined ? "LayerInspector" : "NodeInspector")
-            loader.setSource("inspectors/" + file + ".qml", { node: node })
+            loader.setSource("../inspectors/" + file + ".qml", { node: node })
         }
     }
 

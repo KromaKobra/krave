@@ -1,6 +1,6 @@
 # ADR-0012 — Blend modes exploit premultiplied source-over; `multiply` is not offered
 
-**Status:** Accepted · **Source:** commit `e8749d7`, `src/app/shaders/blend_add.frag`, `blend_screen.frag` · **Pinned by:** **none** — see below
+**Status:** Accepted · **Source:** commit `e8749d7`, `gui/canvas/shaders/blend_add.frag`, `blend_screen.frag` · **Pinned by:** **none** — see below
 
 ## Context
 

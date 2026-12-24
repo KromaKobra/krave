@@ -2,11 +2,11 @@
     // Build tasks, referenced as preLaunchTask from launch.json.
     //
     // Each task delegates to the platform's build script rather than calling
-    // cmake directly, because on neither host is the toolchain simply on PATH:
+    // cmake directly, because the toolchain is not simply on PATH everywhere:
     //   Windows - cmake and ninja live inside the VS Build Tools, and Ninja
     //             needs the MSVC environment (scripts/build.ps1 handles both).
-    //   Linux   - the toolchain comes from the flake, so the script re-execs
-    //             itself inside `nix develop` when cmake is missing.
+    //   Linux   - it is, on Fedora and Arch; the script says what to install
+    //             if not, and uses the flake on a Nix machine.
     //
     // "type": "shell" with per-platform command strings is what keeps one task
     // list working on both; VS Code picks the branch matching the host.

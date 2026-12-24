@@ -1,6 +1,6 @@
 # 4 · The render list — how draw order is derived
 
-**Sources:** `src/app/RenderList.h`, `src/app/RenderList.cpp`, `src/app/qml/VisualizerCanvas.qml`, `src/app/qml/layers/LayerFrame.qml`, `tests/tst_graph.cpp`
+**Sources:** `src/document/RenderList.h`, `src/document/RenderList.cpp`, `gui/canvas/VisualizerCanvas.qml`, `gui/canvas/LayerFrame.qml`, `tests/tst_graph.cpp`
 
 There is no layer index anywhere in Krave. **Layering is a consequence of topology**, and
 this file is the derivation.
@@ -179,7 +179,7 @@ This one file demonstrates three things at once: **the node list is a set, not a
 
 ## What QML does with it
 
-`CanvasStage.qml:110` passes `nodeGraph.renderList` into `VisualizerCanvas.layers`. The
+`CanvasStage.qml:111` passes `nodeGraph.renderList` into `VisualizerCanvas.layers`. The
 `Repeater` sets `z: index` so index 0 is furthest back, and a `Loader` switches on
 `layerObject.typeId` to one of four components — `spectrum`, `background`, `text`,
 `image` — with `default: return null`, because only visual nodes reach a render list at

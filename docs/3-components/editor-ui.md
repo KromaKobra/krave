@@ -1,6 +1,6 @@
 # 3 · The editor UI
 
-**Sources:** `src/app/qml/Main.qml`, `src/app/qml/shell/*.qml`, `src/app/qml/panels/*.qml`, `src/app/qml/panels/inspectors/*.qml`, `src/app/qml/graph/*.qml`, `src/app/qml/controls/*.qml`
+**Sources:** `gui/Main.qml`, `gui/shell/*.qml`, `gui/panels/*.qml`, `gui/inspectors/*.qml`, `gui/graph/*.qml`, `gui/controls/*.qml`
 
 The windows: what instantiates what, and how the node editor works. Every control and the
 docking are [Quilt](https://github.com/KromaKobra/quilt)'s

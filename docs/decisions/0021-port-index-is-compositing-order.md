@@ -1,6 +1,6 @@
 # ADR-0021 — Port index *is* compositing order
 
-**Status:** Accepted · **Source:** `src/app/NodePorts.cpp:9-13` · **Pinned by:** `mergeDrawsItsBackgroundArmFirst`, `aMergesTwoEdgesSurviveAsDistinctPorts`
+**Status:** Accepted · **Source:** `src/document/NodePorts.cpp:9-13` · **Pinned by:** `mergeDrawsItsBackgroundArmFirst`, `aMergesTwoEdgesSurviveAsDistinctPorts`
 
 ## Context
 

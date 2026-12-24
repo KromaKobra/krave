@@ -8,25 +8,27 @@
 
 ```bash
 ./scripts/build.sh --test
-# or, inside the dev shell:
+# or:
 ctest --preset linux-debug
 ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pattern
 ./build/linux-debug/bin/tst_graph                                      # one binary
 ./build/linux-debug/bin/tst_graph cyclesAreRejected                    # one case
 ```
 
-## The five targets
+## The seven targets
 
 | Target | Links | Platform plugin | Cases |
 |---|---|---|---|
-| `tst_fft` | `mvcore` | none needed | 13 |
-| `tst_graph` | `mvapp` | `offscreen` | 26 |
-| `tst_project` | `mvapp` | `offscreen` | 17 |
-| `tst_session` | `mvapp` | none — `QTEST_GUILESS_MAIN` | 6 |
-| `tst_ui` | `kraveui` | `offscreen` | 12 |
+| `tst_fft` | `krave_core` | none needed | 13 |
+| `tst_h264` | `krave_core` | none needed | 4 |
+| `tst_graph` | `krave_document` | `offscreen` | 26 |
+| `tst_project` | `krave_document` | `offscreen` | 17 |
+| `tst_session` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 6 |
+| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 1 |
+| `tst_ui` | `krave_gui` | `offscreen` | 13 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
-they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and the Nix sandbox.
+they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
 `tst_project` also gets `MV_EXAMPLES_DIR` and smoke-loads every bundled `.mvproj`.
 
 They are kept as two separate binaries "so a broken flatten and a broken round-trip report
@@ -43,7 +45,7 @@ temporary folder, so it neither reads nor changes your own panel layout.
 
 ## The suite as an executable spec
 
-The 74 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 80 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -63,6 +65,13 @@ without opening the file.
 | `windowLengthSetsResolutionContinuously` | zero-padding, not rounding |
 | `unresolvableLowBandsAreFlagged` | `activeFrom` |
 | `bandNormalizationFlattensWithoutCrushingDynamics` | auto-gain lifts without pinning |
+
+### `tst_h264` — 4 cases
+
+Which encoder an MP4 export uses. The ffmpegs are shell scripts, one per kind of machine.
+
+`usesTheEncoderThisFfmpegHas` (both, only `libopenh264`, neither), `qualityReachesTheEncoder`,
+`theRealFfmpegWritesAVideo` (skips where there is none).
 
 ### `tst_graph` — 26 cases
 
@@ -103,7 +112,13 @@ of a node it read, so the graph must be consistent at that moment).
 `roundTrip`, `missingFileLoadsDefaults`, `malformedFileLoadsDefaults`,
 `unknownVersionIsIgnored`, `loadIsNotAnEdit`, `volumeIsClamped`.
 
-### `tst_ui` — 12 cases
+### `tst_canvas` — 1 case
+
+`drawsEveryVisualNodeByItself` loads the canvas in a program with **no Quilt and no editor in
+it**. That is the test: a file in `gui/canvas/` that imports either cannot load there, though
+it would in the app. → [ADR-0024](../decisions/0024-cpp-in-src-qml-in-gui.md)
+
+### `tst_ui` — 13 cases
 
 | Test | Invariant |
 |---|---|
@@ -117,12 +132,14 @@ of a node it read, so the graph must be consistent at that moment).
 | `deleteRemovesTheNodeOnShow`, `renamingOpensTheGraphPanel` | the keyboard, end to end |
 | `closedPanelsCanBeBroughtBack` | the layout is remembered, and there is a way back from an empty one |
 | `theCanvasSurvivesBeingPoppedOut` | blur chain included; the new window has the shortcuts |
-| `poppedOutPanelsAreLockedDuringAnExport` | **skips without a display**: exporting needs a GPU API the offscreen platform lacks |
+| `poppedOutPanelsAreLockedDuringAnExport` | **skips without a display**: exporting needs a GPU API the offscreen platform lacks. Makes an MP4 where ffmpeg can |
+| `anExportEndsWhenFfmpegDies` | with its message, rather than at "Rendering…" for good. **Skips without a display** too |
 
-To run that last one, on a hidden X display:
+To run those last two, on a hidden X display:
 
 ```bash
-QT_QPA_PLATFORM=xcb xvfb-run ./build/linux-debug/bin/tst_ui poppedOutPanelsAreLockedDuringAnExport
+QT_QPA_PLATFORM=xcb xvfb-run ./build/linux-debug/bin/tst_ui \
+    poppedOutPanelsAreLockedDuringAnExport anExportEndsWhenFfmpegDies
 ```
 
 ---
@@ -159,13 +176,11 @@ test in it.
 Debug through side effects instead: bind a value to a visible `Text`, flip a colour, or
 change an opacity. For shaders, write the channel you care about straight to `fragColor`.
 
-`qmllint` is in the dev shell.
+`qmllint` comes with Qt (`qt6-qtdeclarative-devel` on Fedora, `qt6-declarative` on Arch).
 
 ### C++
 
-`gdb` and `lldb` are in the dev shell. In VS Code use the **CodeLLDB** configs — they read
-`build/<preset>/dev.env` for the Qt environment, which is why a debug session finds the QML
-modules without VS Code being launched from the shell. See
+In VS Code use the **CodeLLDB** configs. See
 [build-and-run](build-and-run.md#vs-code--vscodium).
 
 `qWarning` **does** work, and the codebase uses it for every recoverable load problem —
@@ -193,12 +208,12 @@ a terminal when loading a suspect project; the warnings are the diagnostic.
 
 ### Export
 
-One test exports a clip, but nothing checks the picture. Check by hand: export a short clip, confirm frame 0 matches
-the preview at the same timestamp, and confirm cancelling mid-render leaves no partial
-file.
+One test exports a clip, but nothing checks the picture. Check by hand: export a short clip,
+confirm frame 0 matches the preview at the same timestamp, and confirm cancelling mid-render
+leaves no partial file.
 
-> A frozen progress bar with no error usually means ffmpeg stalled past the 32 MiB
-> write high-water mark — there is no watchdog. Cancel and check ffmpeg's stderr.
+> A frozen progress bar with no error means ffmpeg is still running but has stopped reading.
+> There is no watchdog for that. Cancel and try the same file with ffmpeg by hand.
 
 ---
 

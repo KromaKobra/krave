@@ -1,6 +1,6 @@
 # ADR-0002 — An audio edge selects a source; it does not carry numbers
 
-**Status:** Accepted · **Source:** `src/app/Node.h:28-48` · **Pinned by:** `chainedSeparatorsBothResolveToTheSameAudioRoot`, `unconnectedSeparatorsAreNotAnalyzed`, `oneOutputFeedsManyInputs`
+**Status:** Accepted · **Source:** `src/document/Node.h:28-48` · **Pinned by:** `chainedSeparatorsBothResolveToTheSameAudioRoot`, `unconnectedSeparatorsAreNotAnalyzed`, `oneOutputFeedsManyInputs`
 
 ## Context
 

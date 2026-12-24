@@ -1,7 +1,7 @@
 import QtQuick
 import Quilt.Controls
 
-import "../../controls"
+import "../controls"
 
 // One property of a node, as a row of the inspector.
 //

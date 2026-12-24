@@ -1,3 +1,5 @@
+<img src="assets/logo-512.png" alt="" width="96">
+
 # Krave
 
 A desktop music visualizer creator tool: import a track, wire up a
@@ -36,7 +38,7 @@ matches what you are doing.
 | Work on a subsystem | [3 · Components](docs/3-components/) |
 | Look up an exact value | [4 · Code](docs/4-code/) |
 | Add a node type | [guides/add-a-node-type](docs/guides/add-a-node-type.md) |
-| Know *why* something is so | [decisions/](docs/decisions/README.md) — 23 ADRs |
+| Know *why* something is so | [decisions/](docs/decisions/README.md) — 24 ADRs |
 | Avoid the traps | [4 · qt-quirks](docs/4-code/qt-quirks.md) |
 
 ## Requirements
@@ -44,7 +46,7 @@ matches what you are doing.
 | | |
 |---|---|
 | Qt | 6.8+ with **Quick, QuickControls2, Multimedia, Concurrent, ShaderTools** and private Gui headers |
-| Compiler | MSVC 2022+ (verified on Build Tools 2026, toolset 14.51) or GCC 13+ / Clang 17+ |
+| Compiler | GCC 13+ or Clang 17+ |
 | CMake | 3.21+, Ninja |
 | ffmpeg | on `PATH`, or set `MV_FFMPEG` to its full path |
 
@@ -53,57 +55,43 @@ ffmpeg is required for both import and export — it is the decoder as well as t
 The UI kit, Quilt, is fetched by the first configure, which therefore needs the network and
 `git`. See [where Quilt comes from](docs/guides/build-and-run.md#where-quilt-comes-from).
 
-## Build
+## Install
 
-### Linux / Nix
-
-The flake pins the whole toolchain, so nothing needs to be installed globally.
+On **Fedora** and **Arch**, build a package from a checkout. It puts Krave in the launcher.
 
 ```bash
-nix build           # -> ./result/bin/krave, ffmpeg baked onto its PATH
-nix run             # build and launch
+# Fedora
+sudo dnf install rpm-build
+sudo dnf builddep packaging/fedora/krave.spec
+rpmbuild -bb --build-in-place packaging/fedora/krave.spec
+sudo dnf install ~/rpmbuild/RPMS/x86_64/krave-[0-9]*.rpm
+
+# Arch
+cd packaging/arch && makepkg -si
 ```
 
-For day-to-day work there is a build script, which re-execs itself inside `nix develop`
-when cmake is not on `PATH`:
+Windows and NixOS are not supported yet. The build files for them are here, and untested.
+
+## Build
+
+To work on Krave rather than install it:
 
 ```bash
-./scripts/build.sh                  # debug build
+./scripts/build.sh                  # debug build; says what to install if something is missing
 ./scripts/build.sh --config release
 ./scripts/build.sh --test           # build then run ctest
 ./scripts/build.sh --run            # build then launch
 ./scripts/build.sh --clean
 ```
 
-Or drive the presets by hand from inside the shell:
-
-```bash
-nix develop
-cmake --preset linux-debug && cmake --build --preset linux-debug && ctest --preset linux-debug
-./build/linux-debug/bin/krave
-```
-
-An in-tree binary must be launched **from inside the shell** — it is not wrapped, so it
-finds Qt's plugins and QML modules only through the environment the shell exports. The
-`nix build` output is wrapped and runs anywhere.
-
-### Windows
-
-`cmake` and `ninja` ship inside the VS Build Tools and are usually not on `PATH`, and Ninja
-needs the MSVC environment. The build script handles all of that:
-
-```bash
-pwsh ./scripts/build.ps1
-pwsh ./scripts/build.ps1 -Config Release -Test
-```
-
-Full build notes, VS Code / VSCodium setup and the preset table:
+Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
 **[guides/build-and-run](docs/guides/build-and-run.md)**.
 
 ## Using it
 
 ```bash
-./build/linux-debug/bin/krave        # build/Debug/bin/krave.exe on Windows
+krave                                # installed
+./build/linux-debug/bin/krave        # from the build folder
 ```
 
 - **Import audio** (`Ctrl+I`) loads mp3/wav/flac/aac/m4a/ogg. A waveform, a time ruler and
@@ -122,7 +110,7 @@ Full build notes, VS Code / VSCodium setup and the preset table:
 - **Save / Save as…** writes a `.mvproj` (format version 3). It stores the nodes, their
   properties, their positions and their connections, plus the canvas settings — and
   deliberately **no audio path**, so projects stay portable as reusable templates. Older
-  files are rejected; `tools/migrate_v2_to_v3.py` converts them.
+  files are rejected.
 - The editor **reopens where you left it** — last project, last track, volume. That state
   lives in `session.json` under the platform config directory, *not* in the project.
 - **Export video…** (`Ctrl+E`) renders offscreen at the chosen resolution and pipes frames
@@ -136,14 +124,20 @@ export, `Ctrl+Q` quit, `F2` rename and `Del` delete the selected node.
 ## Layout
 
 ```
-src/core/     mvcore — Qt Core only, no GUI. Decode, FFT, analysis, tool discovery.
-src/app/      the document model (mvapp) + the engines + the Qt Quick application
-  qml/        Main, VisualizerCanvas, singletons, graph/, layers/, panels/, shell/, theme/, controls/
-  shaders/    the four fragment shaders
-cmake/        where Quilt comes from
-tests/        ctest suites: FFT/analyzer, graph topology, project round-tripping, session, the editor
-docs/         the C4 documentation tree
-tools/        migrate_v2_to_v3.py
+gui/            all the QML: Main, shell/, panels/, inspectors/, graph/, controls/, theme/
+  canvas/       the picture itself, which the preview and the exporter share; shaders/
+src/            all the C++
+  core/         decode, FFT, analysis, finding ffmpeg. Qt Core only
+  document/     the nodes, the graph, the project file, the session
+  engine/       playback, live analysis, export
+  app/          main.cpp
+packaging/      linux/ (launcher entry), fedora/, arch/, nix/
+assets/         the logo
+cmake/          where Quilt comes from
+examples/       projects to open
+scripts/        build.sh, build.ps1
+tests/          one program per library, and one for the whole editor
+docs/           the C4 documentation tree
 ```
 
 See [2 · Containers](docs/2-containers/README.md) for what links what and why.

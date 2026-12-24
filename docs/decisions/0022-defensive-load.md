@@ -1,6 +1,6 @@
 # ADR-0022 — A slightly wrong file opens and is fixable, rather than being refused
 
-**Status:** Accepted · **Source:** `src/app/NodeGraph.h:132-134`, `NodeGraph.cpp:477-541` · **Pinned by:** `loadingAFileWithoutAnOutputSynthesizesOne`, `loadingAFileWithAnInvalidConnectionDropsOnlyThatEdge`, `everyExampleProjectLoads`
+**Status:** Accepted · **Source:** `src/document/NodeGraph.h:130-132`, `NodeGraph.cpp:477-541` · **Pinned by:** `loadingAFileWithoutAnOutputSynthesizesOne`, `loadingAFileWithAnInvalidConnectionDropsOnlyThatEdge`, `everyExampleProjectLoads`
 
 ## Context
 

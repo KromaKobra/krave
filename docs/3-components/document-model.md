@@ -1,8 +1,8 @@
 # 3 · The document model
 
-**Sources:** `src/app/Node.*`, `src/app/NodePorts.*`, `src/app/NodeGraph.*`, `src/app/RenderList.*`, `src/app/Project.*`, `src/app/Session.*`
+**Sources:** `src/document/Node.*`, `src/document/NodePorts.*`, `src/document/NodeGraph.*`, `src/document/RenderList.*`, `src/document/Project.*`, `src/document/Session.*`
 
-The `mvapp` library: what a project *is*, in memory and on disk. Headless — no Quick, no
+The `krave_document` library: what a project *is*, in memory and on disk. Headless — no Quick, no
 Multimedia — so all of it is testable without a window.
 
 ---
@@ -183,8 +183,6 @@ project shareable.
   cannot distinguish "created" from "already there".
 - **Nothing validates property values.** Enum strings fall back silently; numeric ranges
   are inspector-only. A loaded file bypasses both.
-- **`autoLayout()`'s grid constants are duplicated in `tools/migrate_v2_to_v3.py`** with no
-  shared source.
 
 ---
 

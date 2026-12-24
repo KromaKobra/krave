@@ -65,7 +65,7 @@ class ExportController : public QObject
     Q_PROPERTY(bool includeAudio MEMBER m_includeAudio NOTIFY settingsChanged)
     /// "h264" or "prores". ProRes is only valid in a .mov container.
     Q_PROPERTY(QString videoCodec MEMBER m_videoCodec NOTIFY settingsChanged)
-    /// x264 quality, lower is better. Ignored for ProRes.
+    /// H.264 quality on x264's 0 to 51 scale, lower is better. Ignored for ProRes.
     Q_PROPERTY(int quality MEMBER m_quality NOTIFY settingsChanged)
 
 public:
@@ -145,6 +145,7 @@ private:
     int m_totalFrames = 0;
     double m_etaSeconds = -1.0;
     QString m_outputPath;
+    QStringList m_h264Arguments; ///< Settled in start(): it takes running ffmpeg to know.
     QString m_statusText;
     QString m_lastError;
     bool m_spectrumWasRunning = false;

@@ -27,7 +27,7 @@ stdenv.mkDerivation (finalAttrs: {
   pname = "krave";
   version = "0.0.0";
 
-  src = nix-gitignore.gitignoreSource [ "nix/" "flake.nix" "flake.lock" ] ./..;
+  src = nix-gitignore.gitignoreSource [ "packaging/nix/" "flake.nix" "flake.lock" ] ../..;
 
   nativeBuildInputs = [
     cmake

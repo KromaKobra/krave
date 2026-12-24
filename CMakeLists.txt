@@ -10,6 +10,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+# In folders named after the modules, which is how qmllint and qmlls look them up.
+set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 
 option(MV_BUILD_TESTS "Build the tests" ON)
 
@@ -33,8 +35,19 @@ qt_standard_project_setup(REQUIRES 6.8)
 
 include(cmake/Quilt.cmake)
 
+include(GNUInstallDirs)
+
+# src/ is the C++ and gui/ is the QML. In the order they build on each other; gui/ also
+# brings gui/canvas, the one part of it that src/engine uses.
 add_subdirectory(src/core)
+add_subdirectory(src/document)
+add_subdirectory(src/engine)
+add_subdirectory(gui)
 add_subdirectory(src/app)
+
+if(UNIX AND NOT APPLE)
+    add_subdirectory(packaging/linux)
+endif()
 
 if(MV_BUILD_TESTS)
     find_package(Qt6 6.8 QUIET COMPONENTS Test)

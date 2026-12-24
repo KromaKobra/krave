@@ -1,6 +1,6 @@
 # ADR-0003 — The port table lives in C++, not QML
 
-**Status:** Accepted · **Source:** commit `2599abb`, `src/app/NodePorts.h:55-58` · **Pinned by:** `portTableCoversEveryNodeType`, `portTableInvariantsHold`, `onlyDataDependenciesAreRequired`
+**Status:** Accepted · **Source:** commit `2599abb`, `src/document/NodePorts.h:55-58` · **Pinned by:** `portTableCoversEveryNodeType`, `portTableInvariantsHold`, `onlyDataDependenciesAreRequired`
 
 ## Context
 
@@ -21,7 +21,7 @@ The deciding argument is testability:
 > deletion cascade and link validation all read it, and all of them must run headless in
 > the tests with no QML engine anywhere."
 
-All four of those consumers are in `mvapp`, which links no Quick and no Multimedia and is
+All four of those consumers are in `krave_document`, which links no Quick and no Multimedia and is
 therefore fully testable. Moving the table to QML would make every one of them require a
 QML engine.
 

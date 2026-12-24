@@ -40,8 +40,8 @@ Krave as a single box in its world. Who uses it, what it talks to (ffmpeg, the
 filesystem), and **the founding idea that everything else follows from**. One page.
 
 ### [2 · Containers](2-containers/README.md)
-The linkable units — `mvcore`, `mvapp`, `kraveui`, the `krave` executable, Quilt, the
-ffmpeg subprocess — plus the **thread model** and what crosses each boundary.
+The linkable units — `krave_core`, `krave_document`, `krave_engine`, `krave_canvas`, `krave_gui`,
+the `krave` executable, Quilt, the ffmpeg subprocess — plus the **thread model** and what crosses each boundary.
 
 ### [3 · Components](3-components/)
 Inside each container. One document per subsystem, each carrying the end-to-end flows
@@ -71,7 +71,7 @@ The reference tier. Exhaustive, and the place to look up an exact value.
 | [qt-quirks](4-code/qt-quirks.md) | The Qt/QML constraints this codebase is shaped by |
 
 ### [Decisions](decisions/README.md)
-Twenty-three architecture decision records, mined from the commit history and the source
+Twenty-four architecture decision records, mined from the commit history and the source
 comments. Each states the context, the decision, its consequences, what would have to
 change to revisit it — and **the test that pins it**, where one exists.
 
@@ -96,7 +96,7 @@ here would create a second source of truth that silently rots.
 Every page opens with a `**Sources:**` line naming the files it describes. If those
 files change, that page is the one to check.
 
-**2. Decisions are pinned by tests.** The suite is 74 named cases, and the names are
+**2. Decisions are pinned by tests.** The suite is 80 named cases, and the names are
 invariants rather than descriptions — `analyzerSmoothingIsFrameRateIndependent`,
 `nodeIdsAreNotReusedAfterDeletion`, `projectFileContainsNoAudioPath`. Each ADR names
 the test enforcing it. Break the decision and `ctest` says so; the failing name leads
@@ -125,7 +125,7 @@ rather than silently corrected, because fixing them is a code change:
   into the band gains by `layoutBands()`, but it is not in `setParams`'s relayout
   trigger set (`SpectrumAnalyzer.cpp:52-70`). Looks like a live bug.
 - **A stalled ffmpeg wedges an export silently.** Once the 32 MiB write high-water mark
-  pauses the frame loop, only `QProcess::bytesWritten` resumes it. There is no
-  watchdog, so the symptom is a frozen progress bar with no error.
+  pauses the frame loop, it waits for ffmpeg to read or to exit. One that does neither is
+  waited for without end: there is no watchdog, so the symptom is a frozen progress bar.
 - **`AudioEngine`, `SpectrumEngine` and `ExportController` have next to no tests.** `tst_ui`
-  runs them behind the editor and exports one clip, and that case skips without a display.
+  runs them behind the editor and exports one clip, and the export cases skip without a display.

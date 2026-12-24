@@ -1,6 +1,6 @@
 # 1 · Context — Krave in its world
 
-**Sources:** `README.md`, `src/app/main.cpp`, `src/core/AudioBuffer.h`, `src/core/FfmpegLocator.cpp`, `src/app/Session.h`, `src/app/Project.h`
+**Sources:** `README.md`, `src/app/main.cpp`, `src/core/AudioBuffer.h`, `src/core/FfmpegLocator.cpp`, `src/document/Session.h`, `src/document/Project.h`
 
 The highest zoom level: Krave as one box, and everything outside it.
 
@@ -120,7 +120,7 @@ This separation is deliberate and is the thing most often gotten wrong by newcom
 | **`session.json`** | What to reopen on launch: last project, last track, playback volume. Lives under the platform config dir (`~/.config/kroma/Krave/` on Linux). | No — it is about *this machine*. |
 | **Exported video** | Output. Never read back. | — |
 
-From `src/app/Session.h:9-16`: a `.mvproj` is a portable template, while "the track,
+From `src/document/Session.h:9-16`: a `.mvproj` is a portable template, while "the track,
 and where the volume was left, belong to this machine's session rather than to the
 document." That split is what lets you hand someone a project file without also
 handing them your music library.
@@ -139,7 +139,7 @@ Knowing the boundary saves time before you start building something that was rul
 | Blurring two overlapping layers *together* | Convolution does not distribute over a group. You get `blur(A) over blur(B)`. Blur each arm before the Merge instead. | [ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md) |
 | Video backgrounds | Not implemented. | — |
 | Zoom in the graph editor | Not implemented, but cheap — `content.scale` plus a division in two helpers. | [3 · editor-ui](../3-components/editor-ui.md) |
-| Opening pre-v3 project files | Rejected with a message naming `tools/migrate_v2_to_v3.py`. | [ADR-0018](../decisions/0018-no-in-app-migration.md) |
+| Opening pre-v3 project files | Rejected, with a message naming the converter an older copy of the source has. | [ADR-0018](../decisions/0018-no-in-app-migration.md) |
 | Any command-line flag | `main.cpp` does no argument parsing at all. See *Known discrepancies* in the [docs index](../README.md#known-discrepancies). | — |
 
 Removed when the layer stack became a graph, and recoverable from git: the **particle
@@ -151,5 +151,5 @@ node).
 ## Where to go next
 
 - **[2 · Containers](../2-containers/README.md)** — how the one box above splits into
-  `mvcore`, `mvapp`, the executable and the ffmpeg subprocess, and the thread model.
+  libraries, the executable and the ffmpeg subprocess, and the thread model.
 - **[decisions/](../decisions/README.md)** — why any of this is the way it is.

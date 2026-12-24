@@ -2,9 +2,8 @@
 #
 # Configure and build on Linux. The counterpart to scripts/build.ps1.
 #
-# If cmake is not on PATH and this is a Nix machine, the script re-execs itself
-# inside `nix develop`, so it works from a bare terminal as well as from inside
-# the dev shell.
+# Builds with the compiler and the Qt your distribution packages; without them it says
+# what to install. docs/guides/build-and-run.md has the list for Fedora and for Arch.
 #
 #   ./scripts/build.sh                  # debug build
 #   ./scripts/build.sh --config release
@@ -26,7 +25,7 @@ while [[ $# -gt 0 ]]; do
         --clean)  clean=1; shift ;;
         --test)   test=1; shift ;;
         --run)    run=1; shift ;;
-        -h|--help) sed -n '2,14p' "${BASH_SOURCE[0]}"; exit 0 ;;
+        -h|--help) sed -n '2,12p' "${BASH_SOURCE[0]}"; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -37,14 +36,26 @@ case "$config" in
     *) echo "Unknown config: $config (expected debug or release)" >&2; exit 2 ;;
 esac
 
-# Toolchain comes from the flake. Re-enter it rather than asking the user to.
-if ! command -v cmake >/dev/null 2>&1 && command -v nix >/dev/null 2>&1; then
-    echo "cmake not on PATH - re-running inside 'nix develop'"
-    exec nix develop "$root" --command "${BASH_SOURCE[0]}" \
-        --config "$config" \
-        $([[ $clean == 1 ]] && echo --clean) \
-        $([[ $test  == 1 ]] && echo --test) \
-        $([[ $run   == 1 ]] && echo --run)
+whatToInstall() {
+    echo "To install everything Krave is built with:" >&2
+    echo "  Fedora:  sudo dnf builddep $root/packaging/fedora/krave.spec" >&2
+    echo "  Arch:    sudo pacman -S --needed base-devel cmake git ninja ffmpeg \\" >&2
+    echo "               qt6-base qt6-declarative qt6-multimedia qt6-shadertools" >&2
+    exit 1
+}
+
+if ! command -v cmake >/dev/null 2>&1; then
+    # On a Nix machine the toolchain comes from the flake, so re-run inside it.
+    if command -v nix >/dev/null 2>&1; then
+        echo "cmake not on PATH - re-running inside 'nix develop'"
+        exec nix develop "$root" --command "${BASH_SOURCE[0]}" \
+            --config "$config" \
+            $([[ $clean == 1 ]] && echo --clean) \
+            $([[ $test  == 1 ]] && echo --test) \
+            $([[ $run   == 1 ]] && echo --run)
+    fi
+    echo "cmake was not found." >&2
+    whatToInstall
 fi
 
 build_dir="$root/build/$preset"
@@ -61,12 +72,12 @@ cd "$root"
 # a missing Qt component) still writes the cache but never the generator output.
 # Keying on the cache would skip configure from then on, and every later build
 # would die on "loading 'build.ninja'" with the real error nowhere in sight.
-[[ -f "$build_dir/build.ninja" ]] || cmake --preset "$preset"
+[[ -f "$build_dir/build.ninja" ]] || cmake --preset "$preset" || whatToInstall
 cmake --build --preset "$preset"
 
-# The in-tree binary is not wrapped, so it needs the Qt plugin and QML import
-# paths the dev shell exports. Dump them where launch.json can pick them up as
-# an envFile -- VS Code's debug session does not inherit the shell otherwise.
+# What launch.json reads as its envFile, because VS Code's debug session does not inherit
+# the shell. Only a Nix shell has anything to say here: there the binary finds Qt's plugins
+# and QML through these variables. Everywhere else Qt is in the system's own folders.
 {
     for var in PATH LD_LIBRARY_PATH QT_PLUGIN_PATH QML2_IMPORT_PATH QML_IMPORT_PATH XDG_DATA_DIRS; do
         [[ -n ${!var:-} ]] && echo "$var=${!var}"
@@ -76,7 +87,7 @@ cmake --build --preset "$preset"
 echo "Build succeeded: $build_dir"
 
 if [[ $test == 1 ]]; then
-    ctest --output-on-failure --test-dir "$build_dir"
+    ctest --output-on-failure --test-dir "$build_dir" -j "$(nproc)"
     echo "Tests passed"
 fi
 

@@ -1,6 +1,6 @@
 # 3 · Rendering
 
-**Sources:** `src/app/qml/VisualizerCanvas.qml`, `src/app/qml/layers/*.qml`, `src/app/shaders/*.frag`, `src/app/RenderList.cpp`
+**Sources:** `gui/canvas/VisualizerCanvas.qml`, `gui/canvas/*.qml`, `gui/canvas/shaders/*.frag`, `src/document/RenderList.cpp`
 
 How an ordered list of nodes becomes a composited frame — identically in the preview and
 in the export.
@@ -46,7 +46,7 @@ All four layer views *are* `LayerFrame`s. Its structure is forced by a Qt behavi
 
 So **`LayerFrame`'s root spans the whole canvas** and places the actual layer in an inner
 box. This is why `frame.width` / `frame.height` mean *the canvas*, not the layer — the
-single most confusing thing about reading `layers/` until you know it.
+single most confusing thing about reading `gui/canvas/` until you know it.
 
 ```
 LayerFrame (canvas-sized)
@@ -200,7 +200,7 @@ the same decay per unit of *time*.
 - **`inactiveEdgeBars` must be honoured** in both the linear and radial paths, or the
   unresolvable low bands merge into one wide slab at each edge.
   → [ADR-0016](../decisions/0016-unresolvable-bands-are-flagged.md)
-- **Do not reach for a theme, or for Quilt, in a layer view.** The `layers/` subtree is deliberately
+- **Do not reach for a theme, or for Quilt, in a layer view.** `gui/canvas/` is deliberately
   import-free so the exporter can instantiate it standalone.
 
 ---

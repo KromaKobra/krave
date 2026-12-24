@@ -1,6 +1,6 @@
 # 4 · The QML kit — Quilt, the theme, and what Krave adds
 
-**Sources:** `cmake/Quilt.cmake`, `src/app/qml/theme/*`, `src/app/qml/Appearance.qml`, `Fonts.qml`, `NodeTypes.qml`, `GraphLayout.qml`, `src/app/qml/controls/*.qml` (5), `src/app/qml/shell/*.qml` (6), `src/app/qml/panels/inspectors/*Row.qml`
+**Sources:** `cmake/Quilt.cmake`, `gui/CMakeLists.txt`, `gui/theme/*`, `gui/graph/NodeTypes.qml`, `gui/graph/GraphLayout.qml`, `gui/controls/*.qml` (5), `gui/shell/*.qml` (6), `gui/inspectors/*Row.qml`
 
 Every control in the editor is [Quilt](https://github.com/KromaKobra/quilt)'s: buttons,
 fields, menus, tooltips, scroll bars, the inspector, the docking, the title bar. Krave has
@@ -26,7 +26,7 @@ particular to Krave.
 
 ---
 
-## The theme — `src/app/qml/theme/`
+## The theme — `gui/theme/`
 
 | File | What it holds |
 |---|---|
@@ -34,6 +34,7 @@ particular to Krave.
 | `KraveColors.qml` | Quilt's palette roles plus Krave's own: `stage`, `borderStrong`, `portVisual`, `portAudio`, `portMask`, and **`portColor(kind)`, the one switch on a kind string in the whole QML tree** |
 | `KraveLook.qml` | How parts are drawn: Quilt's own `QuiltLook` with two parts changed (`field`, `fieldLevel`), five added (`playButton`, `dialog`, `notice`, `nodeCard`, `tag`) and five text styles added (`mono`, `monoSmall`, `kicker`, `heading`, `hint`) |
 | `Glyphs.js` | The icons Quilt does not have, as 24×24 path data |
+| `Appearance.qml`, `Fonts.qml` | Singletons, below |
 
 `Main.qml` hands the theme to Quilt once, for every window. **To retune the app, edit
 `KraveTheme.qml`**; nothing downstream holds a hex value.
@@ -48,13 +49,13 @@ particular to Krave.
 
 | Singleton | Purpose |
 |---|---|
-| **`Appearance`** | Owns the theme. A singleton because the theme has to outlive every popped-out window |
-| **`Fonts`** | `sans` and `mono`: the best of each installed on this machine |
-| **`NodeTypes`** | `{typeId, title, label, icon, hint}` for the ten types. **Presentation only** |
-| **`GraphLayout`** | All node-editor geometry, as plain arithmetic |
+| **`Appearance`** (`theme/`) | Owns the theme. A singleton because the theme has to outlive every popped-out window |
+| **`Fonts`** (`theme/`) | `sans` and `mono`: the best of each installed on this machine |
+| **`NodeTypes`** (`graph/`) | `{typeId, title, label, icon, hint}` for the ten types. **Presentation only** |
+| **`GraphLayout`** (`graph/`) | All node-editor geometry, as plain arithmetic |
 
-They are **QML files**, not C++ types, registered by listing them in `app_qml_singletons`
-in `src/app/CMakeLists.txt` *and* writing `pragma Singleton` at the top. Both halves are
+They are **QML files**, not C++ types, registered by listing them in `gui_singletons`
+in `gui/CMakeLists.txt` *and* writing `pragma Singleton` at the top. Both halves are
 required.
 
 **`NodeTypes`: ports, creatability and drawability are NOT here** — they live in the C++
@@ -76,7 +77,7 @@ Add a node type and forget this file, and `tst_ui::everyPropertyHasARow` says so
 
 ---
 
-## Property rows — `panels/inspectors/*Row.qml`
+## Property rows — `inspectors/*Row.qml`
 
 One row edits one named property:
 
@@ -115,7 +116,7 @@ from it:
 
 ---
 
-## Krave's own controls — `src/app/qml/controls/`
+## Krave's own controls — `gui/controls/`
 
 | Control | What it is |
 |---|---|
@@ -131,7 +132,7 @@ from it:
 
 ---
 
-## Commands — `src/app/qml/shell/`
+## Commands — `gui/shell/`
 
 `Commands.qml` lists everything the user can tell the editor to do, once: its text, its
 keys and when it is available. Menus (`CommandItem`), the title bar's buttons and the

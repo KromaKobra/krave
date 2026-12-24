@@ -1,6 +1,6 @@
 # ADR-0009 — `required` marks data dependencies only
 
-**Status:** Accepted · **Source:** commit `a0ddfe4`, `src/app/NodePorts.h:33-41` · **Pinned by:** `onlyDataDependenciesAreRequired`
+**Status:** Accepted · **Source:** commit `a0ddfe4`, `src/document/NodePorts.h:33-41` · **Pinned by:** `onlyDataDependenciesAreRequired`
 
 ## Context
 

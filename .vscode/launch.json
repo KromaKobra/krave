@@ -12,10 +12,10 @@
     // install it from nixpkgs (vscode-extensions.vadimcn.vscode-lldb); the
     // marketplace build ships an unpatched prebuilt binary that will not run.
     //
-    // The in-tree binary is not wrapped, so it needs the Qt plugin and QML
-    // import paths from the dev shell. scripts/build.sh writes them to
+    // On a Nix machine the in-tree binary needs the Qt plugin and QML import
+    // paths of the dev shell. scripts/build.sh writes them to
     // build/<preset>/dev.env on every build, and each config reads that as its
-    // envFile -- the preLaunchTask guarantees it is current.
+    // envFile. Elsewhere it changes nothing.
     //
     // Windows: every config puts Qt's bin directory on PATH -- the app links
     // against Qt6Core.dll and friends, which live there and are not on the

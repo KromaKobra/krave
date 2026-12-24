@@ -11,6 +11,7 @@ import Quilt.Style
 import Quilt.Controls
 
 import krave
+import krave.canvas
 import "../controls"
 
 Item {

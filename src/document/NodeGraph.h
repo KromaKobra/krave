@@ -96,9 +96,7 @@ public:
     /// setting as modified, and resets it, against this.
     Q_INVOKABLE QVariant defaultValue(const QString &typeId, const QString &property) const;
 
-    /// Lay the graph out in rows by depth, flowing top to bottom. Must stay in
-    /// step with tools/migrate_v2_to_v3.py, or a converted file jumps the first
-    /// time anyone presses Arrange.
+    /// Lay the graph out in rows by depth, flowing top to bottom.
     Q_INVOKABLE void autoLayout();
 
     QVariantList connections() const;

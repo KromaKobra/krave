@@ -1,6 +1,6 @@
 # 4 · The DSP pipeline
 
-**Sources:** `src/core/SpectrumAnalyzer.h`, `src/core/SpectrumAnalyzer.cpp`, `src/core/Fft.cpp`, `src/core/AudioBuffer.cpp`, `src/app/Node.cpp`
+**Sources:** `src/core/SpectrumAnalyzer.h`, `src/core/SpectrumAnalyzer.cpp`, `src/core/Fft.cpp`, `src/core/AudioBuffer.cpp`, `src/document/Node.cpp`
 
 The order of operations **is** the behaviour, and no reader can infer it from the
 property list. This page states it exactly as the code performs it.
@@ -218,7 +218,7 @@ Those two boundaries are hard-coded.
 | — | `padFactor` | **not exposed**; fixed at 2 |
 
 The 48 kHz constant is harmless today because `AudioDecoder` always resamples to 48 kHz,
-but it is a hidden coupling between `mvapp` and `mvcore`'s decode constants.
+but it is a hidden coupling between `krave_document` and `krave_core`'s decode constants.
 `Node.cpp:177-180`: "48 kHz is assumed here only to convert the duration; the band
 layout uses the real rate."
 

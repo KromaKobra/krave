@@ -1,6 +1,6 @@
 # ADR-0017 — A `.mvproj` stores no audio path; `session.json` does
 
-**Status:** Accepted · **Source:** `src/app/Project.h:20-21`, `src/app/Session.h:9-16` · **Pinned by:** `projectFileContainsNoAudioPath`, `tst_session::roundTrip`, `tst_session::loadIsNotAnEdit`
+**Status:** Accepted · **Source:** `src/document/Project.h:20-21`, `src/document/Session.h:9-16` · **Pinned by:** `projectFileContainsNoAudioPath`, `tst_session::roundTrip`, `tst_session::loadIsNotAnEdit`
 
 ## Context
 

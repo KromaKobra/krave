@@ -1,6 +1,6 @@
 # ADR-0018 — No in-app migration; a one-shot script instead
 
-**Status:** Accepted · **Source:** `src/app/Project.h:36-43`, `tools/migrate_v2_to_v3.py` · **Pinned by:** `rejectsNewerFormatVersion`, `everyExampleProjectLoads`
+**Status:** Accepted; the script has since done its job and been deleted · **Source:** `src/document/Project.h:36-43` · **Pinned by:** `rejectsNewerFormatVersion`, `everyExampleProjectLoads`
 
 ## Context
 
@@ -15,6 +15,10 @@ Adding `migrateFromV2` would mean carrying all three forever.
 
 `load()` **rejects** anything that is not exactly format 3, and the error message names the
 conversion script. `tools/migrate_v2_to_v3.py` does the job once, offline.
+
+> The script is gone, as it asked to be ("DELETE THIS FILE once your projects are
+> converted"). It is last in commit `97347dc`, and the error message says so in other words.
+> The rest of this page describes it as it was.
 
 ## Consequences
 
@@ -33,8 +37,8 @@ The error text must name the way out, "or the user is simply stuck":
 
 ```
 …is an older project format (N); this build reads format 3 only.
-Convert it with tools/migrate_v2_to_v3.py, which writes a new file
-and leaves the original alone.
+An older copy of Krave's source has a converter for it,
+tools/migrate_v2_to_v3.py.
 ```
 
 The script writes `<name>-v3.mvproj` **alongside** the input rather than over it, because

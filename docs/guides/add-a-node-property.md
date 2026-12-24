@@ -4,7 +4,7 @@ The short path. Serialization is free; the work is the control and the test.
 
 ---
 
-## 1 · Declare it — `src/app/Node.h`
+## 1 · Declare it — `src/document/Node.h`
 
 ```cpp
 Q_PROPERTY(qreal myThing MEMBER m_myThing NOTIFY changed)
@@ -42,7 +42,7 @@ problem the control solves.
 
 Wherever the property is consumed:
 
-- A **layer view** in `src/app/qml/layers/` reads `frame.layerData.myThing`. Always give a
+- A **layer view** in `gui/canvas/` reads `frame.layerData.myThing`. Always give a
   fallback — `frame.layerData ? frame.layerData.myThing : 0.5` — because the binding
   evaluates before the data is assigned.
 - A **separator** property also needs a line in `SeparatorNode::analysisParams()`
@@ -59,7 +59,7 @@ Wherever the property is consumed:
 
 ## 3 · Add a row
 
-In the node's inspector under `src/app/qml/panels/inspectors/`:
+In the node's inspector under `gui/inspectors/`:
 
 ```qml
 NumberRow {
@@ -79,7 +79,7 @@ NumberRow {
 | Colour | `ColorRow` |
 | Free text | `TextRow` |
 
-→ [4 · qml-kit](../4-code/qml-kit.md#property-rows--panelsinspectorsrowqml)
+→ [4 · qml-kit](../4-code/qml-kit.md#property-rows--inspectorsrowqml)
 
 The default you gave the member in step 1 is also what Reset to Default restores; there is
 nothing to repeat here. Rows that depend on a switch use `visible:`. Every row gets a

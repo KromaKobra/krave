@@ -3,6 +3,7 @@
 
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QStringList>
@@ -14,6 +15,16 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationName(QStringLiteral("Krave"));
     QGuiApplication::setOrganizationName(QStringLiteral("kroma"));
     QGuiApplication::setApplicationVersion(QStringLiteral(MV_VERSION));
+
+    // Two ways to the same icon, because neither reaches every desktop. The first names
+    // packaging/linux/krave.desktop, which a Wayland desktop looks the icon up from; it
+    // only helps once Krave is installed. The second is the picture itself, for X11,
+    // Windows, and a copy run straight from the build folder.
+    QGuiApplication::setDesktopFileName(QStringLiteral("krave"));
+    QIcon icon;
+    icon.addFile(QStringLiteral(":/qt/qml/krave/assets/logo-64.png"));
+    icon.addFile(QStringLiteral(":/qt/qml/krave/assets/logo-512.png"));
+    QGuiApplication::setWindowIcon(icon);
 
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 

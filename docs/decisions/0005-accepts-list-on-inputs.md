@@ -1,6 +1,6 @@
 # ADR-0005 — Inputs declare what they accept
 
-**Status:** Accepted · **Source:** `src/app/NodePorts.h:26-29` · **Pinned by:** `maskInputsAcceptVisualOutputs`, `mismatchedTypesCannotConnect`, `portTableInvariantsHold`
+**Status:** Accepted · **Source:** `src/document/NodePorts.h:26-29` · **Pinned by:** `maskInputsAcceptVisualOutputs`, `mismatchedTypesCannotConnect`, `portTableInvariantsHold`
 
 ## Context
 

@@ -1,10 +1,10 @@
 # 4 · Shaders
 
-**Sources:** `src/app/shaders/*.frag`, `src/app/qml/layers/LayerFrame.qml`, `src/app/qml/layers/BlurPass.qml`, `src/app/qml/layers/BlurChain.qml`, `src/app/CMakeLists.txt`
+**Sources:** `gui/canvas/shaders/*.frag`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/CMakeLists.txt`
 
 Four fragment shaders. All are `#version 440`, all use the standard `ShaderEffect`
 contract (`qt_TexCoord0`, `qt_Matrix`, `qt_Opacity`, `sampler2D source`), and all are
-compiled to `.qsb` by `qt_add_shaders` with `PREFIX "/qt/qml/krave"` — deliberately
+compiled to `.qsb` by `qt_add_shaders` with `PREFIX "/qt/qml/krave/canvas"` — deliberately
 matching the QML module's resource prefix so they sit beside the QML that references
 them.
 
@@ -202,8 +202,8 @@ All sizes come from the chain's own height, never from the layer box — see
 ## Adding a shader
 
 See [guides/add-a-shader-effect](../guides/add-a-shader-effect.md). The short version:
-add the `.frag` to the `qt_add_shaders` `FILES` list, keep `PREFIX "/qt/qml/krave"`,
-reference it as `qrc:/qt/qml/krave/shaders/<name>.frag.qsb`, and bind uniforms by giving
+add the `.frag` to the `qt_add_shaders` `FILES` list in `gui/canvas/CMakeLists.txt`,
+reference it as `qrc:/qt/qml/krave/canvas/shaders/<name>.frag.qsb`, and bind uniforms by giving
 the `ShaderEffect` QML properties with **exactly the uniform names**.
 
 ---

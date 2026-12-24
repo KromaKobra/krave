@@ -37,10 +37,10 @@ public:
     ///
     /// v3 replaced the ordered layer stack with a node graph: "layers" became
     /// "nodes" plus an explicit "connections" edge list. Nothing older loads --
-    /// load() rejects it and names the conversion script. Keeping an in-app
-    /// migration would have meant carrying migrateFromV1, migrateLegacyValues and
-    /// a new migrateFromV2 forever, and pinning the typeId strings they read;
-    /// tools/migrate_v2_to_v3.py does it once instead.
+    /// load() rejects it and names the conversion script, which did its job and is no
+    /// longer in the tree (last in 97347dc). Keeping an in-app migration would have
+    /// meant carrying migrateFromV1, migrateLegacyValues and a new migrateFromV2
+    /// forever, and pinning the typeId strings they read.
     static constexpr int kFormatVersion = 3;
 
     explicit Project(QObject *parent = nullptr);

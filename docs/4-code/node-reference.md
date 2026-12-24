@@ -1,6 +1,6 @@
 # 4 · Node reference
 
-**Sources:** `src/app/Node.h`, `src/app/Node.cpp`, `src/app/qml/panels/inspectors/*.qml`, `src/app/qml/panels/PropertyPanel.qml`, `src/core/SpectrumAnalyzer.h`
+**Sources:** `src/document/Node.h`, `src/document/Node.cpp`, `gui/inspectors/*.qml`, `gui/panels/PropertyPanel.qml`, `src/core/SpectrumAnalyzer.h`
 
 Every node type and every property. This is the lookup table — for *why* a node exists,
 read its header comment in `Node.h`, which is the authoritative prose.
@@ -57,7 +57,7 @@ no interface at all** and can only be set by editing the file.
 
 ## `Node` — base
 
-`src/app/Node.h:49-120`. Present on every node.
+`src/document/Node.h:49-120`. Present on every node.
 
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
@@ -75,7 +75,7 @@ property set already makes" (`Node.h:58-60`).
 
 ## `VisualNode` — base for everything that draws
 
-`src/app/Node.h:125-156`. Placement and compositing live here rather than on `Node`,
+`src/document/Node.h:125-156`. Placement and compositing live here rather than on `Node`,
 "because a separator has no position and an output has no opacity — and when they did,
 the inspector showed seven dead controls for them".
 
@@ -101,7 +101,7 @@ All geometry is normalized 0..1 so a project renders identically at 1280×720 pr
 
 ## `AudioSourceNode` — base for things that run an FFT
 
-`src/app/Node.h:162-193`.
+`src/document/Node.h:162-193`.
 
 | Property | Type | Access | Notes |
 |---|---|---|---|
@@ -116,7 +116,7 @@ how `SpectrumEngine` knows to skip the source entirely.
 
 ## `AudioNode` — `"audio"`
 
-`src/app/Node.h:200-219`. **Essential** — exactly one exists, cannot be created or
+`src/document/Node.h:200-219`. **Essential** — exactly one exists, cannot be created or
 deleted. The track itself, as a one-band analysis over the full range.
 
 | Property | Type | Access | Notes |
@@ -135,7 +135,7 @@ centre frequency lands in exactly one of those three buckets and the other two r
 
 ## `SeparatorNode` — `"separator"`
 
-`src/app/Node.h:231-345`. **25 settable properties** — the largest surface in the
+`src/document/Node.h:231-345`. **25 settable properties** — the largest surface in the
 program, and the reason spectrum nodes carry only appearance. Draws nothing.
 
 One separator can feed any number of spectrum nodes, and the FFT runs **once per
@@ -201,7 +201,7 @@ constants. They are never per-frame factors.
 
 ## `SpectrumNode` — `"spectrum"`
 
-`src/app/Node.h:351-461`. The primary visualizer. Inherits all eight `VisualNode`
+`src/document/Node.h:351-461`. The primary visualizer. Inherits all eight `VisualNode`
 properties; constructor overrides `sizeH → 0.5`, `posY → 0.75`.
 
 **It carries only how the bars look.** Everything about turning audio into numbers lives
@@ -258,7 +258,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `BackgroundNode` — `"background"`
 
-`src/app/Node.h:464-476`. Flat colour behind everything else; a picture is an
+`src/document/Node.h:464-476`. Flat colour behind everything else; a picture is an
 `ImageNode`'s job.
 
 | Property | Type | Default | Panel label |
@@ -269,7 +269,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `TextNode` — `"text"`
 
-`src/app/Node.h:479-503`. Constructor overrides `posY → 0.25`.
+`src/document/Node.h:479-503`. Constructor overrides `posY → 0.25`.
 
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
@@ -284,7 +284,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `ImageNode` — `"image"`
 
-`src/app/Node.h:510-537`. A still picture from disk. **Has no visual input** — stacking
+`src/document/Node.h:510-537`. A still picture from disk. **Has no visual input** — stacking
 one thing over another is what Merge is for.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -300,7 +300,7 @@ one thing over another is what Merge is for.
 
 ## `MergeNode` — `"merge"`
 
-`src/app/Node.h:549-556`. **Zero properties, and no code on the class at all.**
+`src/document/Node.h:549-556`. **Zero properties, and no code on the class at all.**
 
 This is the node that makes the graph a graph rather than a chain — until it existed,
 every visual type had at most one visual input and the flatten could only produce a
@@ -317,7 +317,7 @@ It is deliberately not a `VisualNode` and its inspector has nothing but its name
 
 ## `TransformNode` — `"transform"`
 
-`src/app/Node.h:575-604`. Moves, scales and rotates its **entire upstream subgraph** as
+`src/document/Node.h:575-604`. Moves, scales and rotates its **entire upstream subgraph** as
 one unit. Draws nothing, has no box of its own.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -340,7 +340,7 @@ has no group opacity and no group blend — those would *not* distribute.
 
 ## `BlurNode` — `"blur"`
 
-`src/app/Node.h:633-676`. Three independently switchable effects plus a circle mask.
+`src/document/Node.h:633-676`. Three independently switchable effects plus a circle mask.
 Draws nothing. **Every amount is a fraction of canvas height, never a pixel count**, so
 a 4K export matches the preview.
 
@@ -367,13 +367,13 @@ unchanged. To smear two layers together, blur each arm **before** the Merge.
 → [ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md)
 
 The selected blur node's mask circle is drawn as an editor guide on the canvas
-(`CanvasStage.qml:181-229`).
+(`CanvasStage.qml:182-230`).
 
 ---
 
 ## `OutputNode` — `"output"`
 
-`src/app/Node.h:683-690`. **Essential**, zero properties. Exactly one exists and it
+`src/document/Node.h:683-690`. **Essential**, zero properties. Exactly one exists and it
 cannot be deleted.
 
 Walking its visual input backwards produces the draw order — which is the whole reason

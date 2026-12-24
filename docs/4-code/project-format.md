@@ -1,6 +1,6 @@
 # 4 · File formats — `.mvproj` and `session.json`
 
-**Sources:** `src/app/Project.h`, `src/app/Project.cpp`, `src/app/Session.h`, `src/app/Session.cpp`, `tools/migrate_v2_to_v3.py`, `examples/*.mvproj`
+**Sources:** `src/document/Project.h`, `src/document/Project.cpp`, `src/document/Session.h`, `src/document/Session.cpp`, `examples/*.mvproj`
 
 Two files, deliberately holding different kinds of state.
 
@@ -121,8 +121,8 @@ version = root["version"].toInt()        // a missing key reads as 0
 version > 3  → "This project was made with a newer version of the app
                 (format N, this build understands 3)."
 version < 3  → "…is an older project format (N); this build reads format 3 only.
-                Convert it with tools/migrate_v2_to_v3.py, which writes a new file
-                and leaves the original alone."
+                An older copy of Krave's source has a converter for it,
+                tools/migrate_v2_to_v3.py."
 ```
 
 **There is no in-app migration at all**, and the error text names the way out — "or the
@@ -190,7 +190,7 @@ Format version **1**, under the platform app-config directory
 
 ### The startup ordering discipline
 
-`main.cpp:28-76` is order-sensitive in three ways, each commented in place:
+`main.cpp:39-87` is order-sensitive in three ways, each commented in place:
 
 1. `Session` is constructed **after** `setApplicationName`/`setOrganizationName`, because
    its default path argument is evaluated at the call site and resolves the config dir
@@ -207,9 +207,11 @@ launch."
 
 ---
 
-## Migration: `tools/migrate_v2_to_v3.py`
+## Migration: `migrate_v2_to_v3.py`
 
-Self-described as throwaway — "DELETE THIS FILE once your projects are converted."
+Gone from the tree, as it asked to be: "DELETE THIS FILE once your projects are converted."
+It is last in commit `97347dc`, and described here because it is also the best account of what
+changed between the formats.
 
 Writes `<name>-v3.mvproj` **alongside** the input rather than over it, because "saving
 over the original under the new build would leave you with a file the old build cannot

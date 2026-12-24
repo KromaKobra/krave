@@ -1,6 +1,6 @@
 # 3 · Audio and analysis
 
-**Sources:** `src/core/AudioBuffer.*`, `src/core/AudioDecoder.*`, `src/core/Fft.*`, `src/core/SpectrumAnalyzer.*`, `src/core/FfmpegLocator.*`, `src/app/AudioEngine.*`, `src/app/SpectrumEngine.*`
+**Sources:** `src/core/AudioBuffer.*`, `src/core/AudioDecoder.*`, `src/core/Fft.*`, `src/core/SpectrumAnalyzer.*`, `src/core/FfmpegLocator.*`, `src/engine/AudioEngine.*`, `src/engine/SpectrumEngine.*`
 
 Everything between a file on disk and a number a bar can be drawn from.
 
@@ -10,7 +10,7 @@ Everything between a file on disk and a number a bar can be drawn from.
 
 ```mermaid
 graph LR
-    subgraph mvcore
+    subgraph krave_core
         dec["AudioDecoder<br/>ffmpeg subprocess → PCM"]
         buf["AudioBuffer<br/>interleaved f32, peaks, mono windows"]
         ana["SpectrumAnalyzer<br/>(buffer, time, dt) → bands"]
@@ -213,7 +213,7 @@ Two resets are wired in `EditorContext` for related reasons:
 - **`PcmCursorDevice::m_cursorFrame` crosses threads unsynchronized** — see
   [2 · Containers](../2-containers/README.md#the-one-unsynchronized-access).
 - **None of this layer's GUI half is tested.** `tst_ui` has them running behind the
-  editor, but asserts nothing about either. Only `mvcore` — the decoder, FFT, buffer and
+  editor, but asserts nothing about either. Only `krave_core` — the decoder, FFT, buffer and
   analyzer — has coverage of its own.
 
 ---

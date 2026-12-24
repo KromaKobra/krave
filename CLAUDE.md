@@ -19,7 +19,24 @@ Do not read the whole tree. Enter at the scope matching your change:
 | Touch anything in QML | [`docs/4-code/qt-quirks.md`](docs/4-code/qt-quirks.md) **first**, then [`qml-kit.md`](docs/4-code/qml-kit.md) |
 | Change the save format | [`docs/4-code/project-format.md`](docs/4-code/project-format.md) |
 | Understand draw order | [`docs/4-code/render-list.md`](docs/4-code/render-list.md) |
-| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 23 ADRs |
+| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 24 ADRs |
+
+## Where things are
+
+`gui/` is all the QML, `src/` is all the C++, and a folder in either is a library.
+→ [ADR-0024](docs/decisions/0024-cpp-in-src-qml-in-gui.md)
+
+| Folder | Holds |
+|---|---|
+| `gui/` | the editor, QML module `krave`: `Main.qml`, `shell/`, `panels/`, `inspectors/`, `graph/`, `controls/`, `theme/` |
+| `gui/canvas/` | the picture, QML module `krave.canvas`: the preview and the exporter both draw it |
+| `src/core/` | decode, FFT, analysis, finding ffmpeg and an encoder. Qt Core only |
+| `src/document/` | nodes, graph, render list, project, session. No Quick |
+| `src/engine/` | playback, live analysis, export, and `EditorContext`, what the QML binds to |
+| `src/app/` | `main.cpp` |
+| `packaging/` | `linux/` (launcher entry), `fedora/`, `arch/`, `nix/` |
+
+**Fedora and Arch are what has to work.** Windows and Nix files are kept in step, untested.
 
 ## Invariants — do not break these
 
@@ -52,30 +69,34 @@ broken. The ones that fail *silently* are marked.
   → [ADR-0019](docs/decisions/0019-normalized-geometry.md)
 - **`.mvproj` must never contain an audio path.** It is a portable template; `session.json`
   holds machine state. → [ADR-0017](docs/decisions/0017-no-audio-path-in-project.md)
-- **`autoLayout()`'s grid constants are duplicated in `tools/migrate_v2_to_v3.py`.** Keep
-  them in step or converted files jump on first Arrange. *Silent.*
-- **Every new `.qml` must be added to `app_qml_files` in `src/app/CMakeLists.txt`.** All 55
-  are listed explicitly; there is no glob.
+- **Every new `.qml` must be listed in `gui/CMakeLists.txt`** (`gui/canvas/CMakeLists.txt`
+  for a layer view). All 55 are listed explicitly; there is no glob.
 - **Do not write a control Quilt already has.** No colour, size or font literals outside
-  `qml/theme/` either. → [ADR-0023](docs/decisions/0023-the-editor-is-built-on-quilt.md)
-- **`VisualizerCanvas.qml` and `layers/` import neither Quilt nor a theme.** The exporter
-  draws them with no editor around them.
+  `gui/theme/` either. → [ADR-0023](docs/decisions/0023-the-editor-is-built-on-quilt.md)
+- **Nothing in `gui/canvas/` imports Quilt, `krave` or a theme.** The exporter draws it with
+  no editor around it.
+- **Do not assume `libx264`.** Fedora's ffmpeg has none. Ask `ffmpeg::h264Arguments()`, which
+  tries an encoder rather than trusting `ffmpeg -encoders`.
+- **`krave` is the app's name to the desktop**: `setDesktopFileName()` in `main.cpp`,
+  `krave.desktop` and `Icon=` have to agree, or Wayland shows a blank icon. *Silent.*
 - **The editor can have several windows.** A modal dialog covers one of them; a shortcut
-  belongs to one of them. New commands go in `qml/shell/Commands.qml`.
+  belongs to one of them. New commands go in `gui/shell/Commands.qml`.
 
 ## If you change X, update Y
 
 | Changed | Also update |
 |---|---|
-| `src/app/Node.h` | `docs/4-code/node-reference.md` |
+| `src/document/Node.h` | `docs/4-code/node-reference.md` |
 | `src/core/SpectrumAnalyzer.*` | `docs/4-code/dsp-pipeline.md` |
-| `src/app/NodePorts.cpp` | `docs/4-code/graph-rules.md` (the port grid) |
-| `src/app/RenderList.*` | `docs/4-code/render-list.md` |
+| `src/document/NodePorts.cpp` | `docs/4-code/graph-rules.md` (the port grid) |
+| `src/document/RenderList.*` | `docs/4-code/render-list.md` |
 | `Project.cpp` on-disk shape | `docs/4-code/project-format.md` **and bump `kFormatVersion`** |
-| `src/app/ExportController.cpp` | `docs/4-code/export-pipeline.md` |
-| `src/app/shaders/*` | `docs/4-code/shaders.md` |
-| any new `.qml` | `src/app/CMakeLists.txt` **and** `docs/4-code/qml-kit.md` |
-| the Quilt version | `cmake/Quilt.cmake` **and** `nix/package.nix` |
+| `src/engine/ExportController.cpp`, `src/core/H264Encoder.cpp` | `docs/4-code/export-pipeline.md` |
+| `gui/canvas/shaders/*` | `docs/4-code/shaders.md` |
+| any new `.qml` | its `CMakeLists.txt` **and** `docs/4-code/qml-kit.md` |
+| what a build needs | `packaging/fedora/krave.spec`, `packaging/arch/PKGBUILD`, the list in `scripts/build.sh`, `packaging/nix/package.nix` |
+| the version number | `CMakeLists.txt` and the same three package files |
+| the Quilt version | `cmake/Quilt.cmake` **and** `packaging/nix/package.nix` |
 | a decision spanning files | a new ADR in `docs/decisions/` |
 
 ## How the docs are written

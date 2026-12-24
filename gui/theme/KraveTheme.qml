@@ -14,9 +14,8 @@ import "Glyphs.js" as Glyphs
 // line and a glow rather than a flood. Dark only: the picture being edited is almost
 // always dark, and a light surround changes how it is judged.
 //
-// NOT the canvas. What a project looks like is its own business; VisualizerCanvas and
-// everything in layers/ must never read a theme, because the exporter draws them with no
-// editor around them.
+// NOT the canvas. What a project looks like is its own business; nothing in canvas/ may
+// read a theme, because the exporter draws it with no editor around it.
 ThemeSpec {
     name: "Nocturne"
 

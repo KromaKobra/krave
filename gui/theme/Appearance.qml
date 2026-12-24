@@ -2,8 +2,6 @@ pragma Singleton
 
 import QtQuick
 
-import "theme"
-
 // Owns the theme.
 //
 // A singleton because the theme has to outlive every window that is drawn with it. Panels

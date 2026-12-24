@@ -1,6 +1,6 @@
 # 4 · The export pipeline
 
-**Sources:** `src/app/ExportController.h`, `src/app/ExportController.cpp`, `src/app/qml/panels/ExportDialog.qml`, `src/app/SpectrumEngine.cpp`
+**Sources:** `src/engine/ExportController.h`, `src/engine/ExportController.cpp`, `src/core/H264Encoder.cpp`, `gui/panels/ExportDialog.qml`, `src/engine/SpectrumEngine.cpp`
 
 Renders the visualizer offscreen and pipes raw RGBA frames to ffmpeg's stdin.
 
@@ -30,7 +30,7 @@ than in real time. Two mechanisms keep that from changing the picture:
 | `fps` | 30 | Clamped 1…240 at `start()` |
 | `includeAudio` | `true` | |
 | `videoCodec` | `"h264"` | or `"prores"` — ProRes is only valid in a `.mov` container |
-| `quality` | 18 | x264 CRF, lower is better. **Ignored for ProRes** |
+| `quality` | 18 | 0 to 51, lower is better: x264's CRF scale. **Ignored for ProRes** |
 
 Read-only: `exporting`, `progress`, `framesDone`, `totalFrames`, `etaSeconds`,
 `statusText`, `lastError`. Note `framesDone`, `totalFrames` and `etaSeconds` all notify
@@ -44,11 +44,13 @@ on `progressChanged` rather than on their own signals.
 
 ## `start()` — preconditions and setup
 
-`ExportController.cpp:311`:
+`ExportController.cpp:316`:
 
 1. Validate wiring, `audio->hasTrack()`, ffmpeg availability, output path.
 2. Round `w`/`h` to even; clamp `fps`.
 3. `totalFrames = ceil(duration × fps)`.
+   For H.264, `ffmpeg::h264Arguments()` finds an encoder that works, or this stops here with
+   a message saying what to do.
 4. **Stop the spectrum tick and pause playback** — both would fight the export for the
    layer band values, since all three write the same `Node` objects.
    `m_spectrumWasRunning` is remembered and restored in `finish()`.
@@ -60,12 +62,12 @@ on `progressChanged` rather than on their own signals.
 
 ## The offscreen scene
 
-`buildScene()`, `ExportController.cpp:127-205`:
+`buildScene()`, `ExportController.cpp:128-206`:
 
 1. `QQuickRenderControl` + `QQuickWindow(renderControl)`, geometry `0,0,w,h`, background
    `project->canvasColor()`.
-2. `QQmlComponent(m_qmlEngine, "qrc:/qt/qml/krave/VisualizerCanvas.qml")` created **in the
-   engine's root context**, so every context property resolves.
+2. `QQmlComponent(m_qmlEngine, "qrc:/qt/qml/krave/canvas/VisualizerCanvas.qml")` created in the
+   engine's root context. The canvas reads nothing from it.
 3. `rootItem->setProperty("layers", m_graph->renderList())` — the same model.
 4. `setParentItem(window->contentItem())` plus **explicit `setWidth`/`setHeight`**;
    offscreen windows do not lay out children automatically.
@@ -79,7 +81,7 @@ on `progressChanged` rather than on their own signals.
 
 > "`QQuickWindow::grabWindow()` returns a null image for a render-control-backed window,
 > so the export renders into an explicit texture and reads that back."
-> — `ExportController.cpp:177-178`
+> — `ExportController.cpp:178-179`
 
 Qt 5's `QQuickRenderControl::grab()` is gone. This is also the entire reason
 `Qt6::GuiPrivate` is a hard link dependency: `QRhi` lives behind private Gui headers, and
@@ -99,11 +101,11 @@ the file needs `#include <rhi/qrhi.h>`.
 `renderNextFrame()` runs on a **zero-interval repeating timer** — one frame per
 event-loop pass, so the editor UI keeps repainting and progress keeps updating.
 
-Order per frame (`ExportController.cpp:380-454`):
+Order per frame (`ExportController.cpp:396-470`):
 
 1. Done check.
-2. **Backpressure check** (below).
-3. `process->state() != Running` → fail with ffmpeg's stderr.
+2. `process->state() != Running` → fail with ffmpeg's stderr.
+3. **Backpressure check** (below).
 4. `t = frameIndex / fps`, `dt = 1 / fps`.
 5. `m_spectrum->renderFrameSync(t, dt)` — runs the export worker **synchronously on the
    GUI thread**, writing the same `Node` objects.
@@ -130,11 +132,11 @@ frames"):
 |---|---|---|
 | **Pause** | `process->bytesToWrite() >= 32 MiB` | `m_paused = true`; stop the timer |
 | **Resume** | in `bytesWritten`, `bytesToWrite() < 16 MiB` | restart the timer |
+| **Wake** | in `finished`, while paused | restart the timer, so that step 2 finds a dead process and reports it |
 
-> **Failure mode.** If ffmpeg wedges past the high-water mark, only `bytesWritten` ever
-> clears `m_paused`. There is no watchdog, and the `state() != Running` check at step 3
-> never runs because the timer is stopped — so the symptom is a frozen progress bar with
-> no error until the user cancels. Flagged in
+> **Failure mode.** An ffmpeg that is still running but has stopped reading holds the loop
+> paused. There is no watchdog, so the symptom is a frozen progress bar with no error until
+> the user cancels. Flagged in
 > [Known discrepancies](../README.md#known-discrepancies).
 
 ### The animation driver
@@ -163,7 +165,9 @@ trouble".
 -f rawvideo -pixel_format rgba -video_size {W}x{H} -framerate {fps} -i -
 [withAudio]        -i {audio->trackPath()}
 [prores]           -c:v prores_ks -profile:v 3 -pix_fmt yuv422p10le
-[h264]             -c:v libx264 -preset medium -crf {quality} -pix_fmt yuv420p
+[h264, libx264]    -c:v libx264 -preset medium -crf {quality} -pix_fmt yuv420p
+[h264, otherwise]  -c:v libopenh264 -profile:v high -rc_mode quality
+                   -qmin {quality} -qmax {quality} -pix_fmt yuv420p
 [withAudio+prores] -c:a pcm_s16le
 [withAudio+h264]   -c:a aac -b:a 320k
 [withAudio]        -shortest
@@ -171,6 +175,12 @@ trouble".
 [!prores]          -movflags +faststart
 {outputPath}
 ```
+
+**Which H.264 encoder is decided per export, by encoding one black frame** at the export's
+size with each, `libx264` first. Fedora's ffmpeg has only `libopenh264`, and `ffmpeg -encoders`
+cannot be trusted to say so: Fedora also has an empty stand-in for that library, with which
+it is listed and does not work. The frame's size matters because `libopenh264` stops at about 4K.
+Pinned by `tst_h264`.
 
 Two choices are commented in place:
 
@@ -183,8 +193,8 @@ Two choices are commented in place:
 > **The muxed audio is the original file, decoded a second time by ffmpeg** — not the
 > 48 kHz f32 PCM that drove the analysis. Any A/V sync argument has to account for that.
 
-`startProcess()` uses `SeparateChannels`, connects `bytesWritten` (the resume hook) and
-`errorOccurred`, then `start()` + `waitForStarted(10000)`.
+`startProcess()` uses `SeparateChannels`, connects `bytesWritten` (the resume hook), `finished`
+(the wake hook) and `errorOccurred`, then `start()` + `waitForStarted(10000)`.
 
 ---
 
@@ -231,12 +241,12 @@ not redundant: a popped-out panel is in a window the dialog does not cover.
 
 ## Testing
 
-**There is one test, and it needs a display.**
-`tst_ui::poppedOutPanelsAreLockedDuringAnExport` renders two seconds to ProRes and checks
-that the export finishes without an error. The offscreen platform has no RHI to render with,
-so under `ctest` it skips; run it by hand with
-`QT_QPA_PLATFORM=xcb xvfb-run build/linux-debug/bin/tst_ui poppedOutPanelsAreLockedDuringAnExport`.
-It does not look at the pixels. The headless `--render --cancel-after N` mode that once provided
+**Two tests run an export, and they need a display.**
+`tst_ui::poppedOutPanelsAreLockedDuringAnExport` renders two seconds, to MP4 where ffmpeg can,
+and checks that it finishes without an error. `tst_ui::anExportEndsWhenFfmpegDies` checks that
+a dead ffmpeg is reported. The offscreen platform has no RHI to render with, so under `ctest`
+both skip. → [how to run them](../guides/testing-and-debugging.md#tst_ui--13-cases)
+Neither looks at the pixels. The headless `--render --cancel-after N` mode that once provided
 regression coverage was deleted in `5fa7fa8` along with all CLI parsing — see
 [Known discrepancies](../README.md#known-discrepancies).
 

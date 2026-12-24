@@ -1,6 +1,6 @@
 # 3 · Export
 
-**Sources:** `src/app/ExportController.*`, `src/app/qml/panels/ExportDialog.qml`, `src/app/SpectrumEngine.cpp`, `src/app/qml/Main.qml`
+**Sources:** `src/engine/ExportController.*`, `src/core/H264Encoder.*`, `gui/panels/ExportDialog.qml`, `src/engine/SpectrumEngine.cpp`, `gui/Main.qml`
 
 Rendering the visualizer offscreen and piping frames to ffmpeg.
 
@@ -110,9 +110,9 @@ Rendering reaches roughly 280 fps; the encoder does not. A two-level hysteresis 
 32 MiB of pending writes (≈ four 1080p frames) suspends and resumes the loop, because
 otherwise queued 8 MB frames would balloon memory.
 
-> **Known failure mode.** If ffmpeg wedges past the high-water mark, only
-> `QProcess::bytesWritten` clears the pause, and there is no watchdog. The symptom is a
-> frozen progress bar with no error until the user cancels.
+> **Known failure mode.** An ffmpeg that is still running but has stopped reading holds the
+> loop paused, and there is no watchdog. The symptom is a frozen progress bar with no error
+> until the user cancels. One that has *died* is noticed, and its message shown.
 
 ---
 
@@ -120,10 +120,10 @@ otherwise queued 8 MB frames would balloon memory.
 
 | Codec | Container | Video | Audio |
 |---|---|---|---|
-| `h264` | `.mp4` | `libx264 -preset medium -crf {quality} -pix_fmt yuv420p` | `aac -b:a 320k` |
+| `h264` | `.mp4` | `libx264` at `-crf {quality}`, or `libopenh264` with its quantizer pinned to `{quality}` where there is no `libx264` (Fedora) | `aac -b:a 320k` |
 | `prores` | `.mov` | `prores_ks -profile:v 3 -pix_fmt yuv422p10le` | `pcm_s16le` |
 
-`yuv420p` because "some players and most hardware decoders will not touch 4:4:4 H.264".
+H.264 is `yuv420p` because "some players and most hardware decoders will not touch 4:4:4 H.264".
 `-shortest` because the frame count and the audio length can differ by a fraction of a
 frame.
 
@@ -152,7 +152,7 @@ Full argument list in [4 · export-pipeline](../4-code/export-pipeline.md#ffmpeg
   back to it gets null images.
 - **`start()` mutates `width`/`height`/`fps` without emitting `settingsChanged`**, so an
   odd width is silently rounded for the render while the dialog still shows the odd value.
-- **There is almost no test coverage.** One case in `tst_ui` runs an export to the end, and
+- **There is almost no test coverage.** Two cases in `tst_ui` run an export, and
   only where there is a display — and the `--render --cancel-after N` harness that once provided
   regression coverage was deleted along with all CLI parsing. See
   [Known discrepancies](../README.md#known-discrepancies).

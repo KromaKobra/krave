@@ -1,6 +1,6 @@
 # ADR-0011 — Export installs a fixed-step animation driver
 
-**Status:** Accepted · **Source:** commit `e8749d7`, `src/app/ExportController.cpp:35-62` · **Pinned by:** **none** — see below
+**Status:** Accepted · **Source:** commit `e8749d7`, `src/engine/ExportController.cpp:36-63` · **Pinned by:** **none** — see below
 
 ## Context
 

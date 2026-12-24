@@ -1,10 +1,11 @@
 # 2 · Containers — the units and the thread model
 
-**Sources:** `CMakeLists.txt`, `src/core/CMakeLists.txt`, `src/app/CMakeLists.txt`, `tests/CMakeLists.txt`, `cmake/Quilt.cmake`, `src/app/main.cpp`, `src/app/EditorContext.cpp`, `src/core/AudioDecoder.cpp`, `src/app/SpectrumEngine.h`, `src/app/AudioEngine.cpp`
+**Sources:** `CMakeLists.txt`, `src/*/CMakeLists.txt`, `gui/CMakeLists.txt`, `gui/canvas/CMakeLists.txt`, `tests/CMakeLists.txt`, `cmake/Quilt.cmake`, `src/app/main.cpp`, `src/engine/EditorContext.cpp`, `src/core/AudioDecoder.cpp`, `src/engine/SpectrumEngine.h`, `src/engine/AudioEngine.cpp`
 
 Zooming in one level from [1 · Context](../1-context/README.md): the single Krave box
-splits into three static libraries, a small executable over them, and an external
-subprocess.
+splits into five static libraries, a small executable over them, and an external
+subprocess. Each is one folder: **`src/` is the C++, `gui/` is the QML.**
+→ [ADR-0024](../decisions/0024-cpp-in-src-qml-in-gui.md)
 
 ---
 
@@ -12,48 +13,49 @@ subprocess.
 
 ```mermaid
 graph TB
-    main["<b>krave</b> — executable<br/>main.cpp: session restore, then the window"]
+    main["<b>krave</b> — executable · src/app<br/>main.cpp: session restore, the icon, then the window"]
 
-    subgraph ui ["kraveui — static library"]
-        ctx["EditorContext<br/>owns the objects below and wires them together"]
-        engines["AudioEngine · SpectrumEngine · ExportController<br/>Qt Quick + Multimedia + GuiPrivate"]
-        qmlmod["QML module 'krave'<br/>55 .qml files + 4 compiled shaders"]
-    end
+    krave_gui["<b>krave_gui</b> — static library · gui<br/>QML module 'krave': the editor.<br/>47 .qml files"]
 
     quilt["<b>Quilt</b> — fetched dependency<br/>window, docking, controls, inspector, theming"]
 
-    mvapp["<b>mvapp</b> — static library<br/>The document model.<br/>Node · NodePorts · NodeGraph ·<br/>RenderList · Project · Session<br/><br/>Qt Core + Gui + Qml. No Quick, no Multimedia."]
+    krave_engine["<b>krave_engine</b> — static library · src/engine<br/>AudioEngine · SpectrumEngine · ExportController<br/>EditorContext, which wires them together<br/><br/>Qt Quick + Multimedia + GuiPrivate"]
 
-    mvcore["<b>mvcore</b> — static library<br/>Decode, FFT, analysis, tool discovery.<br/>AudioBuffer · AudioDecoder · Fft ·<br/>SpectrumAnalyzer · FfmpegLocator<br/><br/>Qt Core + Concurrent only. Headless."]
+    krave_canvas["<b>krave_canvas</b> — static library · gui/canvas<br/>QML module 'krave.canvas': the picture.<br/>8 .qml files + 4 compiled shaders<br/><br/>Qt Quick only. No Quilt, no editor."]
+
+    krave_document["<b>krave_document</b> — static library · src/document<br/>The document model.<br/>Node · NodePorts · NodeGraph ·<br/>RenderList · Project · Session<br/><br/>Qt Core + Gui + Qml. No Quick, no Multimedia."]
+
+    krave_core["<b>krave_core</b> — static library · src/core<br/>Decode, FFT, analysis, tool discovery.<br/>AudioBuffer · AudioDecoder · Fft ·<br/>SpectrumAnalyzer · FfmpegLocator · H264Encoder<br/><br/>Qt Core + Concurrent only. Headless."]
 
     ffmpeg["<b>ffmpeg / ffprobe</b><br/>subprocess"]
 
-    tests["tst_fft · tst_graph<br/>tst_project · tst_session<br/>tst_ui<br/>5 ctest targets, 74 cases"]
+    main --> krave_gui
+    krave_gui --> quilt
+    krave_gui --> krave_engine
+    krave_gui -->|preview| krave_canvas
+    krave_engine -->|export| krave_canvas
+    krave_engine --> krave_document
+    krave_document --> krave_core
+    krave_engine -->|QProcess| ffmpeg
+    krave_core -->|QProcess| ffmpeg
 
-    main --> ctx
-    main --> qmlmod
-    ctx --> engines
-    qmlmod --> quilt
-    tests --> ctx
-    engines --> mvapp
-    engines --> mvcore
-    mvapp --> mvcore
-    engines -->|QProcess| ffmpeg
-    mvcore -->|QProcess| ffmpeg
-    tests --> mvapp
-    tests --> mvcore
-
-    style mvcore fill:#9184d9,stroke:#6b5fb8,color:#ffffff
-    style mvapp fill:#9184d9,stroke:#6b5fb8,color:#ffffff
-    style ui fill:#232532,stroke:#6b5fb8,color:#e9e9ed
+    style krave_core fill:#9184d9,stroke:#6b5fb8,color:#ffffff
+    style krave_document fill:#9184d9,stroke:#6b5fb8,color:#ffffff
+    style krave_gui fill:#232532,stroke:#6b5fb8,color:#e9e9ed
+    style krave_canvas fill:#232532,stroke:#6b5fb8,color:#e9e9ed
 ```
+
+Seven test programs link whichever of these they are about.
+→ [guides/testing-and-debugging](../guides/testing-and-debugging.md)
 
 | Container | Links | Why it is separate |
 |---|---|---|
-| **`mvcore`** | `Qt6::Core`, `Qt6::Concurrent` | No GUI, no QML. Keeps the unit tests fast and headless, and lets the export path reuse the analysis code without pulling in the scene graph. |
-| **`mvapp`** | `mvcore`, `Qt6::Core`, `Qt6::Gui` (for `QColor`), `Qt6::Qml` | The document model, extracted in `5b8c714` because `tests/CMakeLists.txt` used to list `../src/app/*.cpp` one by one, "so every split of the model silently dropped a file from the test build". Builds headless. → [ADR-0018 context](../decisions/0018-no-in-app-migration.md) |
-| **`kraveui`** | `mvapp`, `mvcore`, `Quilt`, + `Quick`, `QuickControls2`, `Multimedia`, `GuiPrivate` | The three engines, `EditorContext` and all the QML. Out of `mvapp` so that one needs neither Quick nor Multimedia; a library rather than part of the executable so that `tst_ui` can load the real `Main.qml`. |
-| **`krave`** | `kraveui` and its QML plugin, `kraveuiplugin` | `main.cpp` only. |
+| **`krave_core`** | `Qt6::Core`, `Qt6::Concurrent` | No GUI, no QML. Keeps the unit tests fast and headless, and lets the export path reuse the analysis code without pulling in the scene graph. |
+| **`krave_document`** | `krave_core`, `Qt6::Core`, `Qt6::Gui` (for `QColor`), `Qt6::Qml` | The document model, extracted in `5b8c714` because `tests/CMakeLists.txt` used to list its `.cpp` files one by one, "so every split of the model silently dropped a file from the test build". Builds headless. |
+| **`krave_canvas`** | `Quick` | What the preview shows and the exporter renders. A module apart so that C++ can use the picture without the editor, and so that the picture cannot come to depend on one. |
+| **`krave_engine`** | `krave_document`, `krave_core`, `krave_canvas`, `Quick`, `Multimedia`, `GuiPrivate` | The three engines and `EditorContext`. Out of `krave_document` so that one needs neither Quick nor Multimedia. |
+| **`krave_gui`** | `krave_engine`, `krave_canvas`, `Quilt`, `QuickControls2` | All the editor's QML. A library rather than part of the executable so that `tst_ui` can load the real `Main.qml`. |
+| **`krave`** | `krave_gui` and its QML plugin, `krave_guiplugin` | `main.cpp` only. |
 | **Quilt** | `Quick`, `QuickControls2` | The UI kit. Fetched and pinned by `cmake/Quilt.cmake`. → [ADR-0023](../decisions/0023-the-editor-is-built-on-quilt.md) |
 | **ffmpeg** | — | Both decoder and encoder. Found via `MV_FFMPEG` → `QSettings` → `PATH`. |
 
@@ -63,16 +65,18 @@ private Gui headers and is required by the export path. See
 
 ### Build-level facts worth knowing before you edit
 
-- The QML module URI is `krave`, and its **root is `qml/`** — each source file is
-  aliased to strip the `qml/` prefix (`src/app/CMakeLists.txt:116-119`), so
-  `qml/panels/TimelinePanel.qml` resolves as `krave/panels/TimelinePanel`.
+- There are two QML modules, `krave` (`gui/`) and `krave.canvas` (`gui/canvas/`). A file's
+  path in its folder is its path in the module, so `gui/panels/TimelinePanel.qml` is
+  `qrc:/qt/qml/krave/panels/TimelinePanel.qml`.
 - **All 55 `.qml` files are listed explicitly. There is no glob.** Adding a file without
-  adding it to `app_qml_files` is the single easiest way to break this build.
+  adding it to its folder's `CMakeLists.txt` is the single easiest way to break this build.
 - The four singletons (`Appearance`, `Fonts`, `NodeTypes`, `GraphLayout`) are QML files
   marked `QT_QML_SINGLETON_TYPE TRUE` in CMake plus `pragma Singleton` in the file —
   **not** C++ types.
-- Shaders are compiled by `qt_add_shaders` with `PREFIX "/qt/qml/krave"`, deliberately
+- Shaders are compiled by `qt_add_shaders` with `PREFIX "/qt/qml/krave/canvas"`, deliberately
   matching the QML module's resource prefix so the `.qsb` files sit beside the QML.
+- A static QML module has to be linked together with its plugin (`krave_canvasplugin`,
+  `krave_guiplugin`), or the engine cannot find it.
 
 ---
 
@@ -80,7 +84,7 @@ private Gui headers and is required by the export path. See
 
 **One mechanism only: `QQmlContext::setContextProperty`.** There is no `QML_ELEMENT`,
 no `qmlRegisterType`, and no C++ singleton anywhere in `src/`. Eight names are
-registered in `src/app/EditorContext.cpp:34-42`:
+registered in `src/engine/EditorContext.cpp:34-42`:
 
 | QML name | C++ type |
 |---|---|
@@ -99,8 +103,7 @@ in `main.cpp`.
 Node objects are set to `CppOwnership` (`NodeGraph.cpp:135`) so QML can never garbage
 collect one.
 
-> **The `layers/` subtree and `VisualizerCanvas.qml` import no context property at all.**
-> They are driven purely by the data handed to them. That self-containment is exactly
+> **Nothing in `gui/canvas/` reads a context property.** Those files are driven purely by the data handed to them. That self-containment is exactly
 > what lets `ExportController` instantiate `VisualizerCanvas.qml` standalone in an
 > offscreen window — see [3 · export](../3-components/export.md).
 

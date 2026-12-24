@@ -1,6 +1,6 @@
 # 4 · Graph rules — ports, linking, cycles, deletion
 
-**Sources:** `src/app/NodePorts.h`, `src/app/NodePorts.cpp`, `src/app/NodeGraph.h`, `src/app/NodeGraph.cpp`, `src/app/Node.cpp`, `tests/tst_graph.cpp`
+**Sources:** `src/document/NodePorts.h`, `src/document/NodePorts.cpp`, `src/document/NodeGraph.h`, `src/document/NodeGraph.cpp`, `src/document/Node.cpp`, `tests/tst_graph.cpp`
 
 Everything that decides what may connect to what, and what happens when the graph
 changes.
@@ -189,7 +189,7 @@ This is the most load-bearing line of design in the class.
 | `topologyChanged` | nodes or edges added/removed | **`RenderList::rebuild` — and nothing else** |
 | `graphChanged` | anything at all, including a property edit or a drag | `Project::setModified(true)` |
 
-From `NodeGraph.h:144-154`:
+From `NodeGraph.h:142-152`:
 
 > "Kept separate from graphChanged because dragging a node writes graphX at 60 Hz, and a
 > render list that re-flattened on that would reset the canvas model every frame of every
@@ -260,9 +260,6 @@ twice shuffles nothing.
 Depth is the **longest** path from any input-less node, not the shortest: "with the
 shortest path, a spectrum fed by both a background (depth 0) and a separator (depth 1)
 would land level with the separator".
-
-> **These constants are duplicated in `tools/migrate_v2_to_v3.py`** with no shared source.
-> If they drift, a converted file jumps the first time anyone presses Arrange.
 
 ---
 

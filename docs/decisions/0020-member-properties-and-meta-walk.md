@@ -1,6 +1,6 @@
 # ADR-0020 — Properties are `MEMBER`, so serialization walks the meta-object
 
-**Status:** Accepted · **Source:** `src/app/Node.h:18-27`, `src/app/Project.h:14-18` · **Pinned by:** `roundTripPreservesEveryProperty`, `blurNodesRoundTripEverySetting`, `transformNodesRoundTripTheirPlacement`
+**Status:** Accepted · **Source:** `src/document/Node.h:18-27`, `src/document/Project.h:14-18` · **Pinned by:** `roundTripPreservesEveryProperty`, `blurNodesRoundTripEverySetting`, `transformNodesRoundTripTheirPlacement`
 
 ## Context
 

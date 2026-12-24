@@ -1,6 +1,6 @@
 # ADR-0023 — The editor is built on Quilt, and duplicates nothing it has
 
-**Status:** Accepted · **Source:** `cmake/Quilt.cmake`, `src/app/qml/theme/`, `src/app/qml/shell/` · **Pinned by:** `tst_ui`, as a whole: `loadsWithoutWarnings`, `everyPropertyHasARow`, `everyCommandWithKeysHasItsShortcut`, `theCanvasSurvivesBeingPoppedOut`
+**Status:** Accepted · **Source:** `cmake/Quilt.cmake`, `gui/theme/`, `gui/shell/` · **Pinned by:** `tst_ui`, as a whole: `loadsWithoutWarnings`, `everyPropertyHasARow`, `everyCommandWithKeysHasItsShortcut`, `theCanvasSurvivesBeingPoppedOut`
 
 ## Context
 
@@ -27,9 +27,9 @@ parts.
 - **One list of commands.** `Commands.qml` feeds the menus, the buttons and the keyboard.
   A panel can now be in a window with no menu bar, so shortcuts could no longer belong to
   the main window.
-- **The canvas is out of bounds.** `VisualizerCanvas.qml` and `layers/` import neither Quilt
-  nor any theme. The exporter draws them with no editor around them, and a theme change must
-  not be able to alter a rendered video.
+- **The canvas is out of bounds.** Nothing in `gui/canvas/` imports Quilt or any theme.
+  The exporter draws it with no editor around them, and a theme change must
+  not be able to alter a rendered video. → [ADR-0024](0024-cpp-in-src-qml-in-gui.md)
 
 ### Where Quilt comes from
 
@@ -46,7 +46,7 @@ Panels can be moved, stacked, closed and popped out, and the layout is remembere
 modality covers one window only, so an export disables the panels as well as covering them;
 shortcuts exist once per window; and the theme lives in a singleton that outlives them all.
 
-`kraveui` is a library, with the executable just `main.cpp` over it, so that a test can load
+`krave_gui` is a library, with the executable just `main.cpp` over it, so that a test can load
 the real `Main.qml`. The QML had never been covered by a test. A mistyped property is one
 line on stderr and a control that does nothing, so `tst_ui` fails on *any* QML warning.
 
@@ -60,8 +60,8 @@ middle, which read a little better for arc, offset and scale.
 ## Revisiting it
 
 Moving to another Quilt is the block at the top of `cmake/Quilt.cmake` and the pin in
-`nix/package.nix`, then `tst_ui`. If Quilt lacks something, the first choice is to add it
-there; `src/app/qml/controls/` is for what only Krave would want.
+`packaging/nix/package.nix`, then `tst_ui`. If Quilt lacks something, the first choice is to add it
+there; `gui/controls/` is for what only Krave would want.
 
 To test an unreleased Quilt, configure with
 `-DFETCHCONTENT_SOURCE_DIR_QUILT=/path/to/quilt`.

@@ -2,6 +2,7 @@
 #include "NodePorts.h"
 
 #include <FfmpegLocator.h>
+#include <H264Encoder.h>
 
 #include <QDataStream>
 #include <QDir>
@@ -14,6 +15,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -171,6 +173,7 @@ private Q_SLOTS:
     void closedPanelsCanBeBroughtBack();
     void theCanvasSurvivesBeingPoppedOut();
     void poppedOutPanelsAreLockedDuringAnExport();
+    void anExportEndsWhenFfmpegDies();
 
 private:
     void open();
@@ -650,9 +653,10 @@ void TestUi::poppedOutPanelsAreLockedDuringAnExport()
     ExportController &exporter = m_editor->exportController;
     exporter.setProperty("width", 320);
     exporter.setProperty("height", 180);
-    // ProRes and not H.264: some builds of ffmpeg, Fedora's for one, have no libx264.
-    exporter.setProperty("videoCodec", QStringLiteral("prores"));
-    const QString output = dir.filePath(QStringLiteral("out.mov"));
+    // What the dialog offers first, on any ffmpeg that can make it.
+    const bool h264 = !ffmpeg::h264Arguments(18, QSize(320, 180)).isEmpty();
+    exporter.setProperty("videoCodec", h264 ? QStringLiteral("h264") : QStringLiteral("prores"));
+    const QString output = dir.filePath(h264 ? QStringLiteral("out.mp4") : QStringLiteral("out.mov"));
     if (!exporter.start(QUrl::fromLocalFile(output)))
         QSKIP(qPrintable(QStringLiteral("cannot export here: ") + exporter.lastError()));
     QVERIFY(exporter.isExporting());
@@ -666,6 +670,49 @@ void TestUi::poppedOutPanelsAreLockedDuringAnExport()
     QCOMPARE(exporter.lastError(), QString());
     QVERIFY(QFile(output).size() > 1000);
     QVERIFY(graph->isEnabled());
+    NO_QML_WARNINGS();
+}
+
+/// A full disk, say. The exporter stops rendering while ffmpeg catches up, and an ffmpeg
+/// that is gone never does: that used to leave the dialog at "Rendering…" for good.
+void TestUi::anExportEndsWhenFfmpegDies()
+{
+#ifdef Q_OS_WIN
+    QSKIP("the stand-in ffmpeg is a shell script");
+#endif
+    if (!ffmpeg::isAvailable())
+        QSKIP("no ffmpeg on this machine");
+
+    QTemporaryDir dir;
+    const QString track = dir.filePath(QStringLiteral("tone.wav"));
+    writeTone(track, 2);
+    m_editor->audioEngine.importFile(QUrl::fromLocalFile(track));
+    QTRY_VERIFY(m_editor->audioEngine.hasTrack());
+
+    // Reads nothing, so that the exporter is waiting by the time it dies.
+    const QString script = dir.filePath(QStringLiteral("ffmpeg"));
+    QFile file(script);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("#!/bin/sh\nsleep 1\necho 'No space left on device' >&2\nexit 1\n");
+    file.close();
+    QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    qputenv("MV_FFMPEG", script.toUtf8());
+    ffmpeg::resetCache();
+    const auto restore = qScopeGuard([] {
+        qunsetenv("MV_FFMPEG");
+        ffmpeg::resetCache();
+    });
+
+    ExportController &exporter = m_editor->exportController;
+    exporter.setProperty("width", 1280);
+    exporter.setProperty("height", 720);
+    exporter.setProperty("videoCodec", QStringLiteral("prores"));
+    if (!exporter.start(QUrl::fromLocalFile(dir.filePath(QStringLiteral("out.mov")))))
+        QSKIP(qPrintable(QStringLiteral("cannot export here: ") + exporter.lastError()));
+
+    QTRY_VERIFY_WITH_TIMEOUT(!exporter.isExporting(), 10000);
+    QVERIFY2(exporter.lastError().contains(QStringLiteral("No space left on device")),
+             qPrintable(exporter.lastError()));
     NO_QML_WARNINGS();
 }
 

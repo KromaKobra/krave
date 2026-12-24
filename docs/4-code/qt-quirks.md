@@ -1,6 +1,6 @@
 # 4 · Qt and QML constraints this codebase is shaped by
 
-**Sources:** `src/app/qml/GraphLayout.qml`, `src/app/qml/layers/LayerFrame.qml`, `src/app/qml/layers/BlurChain.qml`, `src/app/qml/graph/NodeCard.qml`, `src/app/RenderList.cpp`, `src/app/ExportController.cpp`, `src/core/SpectrumAnalyzer.cpp`
+**Sources:** `gui/graph/GraphLayout.qml`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurChain.qml`, `gui/graph/NodeCard.qml`, `src/document/RenderList.cpp`, `src/engine/ExportController.cpp`, `src/core/SpectrumAnalyzer.cpp`
 
 **Read this before you touch any QML in this project.** Several files here look
 over-engineered until you know which Qt behaviour forced them. Every item below was
@@ -55,7 +55,7 @@ Any size binding on the loaded item's root is silently clobbered.
 
 So `LayerFrame`'s root **spans the whole canvas** and places the actual layer in an inner
 box. This is also why `frame.width` / `frame.height` mean *the canvas*, not the layer —
-which is the single most confusing thing about reading `layers/` until you know it.
+which is the single most confusing thing about reading `gui/canvas/` until you know it.
 
 It is also why `VisualizerCanvas` **assigns** `layerData`/`layerTransforms`/`layerEffects`
 in `onLoaded` rather than binding them.
@@ -127,20 +127,19 @@ code should be too.
 
 ## Import rules
 
-- Files in **subdirectories** say `import krave` to see the root singletons.
+- Files in **subdirectories** say `import krave` to see the singletons.
 - **`Theme` is Quilt's** (`import Quilt.Style`), not a file here. Krave's own colours are on
   `Appearance.colors`.
-- **The entire `layers/` subtree and `VisualizerCanvas.qml` import neither `krave`, nor
-  Quilt, nor any context property.** That self-containment is exactly what lets `ExportController`
+- **Nothing in `gui/canvas/` imports `krave` or Quilt, or reads a context property.** That self-containment is exactly what lets `ExportController`
   instantiate `VisualizerCanvas.qml` standalone in an offscreen window. Do not break it
-  by reaching for `Theme` in a layer view.
+  by reaching for `Theme` in a layer view; `tst_canvas` fails if you do.
 
 ---
 
 ## Build gotcha
 
-**All 55 `.qml` files are listed explicitly in `src/app/CMakeLists.txt`. There is no
-glob.** Adding a file without adding it to `app_qml_files` is the single easiest way to
+**All 55 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
+`gui/canvas/CMakeLists.txt`. There is no glob.** Adding a file without listing it is the single easiest way to
 break this build, and the error is not obvious.
 
 ---

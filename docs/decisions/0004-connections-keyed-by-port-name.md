@@ -1,6 +1,6 @@
 # ADR-0004 — Connections are serialized by port name, never by index
 
-**Status:** Accepted · **Source:** commit `2599abb`, `src/app/NodePorts.h:21-24` · **Pinned by:** `connectionsRoundTripByPortName`, `aMergesTwoEdgesSurviveAsDistinctPorts`
+**Status:** Accepted · **Source:** commit `2599abb`, `src/document/NodePorts.h:21-24` · **Pinned by:** `connectionsRoundTripByPortName`, `aMergesTwoEdgesSurviveAsDistinctPorts`
 
 ## Context
 
@@ -44,5 +44,5 @@ There is no pressure to. The index encoding saves a handful of bytes in a file t
 already indented JSON, and costs the one property that makes the port table safe to edit.
 
 If a port ever must be renamed, the migration path is the same as any other format break:
-bump `kFormatVersion` and extend `tools/migrate_v2_to_v3.py`'s successor.
+bump `kFormatVersion` and write a conversion script.
 → [ADR-0018](0018-no-in-app-migration.md)

@@ -9,7 +9,7 @@ Read [4 · shaders](../4-code/shaders.md) first.
 
 ## 1 · Write the fragment shader
 
-`src/app/shaders/myeffect.frag`. The `ShaderEffect` contract is fixed:
+`gui/canvas/shaders/myeffect.frag`. The `ShaderEffect` contract is fixed:
 
 ```glsl
 #version 440
@@ -55,18 +55,19 @@ void main()
 
 ---
 
-## 2 · Register it — `src/app/CMakeLists.txt`
+## 2 · Register it — `gui/canvas/CMakeLists.txt`
 
 ```cmake
-qt_add_shaders(krave "layer_shaders"
-    PREFIX "/qt/qml/krave"
-    FILES   shaders/blend_add.frag
-            ...
-            shaders/myeffect.frag          # ← add here
-    OUTPUTS shaders/*.frag.qsb)
+qt_add_shaders(krave_canvas "canvas_shaders"
+    PREFIX "/qt/qml/krave/canvas"
+    FILES
+        shaders/blend_add.frag
+        ...
+        shaders/myeffect.frag          # ← add here
+)
 ```
 
-**`PREFIX` must stay `/qt/qml/krave`** — it deliberately matches the QML module's resource
+**`PREFIX` must stay as it is** — it deliberately matches the QML module's resource
 prefix so the compiled `.qsb` sits beside the QML that references it.
 
 ---
@@ -77,7 +78,7 @@ prefix so the compiled `.qsb` sits beside the QML that references it.
 ShaderEffect {
     property real amount: pass.amountPx
     property var  texSize: Qt.size(width, height)
-    fragmentShader: "qrc:/qt/qml/krave/shaders/myeffect.frag.qsb"
+    fragmentShader: "qrc:/qt/qml/krave/canvas/shaders/myeffect.frag.qsb"
 }
 ```
 
@@ -135,7 +136,7 @@ A shader that no node drives is dead code. Usually it belongs to a node's proper
 either a new node ([add-a-node-type](add-a-node-type.md)) or new properties on an existing
 one ([add-a-node-property](add-a-node-property.md)).
 
-Remember to add any new `.qml` to `app_qml_files`, and every new property to the
+Remember to list any new `.qml` in `gui/CMakeLists.txt`, and every new property to the
 round-trip test.
 
 ---

@@ -9,7 +9,6 @@
 // All geometry is normalized (0..1), so the same project renders correctly at
 // 640x360 preview and 3840x2160 export.
 import QtQuick
-import "layers"
 
 Item {
     id: root

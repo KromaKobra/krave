@@ -8,7 +8,7 @@
 namespace mv {
 namespace {
 
-// Graph-space layout grid. Mirrored in tools/migrate_v2_to_v3.py.
+// Graph-space layout grid.
 constexpr qreal kMargin = 40.0;
 constexpr qreal kColumnStep = 176.0 + 48.0; // Theme.nodeWidth + gap
 constexpr qreal kRowStep = 62.0 + 88.0;     // Theme.nodeHeight + gap
