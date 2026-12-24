@@ -111,18 +111,16 @@ code should be too.
 
 | Pattern | Why | Example |
 |---|---|---|
-| **Instantiate-and-hide, not `Loader`, for inspectors** | Tearing the panel down on every selection change costs more than a handful of idle bindings | `PropertyPanel.qml:265-271` |
-| **Every control tolerates `undefined`** | The corollary of the above — each inspector is pointed at nodes lacking its properties | `ParamSlider.qml:37-42` |
-| **`target` + `propertyName` generic binding** | One control works for any node property; a parallel unbound `localValue` + `activated` mode exists for non-model uses | `ParamSlider`, `ToggleRow`, `SegmentedControl`, `EnumCombo`, `ColorField` |
-| **Reformat-unless-focused** | A drag and a keystroke must not fight: `onTextEdited` applies per keystroke, `onValueChanged` reformats only when not focused. `textEdited` is used precisely because it does not fire for programmatic assignment | `NumberField.qml:67-74` |
-| **`Number(x.toPrecision(15))`** | Kills float noise on snapped values | `NumberField.qml:35-43` |
+| **Swap `node` and the inspector together** | Assigned in one step, never as two bindings, or a row briefly reads a property its node does not have | `PropertyPanel.show()` |
+| **`node` + `name` generic binding** | One row type works for any node property | `NodeRow.qml` |
+| **A new id for what a nested component also calls a property** | Inside `Component { PanelWindow { commands: commands } }` the name is the window's own property, not the id outside: a binding loop, and a null | `Main.qml`, `editorCommands` |
 | **press / positionChanged-guarded-on-`pressed` / released / canceled** | The one drag idiom. There is no `DragHandler` or `WheelHandler` anywhere | `GraphCanvas`, `NodeCard`, `PortDot`, `TimelinePanel` |
-| **`acceptedButtons` + z-order as event routing** | No hit-test special cases: `panArea` sits below `content` and takes `Left \| Middle`, cards take `Left` only — so a middle-drag over a card falls through and pans | `GraphCanvas.qml:176-184` |
+| **`acceptedButtons` + z-order as event routing** | No hit-test special cases: `panArea` sits below `content` and takes `Left \| Middle`, cards take `Left` only — so a middle-drag over a card falls through and pans | `GraphCanvas.qml:187-195` |
 | **`required property` on every delegate** | The codebase never relies on implicit delegate context | everywhere |
-| **`Theme.withAlpha(c, a)` instead of item `opacity`** | A tint must not fade the item's children | `Theme.qml:19-21` |
-| **Selection is a ring or hairline, never a flood** | In the graph especially, because `accent` neighbours `portVisual` | `NodeCard.qml:36-39` |
-| **Window `Shortcut`s gated on `window.typing`** | So bare Space/Delete do not fire while a text field has focus | `Main.qml:28-32` |
-| **`Canvas` + `requestPaint()` on discrete triggers only** | The waveform repaints on track change, never on playhead movement — progress is a **clip rectangle** over a second copy, so scrubbing costs no repaint | `TimelinePanel.qml:232-242` |
+| **`Theme.alpha(c, a)` instead of item `opacity`** | A tint must not fade the item's children | `NodeCard.qml` |
+| **Selection is a ring or hairline, never a flood** | In the graph especially, because `accent` neighbours `portVisual` | the `nodeCard` part in `KraveLook.qml` |
+| **Window `Shortcut`s gated on `typing`** | So bare Space/Delete do not fire while a field has focus. Quilt's number field is **not** a text input until its first key, so that key needs a check of its own | `CommandShortcuts.qml` |
+| **`Canvas` + `requestPaint()` on discrete triggers only** | The waveform repaints on track change, never on playhead movement — progress is a **clip rectangle** over a second copy, so scrubbing costs no repaint | `TimelinePanel.qml:198-208` |
 | **Fallbacks never reach geometry as `NaN`** | `BarLayerView` splits `hasBands` from `barCount`: zero bands must draw **nothing**, not one bar filling the layer | `BarLayerView.qml:24-32` |
 
 ---
@@ -130,10 +128,10 @@ code should be too.
 ## Import rules
 
 - Files in **subdirectories** say `import krave` to see the root singletons.
-- **`Main.qml` does not** — it sits at the module root beside `Theme.qml`, so implicit
-  same-directory resolution supplies them.
-- **The entire `layers/` subtree and `VisualizerCanvas.qml` import neither `krave` nor any
-  context property.** That self-containment is exactly what lets `ExportController`
+- **`Theme` is Quilt's** (`import Quilt.Style`), not a file here. Krave's own colours are on
+  `Appearance.colors`.
+- **The entire `layers/` subtree and `VisualizerCanvas.qml` import neither `krave`, nor
+  Quilt, nor any context property.** That self-containment is exactly what lets `ExportController`
   instantiate `VisualizerCanvas.qml` standalone in an offscreen window. Do not break it
   by reaching for `Theme` in a layer view.
 
@@ -141,7 +139,7 @@ code should be too.
 
 ## Build gotcha
 
-**All 49 `.qml` files are listed explicitly in `src/app/CMakeLists.txt`. There is no
+**All 55 `.qml` files are listed explicitly in `src/app/CMakeLists.txt`. There is no
 glob.** Adding a file without adding it to `app_qml_files` is the single easiest way to
 break this build, and the error is not obvious.
 

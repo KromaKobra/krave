@@ -117,7 +117,7 @@ A separate 16 ms timer re-emits `positionChanged` to drive the QML readout. The 
 has its own tick.
 
 **`seeked()` is a distinct signal** from `positionChanged`: a jump is not a continuation,
-so `main.cpp` wires it to `SpectrumEngine::reset` to drop the smoothing envelopes.
+so `EditorContext` wires it to `SpectrumEngine::reset` to drop the smoothing envelopes.
 
 ---
 
@@ -192,7 +192,7 @@ like random flicker rather than like a bug".
 A GC pass erases analyzers whose node is no longer live — load-bearing for the same
 reason, since without it a deleted node's envelope would linger forever.
 
-Two resets are wired in `main.cpp` for related reasons:
+Two resets are wired in `EditorContext` for related reasons:
 - `AudioEngine::seeked` → `reset()` — a jump must not bleed the old position's spectrum
   into the new one.
 - `Project::loaded` → `reset()` — a freshly loaded file restarts ids from *its own*
@@ -212,9 +212,9 @@ Two resets are wired in `main.cpp` for related reasons:
   or an extension point; nothing says which.
 - **`PcmCursorDevice::m_cursorFrame` crosses threads unsynchronized** — see
   [2 · Containers](../2-containers/README.md#the-one-unsynchronized-access).
-- **None of this layer's GUI half is tested.** `AudioEngine` and `SpectrumEngine` live in
-  the executable, not in `mvapp`. Only `mvcore` — the decoder, FFT, buffer and analyzer —
-  has coverage.
+- **None of this layer's GUI half is tested.** `tst_ui` has them running behind the
+  editor, but asserts nothing about either. Only `mvcore` — the decoder, FFT, buffer and
+  analyzer — has coverage of its own.
 
 ---
 

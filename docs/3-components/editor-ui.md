@@ -1,36 +1,43 @@
 # 3 · The editor UI
 
-**Sources:** `src/app/qml/Main.qml`, `src/app/qml/panels/*.qml`, `src/app/qml/panels/inspectors/*.qml`, `src/app/qml/graph/*.qml`, `src/app/qml/controls/*.qml`
+**Sources:** `src/app/qml/Main.qml`, `src/app/qml/shell/*.qml`, `src/app/qml/panels/*.qml`, `src/app/qml/panels/inspectors/*.qml`, `src/app/qml/graph/*.qml`, `src/app/qml/controls/*.qml`
 
-The window: what instantiates what, and how the node editor works.
+The windows: what instantiates what, and how the node editor works. Every control and the
+docking are [Quilt](https://github.com/KromaKobra/quilt)'s
+→ [ADR-0023](../decisions/0023-the-editor-is-built-on-quilt.md).
 
 ---
 
 ## The component tree
 
 ```
-ApplicationWindow (Main.qml)
-├── TopBar                    brand · project name + unsaved dot · loading spinner ·
-│                             ffmpeg-missing warning · New/Open/Import/Save/Save as/Export
-│                             → owns no state; emits signals up to Main
+ApplicationWindow (Main.qml, frameless)
+├── EditorTitleBar            menus · project name + unsaved dot · decode progress ·
+│                             ffmpeg-missing warning · Import · Export
 ├── NoticeBar                 sessionWarning — a moved track, reported quietly
-├── SplitView
-│   ├── NodeGraphPanel        header + GraphCanvas + footer (add · arrange · reset view)
-│   │   └── GraphCanvas       grid · edges · rubber band · NodeCard × n
-│   ├── CanvasStage           zoom control · Flickable → letterboxed frame
-│   │   ├── VisualizerCanvas  ← the render list
-│   │   ├── guides            thirds + title-safe box (editor overlay only)
-│   │   ├── maskGuide         the selected blur node's circle
-│   │   └── fpsMeter
-│   └── PropertyPanel         Node section · Placement · the 7 inspectors
-└── TimelinePanel             transport · ruler · waveform + playhead · scrub area
+├── DockArea                  four DockPanels; layout saved between launches
+│   ├── graph       NodeGraphPanel   GraphCanvas + bar (add · arrange · reset view)
+│   │                 └── GraphCanvas   grid · edges · rubber band · NodeCard × n
+│   ├── canvas      CanvasStage      zoom control · Flickable → letterboxed frame
+│   │                 ├── VisualizerCanvas  ← the render list
+│   │                 ├── guides            thirds + title-safe box (editor overlay only)
+│   │                 ├── maskGuide         the selected blur node's circle
+│   │                 └── fpsMeter
+│   ├── properties  PropertyPanel    header + one inspector
+│   └── timeline    TimelinePanel    transport · ruler · waveform + playhead · scrub area
+└── Commands · CommandShortcuts · 3 FileDialogs · ExportDialog · error dialog
 
-+ 7 window Shortcuts · 3 FileDialogs · ExportDialog · error dialog
+PanelWindow                   one per popped-out panel: title bar + CommandShortcuts
 ```
 
-**Signals up, state nowhere in the chrome.** `TopBar` owns nothing; `Main.qml` funnels
-the menu, the buttons and the shortcuts through one set of functions so they cannot
-drift.
+**Actions live in one list.** `shell/Commands.qml` holds everything the user can do. The
+menus, the buttons and the keyboard all trigger the same `Command`, and share its `enabled`.
+What a command needs from the window — a dialog, the graph's view — it asks for with a
+signal, which `Main.qml` or the panel concerned answers.
+
+**A panel is never rebuilt.** Docking, tabbing, popping out and closing only move it to
+another parent, so the canvas keeps its scene and the graph its pan position. The canvas is
+the one panel that cannot be closed, only popped out.
 
 Composition guides are drawn **outside** the canvas item, so they never reach an exported
 frame.
@@ -39,7 +46,7 @@ frame.
 
 ## How C++ reaches QML
 
-**Eight context properties, set in `main.cpp`. That is the only mechanism** — no
+**Eight context properties, set in `EditorContext::install`. That is the only mechanism** — no
 `QML_ELEMENT`, no `qmlRegisterType`, no C++ singleton anywhere.
 
 `audioEngine` · `nodeGraph` · `spectrumEngine` · `project` · `exportController` ·
@@ -52,40 +59,40 @@ Two model role sets:
 | `nodeGraph` | `nodeObject`, `name`, `typeId`, `layerVisible` |
 | `nodeGraph.renderList` | `layerObject`, `layerTransforms`, `layerEffects` |
 
-The four singletons (`Theme`, `Icons`, `NodeTypes`, `GraphLayout`) are **QML files**
+The four singletons (`Appearance`, `Fonts`, `NodeTypes`, `GraphLayout`) are **QML files**
 registered through CMake, not C++ types → [4 · qml-kit](../4-code/qml-kit.md).
 
 ---
 
 ## The property panel
 
-### Inspectors are instantiated and hidden, not loaded
+### One inspector at a time
 
-All seven exist at all times; each gates itself with `visible: root.nodeType === "…"`.
-Tearing the panel down on every selection change costs more than a handful of idle
-bindings.
+`PropertyPanel` loads the inspector for the selected node's type. Selecting another node
+**of the same type** keeps it and only swaps `node`, which also keeps the scroll position.
 
-**The corollary is a hard requirement:** every control must tolerate being pointed at a
-node that lacks its property, so each has an explicit `undefined` fallback.
+The node and the file are **assigned in one step** (`show()`), not bound. Bound separately, a
+text inspector would for a moment be pointed at a blur, and every row in it would read a
+property that is not there.
 
-### Binding
+### Three levels
 
-Controls bind generically through `target` + `propertyName`, reading `target[propertyName]`
-and writing it back. Because node properties are `MEMBER` with a shared `changed()`
-signal, an edit reaches the canvas the same frame — there is no apply step.
+| Base | Adds | Used by |
+|---|---|---|
+| `NodeInspector` | the name | output, audio, merge as it is; separator, transform, blur extend it |
+| `LayerInspector` | visibility, opacity, blend mode, placement | spectrum, text, background, image |
 
-### The shared sections
+A type with no file of its own gets `LayerInspector` if it has a `posX` and `NodeInspector`
+if not, so a new node is editable before anyone writes an inspector for it.
 
-Visibility, opacity, blend mode and the five placement sliders are shown only when
-`root.placed` — computed as **`selected.posX !== undefined`**, i.e. duck-typed on a
-`VisualNode`-only property. That is why a separator, audio or output selection shows only
-the Node section.
+> That check is **duck-typed**. Give a non-visual node a `posX` and it grows a placement
+> section it cannot use.
 
-> Give a non-visual node a `posX` and it silently grows a placement section it cannot use.
+`TransformInspector` and `BlurInspector` carry their **own** placement rows, since those
+nodes are not `VisualNode`s. Merge has only a name — its compositing *is* its port order.
 
-`TransformInspector` and `BlurInspector` therefore carry their **own** placement sections,
-since those nodes are not `VisualNode`s. **Merge has no inspector at all** — its
-compositing *is* its port order.
+`tst_ui::everyPropertyHasARow` walks every node type and fails if a writable property has no
+row, or a row names a property that does not exist.
 
 Adding an inspector: see
 [guides/add-a-node-type](../guides/add-a-node-type.md).
@@ -155,7 +162,7 @@ carry a warning and people would learn to ignore it.
 → [ADR-0009](../decisions/0009-required-marks-data-dependencies.md)
 
 **Shape says direction, colour says type:** inputs are circles, the output is a rounded
-square; colour is always `Theme.portColor(kind)`. The visible dot is 10 px; the hit area
+square; colour is always `Appearance.colors.portColor(kind)`. The visible dot is 10 px; the hit area
 is 20×20.
 
 ### Edge geometry
@@ -200,24 +207,29 @@ Letterboxes the project's aspect ratio and toggles between Fit and 100%. The sel
 node's mask circle is reproduced as an editor guide in QML, mirroring the shader's aspect
 correction.
 
-`NodeGraphPanel` is `enabled: !exportController.exporting`, on top of the export dialog's
-modality — because two live scene graphs iterate one `RenderList`, and a topology change
-would `beginResetModel` a model two `Repeater`s are walking.
+During an export the graph, properties and timeline panels are all **disabled**, on top of
+the export dialog being modal, and so are the commands that would change the document. The
+dialog only covers its own window, and a popped-out panel is in another. Two live scene
+graphs iterate one `RenderList`, and a topology change would `beginResetModel` a model two
+`Repeater`s are walking. Pinned by `tst_ui::poppedOutPanelsAreLockedDuringAnExport`, which
+needs a real display and skips without one.
 
 ---
 
 ## Shortcuts
 
 `Space` play/pause · `Ctrl+N/O/S/Shift+S` document · `Ctrl+I` import · `Ctrl+E` export ·
-`Del` delete selected.
+`Ctrl+Q` quit · `F2` rename · `Del` delete selected.
 
-Window `Shortcut`s beat the focused item, so bare `Space` and `Delete` are gated on
-`window.typing` — otherwise they would fire while a text field has focus.
+They are **window** shortcuts, one set per window, so Qt holds them back while a modal
+dialog is open. They also beat the focused item, so `Space`, `Delete` and `F2` stand down
+while a field is being typed into (`CommandShortcuts.typing`). A press in the graph takes the
+keyboard out of a field again.
 
 ---
 
 ## See also
 
-- [4 · qml-kit](../4-code/qml-kit.md) — the 19 controls and 4 singletons
+- [4 · qml-kit](../4-code/qml-kit.md) — the theme, the property rows and the singletons
 - [4 · qt-quirks](../4-code/qt-quirks.md) — read before editing any QML
 - [4 · graph-rules](../4-code/graph-rules.md) — what `canLink` actually checks

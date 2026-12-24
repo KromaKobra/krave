@@ -5,8 +5,10 @@
 // the composition guides sit above it -- so the export path renders the same tree
 // without any editor chrome leaking into the frame.
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Templates as T
+import Quilt.Style
+import Quilt.Controls
 
 import krave
 import "../controls"
@@ -16,7 +18,7 @@ Item {
 
     readonly property real aspect: project.canvasHeight > 0
         ? project.canvasWidth / project.canvasHeight : 16 / 9
-    readonly property int margin: Theme.space8
+    readonly property int margin: 22
 
     property string zoom: "fit"
     property bool guidesVisible: false
@@ -28,7 +30,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.stage
+        color: Appearance.colors.stage
     }
 
     ColumnLayout {
@@ -40,34 +42,38 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 44
 
-            RowLayout {
+            Row {
                 anchors.centerIn: parent
-                spacing: Theme.space3
+                spacing: Theme.metrics.spacing
 
-                SegmentedControl {
-                    Layout.fillWidth: false
-                    localValue: root.zoom
-                    options: [
-                        { text: qsTr("Fit"), value: "fit" },
-                        { text: qsTr("100%"), value: "full" }
+                SegmentedButton {
+                    width: 116
+                    anchors.verticalCenter: parent.verticalCenter
+                    value: root.zoom
+                    model: [
+                        { text: qsTr("Fit"), value: "fit",
+                          tip: qsTr("Scale the canvas to the panel") },
+                        { text: qsTr("100%"), value: "full",
+                          tip: qsTr("One canvas pixel to one screen pixel") }
                     ]
-                    onActivated: (value) => root.zoom = value
+                    onEdited: value => root.zoom = value
                 }
-
-                Tag { text: project.canvasWidth + " × " + project.canvasHeight }
-
                 Tag {
-                    variant: "outline"
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: project.canvasWidth + " × " + project.canvasHeight
+                }
+                Tag {
+                    anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("%1 fps").arg(exportController.fps)
                 }
             }
 
             IconButton {
-                anchors.right: parent.right
-                anchors.rightMargin: Theme.space4
-                anchors.verticalCenter: parent.verticalCenter
-                iconPath: Icons.frameCorners
-                active: root.guidesVisible
+                anchors { right: parent.right; rightMargin: Theme.metrics.spacingLarge
+                          verticalCenter: parent.verticalCenter }
+                iconName: "frame-corners"
+                checkable: true
+                checked: root.guidesVisible
                 tip: qsTr("Composition guides")
                 onClicked: root.guidesVisible = !root.guidesVisible
             }
@@ -85,8 +91,8 @@ Item {
             contentHeight: Math.max(height, root.frameHeight + root.margin * 2)
             boundsBehavior: Flickable.StopAtBounds
 
-            ScrollBar.vertical: AppScrollBar {}
-            ScrollBar.horizontal: AppScrollBar { orientation: Qt.Horizontal }
+            T.ScrollBar.vertical: ScrollBar { }
+            T.ScrollBar.horizontal: ScrollBar { }
 
             Item {
                 width: view.contentWidth
@@ -111,7 +117,7 @@ Item {
                         anchors.fill: parent
                         color: "transparent"
                         border.width: 1
-                        border.color: Theme.divider
+                        border.color: Theme.palette.border
                     }
 
                     // ------------------------------------------------- guides
@@ -126,7 +132,7 @@ Item {
                                 x: Math.round(frame.width * modelData)
                                 width: 1
                                 height: frame.height
-                                color: Theme.withAlpha(Theme.text, 0.18)
+                                color: Theme.alpha(Theme.palette.text, 0.18)
                             }
                         }
 
@@ -137,7 +143,7 @@ Item {
                                 y: Math.round(frame.height * modelData)
                                 height: 1
                                 width: frame.width
-                                color: Theme.withAlpha(Theme.text, 0.18)
+                                color: Theme.alpha(Theme.palette.text, 0.18)
                             }
                         }
 
@@ -145,9 +151,9 @@ Item {
                             anchors.fill: parent
                             anchors.margins: Math.round(Math.min(frame.width, frame.height) * 0.05)
                             color: "transparent"
-                            radius: Theme.radiusSm
+                            radius: 4
                             border.width: 1
-                            border.color: Theme.withAlpha(Theme.accent, 0.45)
+                            border.color: Theme.alpha(Theme.palette.accent, 0.45)
                         }
                     }
 
@@ -217,7 +223,7 @@ Item {
                                 radius: r
                                 color: "transparent"
                                 border.width: 1
-                                border.color: Theme.withAlpha(Theme.accent, modelData.alpha)
+                                border.color: Theme.alpha(Theme.palette.accent, modelData.alpha)
                             }
                         }
                     }
@@ -226,13 +232,11 @@ Item {
         }
 
         // ------------------------------------------------------------ caption
-        Text {
+        Label {
             Layout.fillWidth: true
-            Layout.bottomMargin: Theme.space3
+            Layout.bottomMargin: Theme.metrics.spacing
             horizontalAlignment: Text.AlignHCenter
-            color: Theme.textGhost
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeMicro
+            textStyle: "hint"
             text: {
                 const size = project.canvasWidth + " × " + project.canvasHeight
                 const node = nodeGraph.selectedNode
@@ -252,7 +256,7 @@ Item {
 
         anchors.left: parent.left
         anchors.bottom: parent.bottom
-        anchors.margins: Theme.space3
+        anchors.margins: Theme.metrics.spacing
         implicitWidth: fpsPill.width
         implicitHeight: fpsPill.height
 
@@ -279,21 +283,19 @@ Item {
         Rectangle {
             id: fpsPill
 
-            width: fpsLabel.implicitWidth + Theme.space3 * 2
-            height: fpsLabel.implicitHeight + Theme.space1 * 2
-            radius: Theme.radiusSm
-            color: Theme.withAlpha(Theme.bg, 0.72)
+            width: fpsLabel.implicitWidth + Theme.metrics.spacing * 2
+            height: fpsLabel.implicitHeight + 6
+            radius: 4
+            color: Theme.alpha(Theme.palette.canvas, 0.72)
             border.width: 1
-            border.color: Theme.divider
+            border.color: Theme.palette.border
 
-            Text {
+            Label {
                 id: fpsLabel
 
                 anchors.centerIn: parent
                 text: qsTr("%1 fps").arg(Math.round(fpsMeter.fps))
-                color: Theme.textMuted
-                font.family: Theme.monoFamily
-                font.pixelSize: Theme.fontSizeKicker
+                textStyle: "monoSmall"
             }
         }
     }

@@ -29,8 +29,17 @@ target_link_libraries(tst_session PRIVATE mvapp Qt6::Test)
 set_target_properties(tst_session PROPERTIES WIN32_EXECUTABLE FALSE)
 add_test(NAME tst_session COMMAND tst_session)
 
-# Both build a QGuiApplication only to own the QML engine types -- they open no
+# The editor itself: loads the real Main.qml and fails on any QML warning. The only
+# test that sees the QML at all -- everything above stops at the C++ model.
+qt_add_executable(tst_ui tst_ui.cpp)
+target_link_libraries(tst_ui PRIVATE kraveui kraveuiplugin Qt6::Test)
+target_compile_definitions(tst_ui PRIVATE
+    MV_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../examples")
+set_target_properties(tst_ui PROPERTIES WIN32_EXECUTABLE FALSE)
+add_test(NAME tst_ui COMMAND tst_ui)
+
+# These build a QGuiApplication only to own the QML engine types -- they open no
 # window. Forcing the offscreen platform keeps them runnable over SSH, in CI and
 # in the Nix build sandbox, where connecting to a display server would abort.
-set_tests_properties(tst_project tst_graph PROPERTIES
+set_tests_properties(tst_project tst_graph tst_ui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

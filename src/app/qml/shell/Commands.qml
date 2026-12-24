@@ -1,0 +1,122 @@
+import QtQuick
+
+// Everything the user can tell the editor to do, once.
+//
+// The menus, the title bar's buttons and the keyboard all go through these, so they cannot
+// drift apart: a command that is greyed out in the menu is dead on the keyboard too.
+//
+// What a command needs from the window -- a dialog, the graph's view -- it asks for with a
+// signal. Main.qml has the answers.
+QtObject {
+    id: root
+
+    signal openDialogRequested()
+    signal saveDialogRequested()
+    signal importDialogRequested()
+    signal exportDialogRequested()
+    signal renameRequested(int nodeId)
+    signal arrangeRequested()
+    signal resetGraphViewRequested()
+
+    // Nothing may change the document while it is being exported. The export dialog is
+    // modal, which is enough for its own window, but a panel popped out into another one
+    // is not behind it -- and a topology change resets a RenderList that two live scene
+    // graphs are iterating.
+    readonly property bool unlocked: !exportController.exporting
+    readonly property int selectedId: nodeGraph.selectedNodeId
+
+    // ------------------------------------------------------------------- file
+    readonly property Command newProject: Command {
+        text: qsTr("New")
+        keys: [StandardKey.New]
+        enabled: root.unlocked
+        onTriggered: project.newProject()
+    }
+    readonly property Command open: Command {
+        text: qsTr("Open…")
+        keys: [StandardKey.Open]
+        enabled: root.unlocked
+        onTriggered: root.openDialogRequested()
+    }
+    readonly property Command save: Command {
+        text: qsTr("Save")
+        keys: [StandardKey.Save]
+        // A project that has never been saved has no path to save to, and says so.
+        onTriggered: if (!project.saveCurrent()) root.saveDialogRequested()
+    }
+    readonly property Command saveAs: Command {
+        text: qsTr("Save as…")
+        keys: [StandardKey.SaveAs]
+        onTriggered: root.saveDialogRequested()
+    }
+    readonly property Command importAudio: Command {
+        text: qsTr("Import audio…")
+        keys: ["Ctrl+I"]
+        enabled: root.unlocked && !audioEngine.loading
+        onTriggered: root.importDialogRequested()
+    }
+    readonly property Command exportVideo: Command {
+        text: qsTr("Export video…")
+        keys: ["Ctrl+E"]
+        enabled: root.unlocked && audioEngine.hasTrack && ffmpegAvailable
+        onTriggered: root.exportDialogRequested()
+    }
+    readonly property Command quit: Command {
+        text: qsTr("Quit")
+        keys: [StandardKey.Quit]
+        enabled: root.unlocked
+        onTriggered: Qt.quit()
+    }
+
+    // ------------------------------------------------------------------ graph
+    readonly property Command rename: Command {
+        text: qsTr("Rename node…")
+        keys: ["F2"]
+        typable: true
+        enabled: root.unlocked && root.selectedId !== 0
+        onTriggered: root.renameRequested(root.selectedId)
+    }
+    readonly property Command deleteNode: Command {
+        text: qsTr("Delete node")
+        keys: [StandardKey.Delete]
+        typable: true
+        // canRemove refuses the essential Output and Audio nodes.
+        enabled: root.unlocked && nodeGraph.canRemove(root.selectedId)
+        onTriggered: nodeGraph.removeNode(root.selectedId)
+    }
+    readonly property Command arrange: Command {
+        text: qsTr("Arrange in rows")
+        enabled: root.unlocked
+        onTriggered: root.arrangeRequested()
+    }
+    readonly property Command resetGraphView: Command {
+        text: qsTr("Reset the view")
+        onTriggered: root.resetGraphViewRequested()
+    }
+
+    // --------------------------------------------------------------- playback
+    readonly property Command playPause: Command {
+        text: audioEngine.playing ? qsTr("Pause") : qsTr("Play")
+        keys: ["Space"]
+        typable: true
+        enabled: root.unlocked && audioEngine.hasTrack
+        onTriggered: audioEngine.togglePlay()
+    }
+    readonly property Command stop: Command {
+        text: qsTr("Stop")
+        enabled: root.unlocked && audioEngine.hasTrack
+        onTriggered: audioEngine.stop()
+    }
+    readonly property Command backToStart: Command {
+        text: qsTr("Back to start")
+        enabled: root.unlocked && audioEngine.hasTrack
+        onTriggered: audioEngine.seek(0)
+    }
+
+    /// Every command with keys, for CommandShortcuts. One that is left out of here still
+    /// works from its menu, and its keys silently do nothing -- tst_ui checks that none is.
+    readonly property list<Command> all: [
+        newProject, open, save, saveAs, importAudio, exportVideo, quit,
+        rename, deleteNode, playPause
+    ]
+}

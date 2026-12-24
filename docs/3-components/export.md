@@ -152,8 +152,8 @@ Full argument list in [4 · export-pipeline](../4-code/export-pipeline.md#ffmpeg
   back to it gets null images.
 - **`start()` mutates `width`/`height`/`fps` without emitting `settingsChanged`**, so an
   odd width is silently rounded for the render while the dialog still shows the odd value.
-- **There are no tests.** `ExportController` lives in the executable, not in `mvapp`, so
-  no test target links it — and the `--render --cancel-after N` harness that once provided
+- **There is almost no test coverage.** One case in `tst_ui` runs an export to the end, and
+  only where there is a display — and the `--render --cancel-after N` harness that once provided
   regression coverage was deleted along with all CLI parsing. See
   [Known discrepancies](../README.md#known-discrepancies).
 

@@ -1,7 +1,5 @@
 import QtQuick
 
-import krave
-
 // One painting of the track's amplitude envelope, in a single colour.
 //
 // The timeline stacks two of these -- a neutral one and an accent one revealed by
@@ -9,7 +7,7 @@ import krave
 Canvas {
     id: root
 
-    property color fill: Theme.neutral700
+    required property color fill
     /// Centre-to-centre distance between bars, in pixels.
     property real pitch: 3
     property real barWidth: 2

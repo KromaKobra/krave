@@ -1,35 +1,27 @@
 import QtQuick
+import Quilt.Style
+import Quilt.Controls
 
-import krave
-
-// A small tinted label: resolutions, frame rates, layer kinds, file names.
-Rectangle {
+// Small read-only label for metadata: canvas size, frame rate, a node's type.
+Part {
     id: root
 
     property string text: ""
-    /// "accent" (tinted), "neutral" (tinted) or "outline" (accent hairline).
-    property string variant: "neutral"
+    /// Drawn in the accent, for the one that names what is being edited.
+    property bool accent: false
 
-    readonly property bool isOutline: variant === "outline"
-    readonly property bool isAccent: variant === "accent"
+    kind: Part.Button
+    name: "tag"
+    theme: ThemeScope.instance
+    checked: root.accent
+    implicitWidth: label.implicitWidth + theme.metrics.spacing * 2
+    implicitHeight: label.implicitHeight + theme.metrics.spacingTiny * 2 + 2
 
-    implicitWidth: label.implicitWidth + Theme.space3 * 2
-    implicitHeight: label.implicitHeight + Theme.space1 * 2
-    radius: Theme.radiusMd * 0.75
-
-    color: isOutline ? "transparent"
-                     : (isAccent ? Theme.accent800 : Theme.neutral900)
-    border.width: isOutline ? 1 : 0
-    border.color: Theme.accent
-
-    Text {
+    Label {
         id: label
         anchors.centerIn: parent
         text: root.text
-        color: root.isOutline ? Theme.accent
-                              : (root.isAccent ? Theme.accent100 : Theme.neutral300)
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSizeMicro
-        font.letterSpacing: 0.2
+        textStyle: "caption"
+        color: root.ink
     }
 }

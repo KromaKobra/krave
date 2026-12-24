@@ -1,7 +1,7 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import Quilt.Controls
 
 import krave
 import "../controls"
@@ -11,9 +11,11 @@ AppDialog {
 
     title: qsTr("Export video")
     width: 460
+    // While it is running this is the only place that says so and the only way to stop
+    // it, so it stays until the export is over.
     closePolicy: exportController.exporting
-                 ? Popup.NoAutoClose
-                 : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
+                 ? AppDialog.NoAutoClose
+                 : (AppDialog.CloseOnEscape | AppDialog.CloseOnPressOutside)
 
     readonly property var resolutionPresets: [
         { text: "1280 × 720",             value: "1280x720" },
@@ -38,139 +40,137 @@ AppDialog {
     }
 
     contentItem: ColumnLayout {
-        spacing: Theme.space4
+        spacing: root.theme.metrics.spacing
 
-        ColumnLayout {
+        Column {
             Layout.fillWidth: true
-            spacing: Theme.space4
+            // Rows leave room at the left for the inspector's "modified" dot. There is none
+            // here, and the labels should line up with the title above them.
+            Layout.leftMargin: -root.theme.metrics.gutter
             enabled: !exportController.exporting
 
-            EnumCombo {
+            PropertyRow {
                 label: qsTr("Preset")
-                options: root.resolutionPresets
-                localValue: root.currentPreset
-                onActivated: (value) => {
-                    const parts = String(value).split("x")
-                    exportController.width = parseInt(parts[0])
-                    exportController.height = parseInt(parts[1])
+
+                ComboBox {
+                    model: root.resolutionPresets
+                    value: root.currentPreset
+                    onEdited: value => {
+                        const parts = String(value).split("x")
+                        exportController.width = parseInt(parts[0])
+                        exportController.height = parseInt(parts[1])
+                    }
                 }
             }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: Theme.space2
-
-                Text {
-                    text: qsTr("Resolution")
-                    color: Theme.textMuted
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeSmall
-                }
+            PropertyRow {
+                label: qsTr("Resolution")
+                fill: true
 
                 RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.space3
+                    spacing: root.theme.metrics.spacing
 
+                    // Hard limits, not the soft range a slider has: a size outside them is
+                    // one the encoder refuses.
                     NumberField {
                         Layout.fillWidth: true
+                        Accessible.name: qsTr("Width")
+                        lead: "W"
+                        integer: true
+                        minimum: 16
+                        maximum: 7680
+                        suffix: " px"
                         value: exportController.width
-                        from: 16; to: 7680
-                        unit: "px"
-                        onEdited: (v) => exportController.width = Math.round(v)
+                        onEdited: value => exportController.width = value
                     }
-
-                    Text {
-                        text: "×"
-                        color: Theme.textGhost
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeBody
-                    }
-
                     NumberField {
                         Layout.fillWidth: true
+                        Accessible.name: qsTr("Height")
+                        lead: "H"
+                        integer: true
+                        minimum: 16
+                        maximum: 4320
+                        suffix: " px"
                         value: exportController.height
-                        from: 16; to: 4320
-                        unit: "px"
-                        onEdited: (v) => exportController.height = Math.round(v)
+                        onEdited: value => exportController.height = value
                     }
                 }
             }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: Theme.space2
-
-                Text {
-                    text: qsTr("Frame rate")
-                    color: Theme.textMuted
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeSmall
-                }
+            PropertyRow {
+                label: qsTr("Frame rate")
+                fill: true
 
                 RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.space3
+                    spacing: root.theme.metrics.spacing
 
-                    SegmentedControl {
+                    SegmentedButton {
                         Layout.fillWidth: true
-                        localValue: exportController.fps
-                        options: [
+                        model: [
                             { text: "24", value: 24 },
                             { text: "30", value: 30 },
                             { text: "60", value: 60 }
                         ]
-                        onActivated: (value) => exportController.fps = value
-                    }
-
-                    NumberField {
                         value: exportController.fps
-                        from: 1; to: 240
-                        unit: "fps"
-                        onEdited: (v) => exportController.fps = Math.round(v)
+                        onEdited: value => exportController.fps = value
+                    }
+                    NumberField {
+                        Layout.preferredWidth: 84
+                        Accessible.name: qsTr("Frames per second")
+                        integer: true
+                        minimum: 1
+                        maximum: 240
+                        suffix: " fps"
+                        value: exportController.fps
+                        onEdited: value => exportController.fps = value
                     }
                 }
             }
-
-            EnumCombo {
+            PropertyRow {
                 label: qsTr("Format")
-                target: exportController
-                propertyName: "videoCodec"
-                options: [
-                    { text: qsTr("MP4 — H.264 (widely compatible)"), value: "h264" },
-                    { text: qsTr("MOV — ProRes 422 HQ (editing)"), value: "prores" }
-                ]
-            }
 
-            ParamSlider {
+                ComboBox {
+                    model: [
+                        { text: qsTr("MP4 — H.264 (widely compatible)"), value: "h264" },
+                        { text: qsTr("MOV — ProRes 422 HQ (editing)"), value: "prores" }
+                    ]
+                    value: exportController.videoCodec
+                    onEdited: value => exportController.videoCodec = value
+                }
+            }
+            PropertyRow {
                 visible: exportController.videoCodec === "h264"
-                label: qsTr("Quality (lower CRF is better)")
-                target: exportController
-                propertyName: "quality"
-                from: 12; to: 30; stepSize: 1
-            }
+                label: qsTr("Quality")
+                description: qsTr("The encoder's CRF. Lower is better, and a larger file.")
 
-            ToggleRow {
-                label: qsTr("Embed the original audio track")
-                target: exportController
-                propertyName: "includeAudio"
+                NumberField {
+                    integer: true
+                    from: 12
+                    to: 30
+                    // x264's own limits. The old slider let a typed value past them, and
+                    // the export then failed with whatever ffmpeg had to say about it.
+                    minimum: 0
+                    maximum: 51
+                    suffix: " CRF"
+                    value: exportController.quality
+                    onEdited: value => exportController.quality = value
+                }
             }
-        }
+            PropertyRow {
+                label: qsTr("Audio")
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.topMargin: Theme.space1
-            implicitHeight: 1
-            color: Theme.divider
+                CheckBox {
+                    text: qsTr("Embed the original track")
+                    checked: exportController.includeAudio
+                    onEdited: value => exportController.includeAudio = value
+                }
+            }
         }
 
         // ------------------------------------------------------------ summary
-        Text {
+        Label {
             Layout.fillWidth: true
             visible: !exportController.exporting
             wrapMode: Text.WordWrap
-            color: Theme.textFaint
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeSmall
+            textStyle: "hint"
             text: {
                 if (!audioEngine.hasTrack)
                     return qsTr("Import an audio track first.")
@@ -183,89 +183,59 @@ AppDialog {
         }
 
         // ----------------------------------------------------------- progress
-        ColumnLayout {
+        ProgressBar {
             Layout.fillWidth: true
             visible: exportController.exporting
-            spacing: Theme.space2
+            value: exportController.progress
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: exportController.exporting
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 5
-                radius: 2.5
-                color: Theme.neutral800
-
-                Rectangle {
-                    width: parent.width * exportController.progress
-                    height: parent.height
-                    radius: parent.radius
-                    color: Theme.accent
-
-                    Behavior on width { NumberAnimation { duration: Theme.durNormal } }
-                }
+            Label {
+                text: qsTr("Frame %1 of %2")
+                    .arg(exportController.framesDone)
+                    .arg(exportController.totalFrames)
+                textStyle: "mono"
             }
-
-            RowLayout {
-                Layout.fillWidth: true
-
-                Text {
-                    text: qsTr("Frame %1 of %2")
-                        .arg(exportController.framesDone)
-                        .arg(exportController.totalFrames)
-                    color: Theme.textMuted
-                    font.family: Theme.monoFamily
-                    font.pixelSize: Theme.fontSizeSmall
-                }
-
-                Item { Layout.fillWidth: true }
-
-                Text {
-                    text: root.formatEta(exportController.etaSeconds)
-                    color: Theme.textFaint
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeSmall
-                }
+            Item { Layout.fillWidth: true }
+            Label {
+                text: root.formatEta(exportController.etaSeconds)
+                textStyle: "secondary"
             }
         }
 
-        Text {
+        Label {
             Layout.fillWidth: true
             visible: text.length > 0
             text: exportController.statusText
-            color: exportController.lastError.length > 0 ? Theme.danger : Theme.accent300
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeSmall
+            color: exportController.lastError.length > 0 ? root.theme.palette.error
+                                                         : root.theme.palette.textSecondary
             wrapMode: Text.WordWrap
         }
     }
 
-    footer: RowLayout {
-        spacing: Theme.space2
-
-        Item { Layout.fillWidth: true; Layout.preferredHeight: 56 }
-
-        AppButton {
+    actions: [
+        Button {
             visible: exportController.exporting
             text: qsTr("Cancel export")
             onClicked: exportController.cancel()
-        }
-
-        AppButton {
+        },
+        Button {
             visible: !exportController.exporting
             text: qsTr("Close")
-            variant: "ghost"
+            flat: true
             onClicked: root.close()
-        }
-
-        AppButton {
-            Layout.rightMargin: Theme.space6
+        },
+        Button {
             visible: !exportController.exporting
             text: qsTr("Export…")
-            iconPath: Icons.exportArrow
-            variant: "primary"
+            iconName: "export"
+            primary: true
             enabled: audioEngine.hasTrack && ffmpegAvailable
             onClicked: saveDialog.open()
         }
-    }
+    ]
 
     FileDialog {
         id: saveDialog

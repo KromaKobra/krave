@@ -1,0 +1,691 @@
+#include "EditorContext.h"
+#include "NodePorts.h"
+
+#include <FfmpegLocator.h>
+
+#include <QDataStream>
+#include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QKeySequence>
+#include <QMetaProperty>
+#include <QQmlApplicationEngine>
+#include <QQmlListReference>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSet>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <cmath>
+#include <memory>
+
+using namespace mv;
+
+namespace {
+
+/// Everything Qt logged that came from QML, since the last take().
+///
+/// A QML mistake is not a build error and rarely a crash: a mistyped property is one
+/// line on stderr and a control that quietly does nothing. So the rule in this file is
+/// that ANY such line fails the test that caused it.
+QStringList qmlMessages;
+QtMessageHandler previousHandler = nullptr;
+
+void collect(QtMsgType type, const QMessageLogContext &context, const QString &message)
+{
+    // ".qml" catches the engine's own reports, "Quilt" the kit's (a glyph it cannot
+    // draw, a theme that is not set).
+    if (type != QtDebugMsg && type != QtInfoMsg
+        && (message.contains(QLatin1String(".qml")) || message.startsWith(QLatin1String("Quilt")))) {
+        qmlMessages << message;
+    }
+    previousHandler(type, context, message);
+}
+
+QStringList takeMessages()
+{
+    return std::exchange(qmlMessages, {});
+}
+
+/// The QML type an object was declared as: "NumberRow" for "NumberRow_QMLTYPE_31".
+QString qmlType(const QObject *object)
+{
+    return QString::fromLatin1(object->metaObject()->className()).section(QLatin1String("_QML"), 0, 0);
+}
+
+/// Every item of `type` under `item`, whatever its window. Visual children and not
+/// QObject ones: a delegate and a panel's contents have no QObject parent up there.
+void collectItems(QQuickItem *item, const QString &type, QList<QQuickItem *> &found)
+{
+    if (qmlType(item) == type)
+        found << item;
+    const auto children = item->childItems();
+    for (QQuickItem *child : children)
+        collectItems(child, type, found);
+}
+
+QList<QQuickItem *> itemsOf(QQuickItem *root, const QString &type)
+{
+    QList<QQuickItem *> found;
+    if (root)
+        collectItems(root, type, found);
+    return found;
+}
+
+/// The rows of the inspector on show: every item that edits one named property.
+QList<QQuickItem *> rowsIn(QQuickItem *inspector)
+{
+    QList<QQuickItem *> rows;
+    for (const char *type : {"NumberRow", "CheckRow", "SwitchRow", "ChoiceRow", "ComboRow",
+                             "ColorRow", "TextRow"})
+        rows << itemsOf(inspector, QString::fromLatin1(type));
+    return rows;
+}
+
+/// Properties of a node that deliberately have no row. Everything else that can be
+/// written must have one, so a property added in Node.h and forgotten in the QML fails
+/// here instead of being editable only by hand in the .mvproj.
+const QSet<QString> withoutARow{
+    // Set by dragging the card.
+    QStringLiteral("graphX"), QStringLiteral("graphY"),
+    // Has a button and a file dialog rather than a value to type.
+    QStringLiteral("source"),
+    // Readable and saved, but never offered in the editor. Not decisions made here: each
+    // was like this before the inspectors were rebuilt.
+    QStringLiteral("linearFloor"), QStringLiteral("growUpward"), QStringLiteral("fontFamily"),
+};
+
+/// From the port table, so that a new node type is covered here without being listed.
+QStringList allTypes()
+{
+    QStringList types;
+    for (const NodeTypeSpec &spec : allNodeTypes())
+        types << spec.typeId;
+    return types;
+}
+
+/// A mono 16-bit WAV of a rising tone.
+void writeTone(const QString &path, int seconds)
+{
+    constexpr int rate = 44100;
+    QByteArray samples;
+    QDataStream out(&samples, QIODevice::WriteOnly);
+    out.setByteOrder(QDataStream::LittleEndian);
+    for (int i = 0; i < rate * seconds; ++i) {
+        const double t = double(i) / rate;
+        out << qint16(12000 * std::sin(2 * M_PI * (100 + 300 * t) * t));
+    }
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QDataStream wav(&file);
+    wav.setByteOrder(QDataStream::LittleEndian);
+    wav.writeRawData("RIFF", 4);
+    wav << quint32(36 + samples.size());
+    wav.writeRawData("WAVEfmt ", 8);
+    wav << quint32(16) << quint16(1) << quint16(1) << quint32(rate) << quint32(rate * 2)
+        << quint16(2) << quint16(16);
+    wav.writeRawData("data", 4);
+    wav << quint32(samples.size());
+    wav.writeRawData(samples.constData(), int(samples.size()));
+}
+
+} // namespace
+
+#define NO_QML_WARNINGS()                                                                    \
+    do {                                                                                     \
+        const QStringList messages = takeMessages();                                         \
+        QVERIFY2(messages.isEmpty(), qPrintable(messages.join(QLatin1Char('\n'))));          \
+    } while (false)
+
+/// The real Main.qml, over the real C++ objects, on the offscreen platform.
+class TestUi : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    // Here and not in main(): QTest::qExec installs a handler of its own, which would
+    // replace one installed before it and never call it.
+    void initTestCase() { previousHandler = qInstallMessageHandler(collect); }
+    void cleanupTestCase() { qInstallMessageHandler(previousHandler); }
+    void init();
+    void cleanup();
+
+    void loadsWithoutWarnings();
+
+    void everyPropertyHasARow_data();
+    void everyPropertyHasARow();
+    void anEditReachesTheNodeAndResetUndoesIt_data();
+    void anEditReachesTheNodeAndResetUndoesIt();
+    void anInspectorFollowsTheSelection();
+    void everyExampleOpensInTheEditor();
+
+    void everyCommandWithKeysHasItsShortcut();
+    void keysTypedIntoAFieldStayThere();
+    void deleteRemovesTheNodeOnShow();
+    void renamingOpensTheGraphPanel();
+
+    void closedPanelsCanBeBroughtBack();
+    void theCanvasSurvivesBeingPoppedOut();
+    void poppedOutPanelsAreLockedDuringAnExport();
+
+private:
+    void open();
+    int nodeOfType(const QString &type);
+    QQuickItem *item(const QString &type) const;
+    QObject *commands() const;
+    QQuickItem *panel(const QString &id) const;
+    QQuickItem *inspectorFor(int nodeId);
+
+    std::unique_ptr<EditorContext> m_editor;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    QQuickWindow *m_window = nullptr;
+};
+
+void TestUi::init()
+{
+    takeMessages();
+    QSettings().clear(); // the layout the last test left behind
+    open();
+}
+
+void TestUi::open()
+{
+    m_engine.reset();
+    m_editor = std::make_unique<EditorContext>();
+    m_editor->project.newProject();
+    m_engine = std::make_unique<QQmlApplicationEngine>();
+    m_editor->install(*m_engine);
+    m_engine->loadFromModule("krave", "Main");
+    QVERIFY(!m_engine->rootObjects().isEmpty());
+    m_window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().constFirst());
+    QVERIFY(m_window);
+    // Shortcuts need an active window. On an X display with no window manager there is
+    // never one, and the test that is run there does without.
+    m_window->requestActivate();
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+}
+
+/// The first item of `type` in the main window, or null.
+QQuickItem *TestUi::item(const QString &type) const
+{
+    // From the root item and not contentItem: the title bar is beside that.
+    return itemsOf(m_window->contentItem()->parentItem() ? m_window->contentItem()->parentItem()
+                                                         : m_window->contentItem(),
+                   type).value(0);
+}
+
+QObject *TestUi::commands() const
+{
+    return item(QStringLiteral("EditorTitleBar"))->property("commands").value<QObject *>();
+}
+
+QQuickItem *TestUi::panel(const QString &id) const
+{
+    QVariant found;
+    QMetaObject::invokeMethod(item(QStringLiteral("DockArea")), "panel",
+                              Q_RETURN_ARG(QVariant, found), Q_ARG(QVariant, id));
+    return found.value<QQuickItem *>();
+}
+
+/// A node of `type`: the one a new project has, or a new one.
+int TestUi::nodeOfType(const QString &type)
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    for (int row = 0; row < graph.count(); ++row) {
+        if (graph.nodeAt(row)->typeId() == type)
+            return graph.nodeAt(row)->nodeId();
+    }
+    return graph.addNode(type, 0, 0);
+}
+
+/// Select a node, and return the inspector that brings up.
+QQuickItem *TestUi::inspectorFor(int nodeId)
+{
+    m_editor->nodeGraph.setSelectedNodeId(nodeId);
+    // Long enough for the rows to be laid out and drawn, which is when a bad binding
+    // in one of them speaks up.
+    QTest::qWait(60);
+    QQuickItem *properties = item(QStringLiteral("PropertyPanel"));
+    return properties ? properties->property("inspector").value<QQuickItem *>() : nullptr;
+}
+
+void TestUi::cleanup()
+{
+    m_window = nullptr;
+    // The engine first: QML bindings re-evaluate against context objects that are
+    // already gone otherwise.
+    m_engine.reset();
+    m_editor.reset();
+}
+
+void TestUi::loadsWithoutWarnings()
+{
+    // A couple of frames, so that everything deferred to the first one has run.
+    QTest::qWait(100);
+    NO_QML_WARNINGS();
+}
+
+// ------------------------------------------------------------------ inspectors
+
+void TestUi::everyPropertyHasARow_data()
+{
+    QTest::addColumn<QString>("type");
+    for (const QString &type : allTypes())
+        QTest::newRow(qPrintable(type)) << type;
+}
+
+void TestUi::everyPropertyHasARow()
+{
+    QFETCH(QString, type);
+
+    const int id = nodeOfType(type);
+    QVERIFY(id != 0);
+    QQuickItem *inspector = inspectorFor(id);
+    QVERIFY(inspector);
+    NO_QML_WARNINGS();
+
+    // It has a name and an icon to go by, too: without an entry in NodeTypes.qml it would
+    // sit in the add menu under its bare type id.
+    auto *names = m_engine->singletonInstance<QObject *>("krave", "NodeTypes");
+    QVERIFY(names);
+    QVariant entry;
+    QMetaObject::invokeMethod(names, "entry", Q_RETURN_ARG(QVariant, entry), Q_ARG(QVariant, type));
+    QVERIFY2(!entry.isNull() && entry.isValid(), qPrintable(type));
+
+    QSet<QString> shown;
+    const auto rows = rowsIn(inspector);
+    for (QQuickItem *row : rows) {
+        const QString name = row->property("name").toString();
+        QVERIFY2(!shown.contains(name), qPrintable(name + QLatin1String(" has two rows")));
+        shown << name;
+
+        // A row with a mistyped name reads `undefined` and shows a plausible zero.
+        QVERIFY2(row->property("held").isValid(), qPrintable(name));
+        QVERIFY2(row->property("initial").isValid(), qPrintable(name));
+        QVERIFY2(!row->property("label").toString().isEmpty(), qPrintable(name));
+        QVERIFY2(!row->property("info").toString().isEmpty(), qPrintable(name));
+
+        // A default outside the range of its own field is a typo in one or the other.
+        if (qmlType(row) == QLatin1String("NumberRow")) {
+            const double initial = row->property("initial").toDouble();
+            QVERIFY2(initial >= row->property("from").toDouble()
+                         && initial <= row->property("to").toDouble(), qPrintable(name));
+        }
+    }
+
+    QSet<QString> editable;
+    const QMetaObject *meta = m_editor->nodeGraph.nodeById(id)->metaObject();
+    for (int i = QObject::staticMetaObject.propertyCount(); i < meta->propertyCount(); ++i) {
+        if (meta->property(i).isWritable())
+            editable << QString::fromLatin1(meta->property(i).name());
+    }
+    const QSet<QString> missing = editable - shown - withoutARow;
+    QVERIFY2(missing.isEmpty(), qPrintable(QStringList(missing.values()).join(QLatin1Char(' '))));
+    const QSet<QString> invented = shown - editable;
+    QVERIFY2(invented.isEmpty(), qPrintable(QStringList(invented.values()).join(QLatin1Char(' '))));
+}
+
+void TestUi::anEditReachesTheNodeAndResetUndoesIt_data()
+{
+    everyPropertyHasARow_data();
+}
+
+void TestUi::anEditReachesTheNodeAndResetUndoesIt()
+{
+    QFETCH(QString, type);
+
+    const int id = nodeOfType(type);
+    Node *node = m_editor->nodeGraph.nodeById(id);
+    // A new project sets some properties of its own, so start from the defaults.
+    const auto rows = rowsIn(inspectorFor(id));
+    for (QQuickItem *row : rows) {
+        const QByteArray name = row->property("name").toString().toLatin1();
+        const QVariant initial = row->property("initial");
+        node->setProperty(name, initial);
+        auto *field = row->property("control").value<QQuickItem *>();
+        QVERIFY2(field, name);
+        const QString kind = qmlType(row);
+
+        // Through the control, by the same road a paste takes: the text is parsed, the
+        // control reports it with `edited`, and the row writes the node.
+        QString typed;
+        if (kind == QLatin1String("NumberRow")) {
+            const double from = row->property("from").toDouble();
+            const double to = row->property("to").toDouble();
+            double value = from + (to - from) * 0.25;
+            if (field->property("integer").toBool())
+                value = std::floor(value);
+            if (qFuzzyCompare(1 + value, 1 + initial.toDouble()))
+                value = to;
+            typed = QString::number(value, 'g', 6);
+        } else if (kind == QLatin1String("CheckRow") || kind == QLatin1String("SwitchRow")) {
+            typed = initial.toBool() ? QStringLiteral("false") : QStringLiteral("true");
+        } else if (kind == QLatin1String("ColorRow")) {
+            typed = QStringLiteral("#ff123456");
+        } else if (kind == QLatin1String("TextRow")) {
+            typed = QStringLiteral("typed");
+        } else {
+            // The last option, or the first if that is the default.
+            const QVariantList options = row->property("options").toList();
+            QVERIFY2(options.size() > 1, name);
+            QVariant other = options.constLast().toMap().value(QStringLiteral("value"));
+            if (other == initial)
+                other = options.constFirst().toMap().value(QStringLiteral("value"));
+            for (const QVariant &option : options)
+                QVERIFY2(!option.toMap().value(QStringLiteral("text")).toString().isEmpty(), name);
+            QMetaObject::invokeMethod(row, "write", Q_ARG(QVariant, other));
+            QCOMPARE(node->property(name), other);
+        }
+        if (!typed.isEmpty())
+            QVERIFY2(QMetaObject::invokeMethod(field, "pasteText", Q_ARG(QString, typed)), name);
+
+        QVERIFY2(node->property(name) != initial, name);
+        if (kind == QLatin1String("TextRow"))
+            continue; // free text has no default to go back to
+
+        QVERIFY2(row->property("modified").toBool(), name);
+        QVERIFY2(QMetaObject::invokeMethod(field, "reset"), name);
+        QVERIFY2(!row->property("modified").toBool(), name);
+        QCOMPARE(node->property(name), initial);
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::anInspectorFollowsTheSelection()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int first = graph.addNode(QStringLiteral("text"), 0, 0);
+    const int second = graph.addNode(QStringLiteral("text"), 0, 0);
+    graph.nodeById(first)->setProperty("text", QStringLiteral("one"));
+    graph.nodeById(second)->setProperty("text", QStringLiteral("two"));
+
+    // Two of a type share one inspector, which is given the other node.
+    QQuickItem *inspector = inspectorFor(first);
+    QCOMPARE(inspectorFor(second), inspector);
+    for (QQuickItem *row : rowsIn(inspector)) {
+        QCOMPARE(row->property("node").value<Node *>(), graph.nodeById(second));
+        if (row->property("name") == QLatin1String("text"))
+            QCOMPARE(row->property("held").toString(), QStringLiteral("two"));
+    }
+
+    // Every type to every other: the node and the file have to change in one step.
+    for (const QString &from : allTypes()) {
+        for (const QString &to : allTypes()) {
+            graph.setSelectedNodeId(nodeOfType(from));
+            graph.setSelectedNodeId(nodeOfType(to));
+        }
+    }
+
+    // And the node going away under it, in the three ways it can.
+    graph.setSelectedNodeId(second);
+    QVERIFY(graph.removeNode(second));
+    QTest::qWait(30);
+    inspectorFor(first);
+    m_editor->project.newProject();
+    QTest::qWait(30);
+    graph.setSelectedNodeId(0);
+    QTest::qWait(30);
+    QVERIFY(!item(QStringLiteral("PropertyPanel"))->property("inspector").value<QQuickItem *>());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::everyExampleOpensInTheEditor()
+{
+    const QDir examples(QStringLiteral(MV_EXAMPLES_DIR));
+    const QStringList files = examples.entryList({QStringLiteral("*.mvproj")}, QDir::Files);
+    QVERIFY(!files.isEmpty());
+    for (const QString &file : files) {
+        // Opened while the last one's node is still in the inspector.
+        QVERIFY2(m_editor->project.load(QUrl::fromLocalFile(examples.filePath(file))),
+                 qPrintable(file));
+        for (int row = 0; row < m_editor->nodeGraph.count(); ++row)
+            QVERIFY(inspectorFor(m_editor->nodeGraph.nodeAt(row)->nodeId()));
+        const QStringList messages = takeMessages();
+        // An example may name a picture that is not on this machine.
+        for (const QString &message : messages)
+            QVERIFY2(message.contains(QLatin1String("Cannot open")), qPrintable(file + message));
+    }
+}
+
+// -------------------------------------------------------------------- commands
+
+void TestUi::everyCommandWithKeysHasItsShortcut()
+{
+    QObject *all = commands();
+    QVERIFY(all);
+
+    QList<QObject *> listed;
+    const QQmlListReference list(all, "all");
+    for (qsizetype i = 0; i < list.count(); ++i)
+        listed << list.at(i);
+
+    QSet<QKeySequence> taken;
+    for (int i = QObject::staticMetaObject.propertyCount(); i < all->metaObject()->propertyCount(); ++i) {
+        const QMetaProperty property = all->metaObject()->property(i);
+        auto *command = property.read(all).value<QObject *>();
+        if (!command || qmlType(command) != QLatin1String("Command"))
+            continue;
+        const QVariantList keys = command->property("keys").toList();
+        QCOMPARE(listed.contains(command), !keys.isEmpty());
+
+        // Two commands on one key and Qt fires neither.
+        for (const QVariant &key : keys) {
+            const auto sequences = key.typeId() == QMetaType::QString
+                ? QList<QKeySequence>{QKeySequence(key.toString())}
+                : QKeySequence::keyBindings(QKeySequence::StandardKey(key.toInt()));
+            for (const QKeySequence &sequence : sequences) {
+                QVERIFY2(!taken.contains(sequence), qPrintable(sequence.toString()));
+                taken << sequence;
+            }
+        }
+    }
+    QVERIFY(!taken.isEmpty());
+}
+
+void TestUi::keysTypedIntoAFieldStayThere()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int id = graph.addNode(QStringLiteral("text"), 0, 0);
+    const auto rows = rowsIn(inspectorFor(id));
+
+    // A text field, and a number field -- which is not a text input until the first key
+    // turns it into one, so that first key is the dangerous one.
+    for (const QString &name : {QStringLiteral("text"), QStringLiteral("posX")}) {
+        for (QQuickItem *row : rows) {
+            if (row->property("name") != name)
+                continue;
+            row->property("control").value<QQuickItem *>()->forceActiveFocus(Qt::TabFocusReason);
+            QVERIFY(m_window->activeFocusItem());
+            QTest::keyClick(m_window, Qt::Key_Delete);
+            QTest::keyClick(m_window, Qt::Key_Space);
+            QVERIFY2(graph.nodeById(id), qPrintable(name));
+        }
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::deleteRemovesTheNodeOnShow()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int id = graph.addNode(QStringLiteral("text"), 0, 0);
+    QVERIFY(inspectorFor(id));
+
+    // A click on the graph is what takes the keyboard back out of a field.
+    QQuickItem *canvas = item(QStringLiteral("GraphCanvas"));
+    QVERIFY(canvas);
+    canvas->forceActiveFocus(Qt::MouseFocusReason);
+    QTest::keyClick(m_window, Qt::Key_Delete);
+    QVERIFY(!graph.nodeById(id));
+
+    // The Output is not deletable, by key or otherwise.
+    const int output = nodeOfType(QStringLiteral("output"));
+    QVERIFY(inspectorFor(output));
+    canvas->forceActiveFocus(Qt::MouseFocusReason);
+    QTest::keyClick(m_window, Qt::Key_Delete);
+    QVERIFY(graph.nodeById(output));
+    QTest::qWait(30);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::renamingOpensTheGraphPanel()
+{
+    const int id = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+    inspectorFor(id);
+    QQuickItem *graphPanel = panel(QStringLiteral("graph"));
+    QMetaObject::invokeMethod(graphPanel, "close");
+    QTest::qWait(300);
+    QVERIFY(!graphPanel->property("isOpen").toBool());
+
+    panel(QStringLiteral("canvas"))->forceActiveFocus(Qt::MouseFocusReason);
+    QTest::keyClick(m_window, Qt::Key_F2);
+    QTest::qWait(300);
+    QVERIFY(graphPanel->property("isOpen").toBool());
+
+    // The old name is selected, so typing replaces it; Return is OK.
+    for (const char letter : {'L', 'y', 'r', 'i', 'c', 's'})
+        QTest::keyClick(m_window, letter);
+    QTest::keyClick(m_window, Qt::Key_Return);
+    QCOMPARE(m_editor->nodeGraph.nodeById(id)->property("name").toString(), QStringLiteral("Lyrics"));
+    NO_QML_WARNINGS();
+}
+
+// ---------------------------------------------------------------------- panels
+
+void TestUi::closedPanelsCanBeBroughtBack()
+{
+    const QStringList closable{QStringLiteral("graph"), QStringLiteral("properties"),
+                               QStringLiteral("timeline")};
+    for (const QString &id : closable) {
+        QVERIFY(panel(id)->property("closable").toBool());
+        QMetaObject::invokeMethod(panel(id), "close");
+    }
+    QVERIFY(!panel(QStringLiteral("canvas"))->property("closable").toBool());
+    QTest::qWait(400);
+
+    // The next launch comes up the way this one was left: nothing but the canvas.
+    open();
+    for (const QString &id : closable)
+        QVERIFY2(!panel(id)->property("isOpen").toBool(), qPrintable(id));
+    QVERIFY(panel(QStringLiteral("canvas"))->property("isOpen").toBool());
+
+    // Adding a node needs the graph, and brings it back by itself.
+    const int before = m_editor->nodeGraph.count();
+    QMetaObject::invokeMethod(item(QStringLiteral("EditorTitleBar")), "addNodeRequested",
+                              Q_ARG(QString, QStringLiteral("text")));
+    QCOMPARE(m_editor->nodeGraph.count(), before + 1);
+    QVERIFY(panel(QStringLiteral("graph"))->property("isOpen").toBool());
+
+    // And the View menu's reset brings back the rest.
+    QMetaObject::invokeMethod(item(QStringLiteral("DockArea")), "resetLayout");
+    QTest::qWait(400);
+    for (const QString &id : closable)
+        QVERIFY2(panel(id)->property("isOpen").toBool(), qPrintable(id));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theCanvasSurvivesBeingPoppedOut()
+{
+    // The blur node is the one with textures and shaders of its own, which do not move
+    // between windows by themselves.
+    const QString example = QStringLiteral(MV_EXAMPLES_DIR "/SyrexAttemptv3-lightweight.mvproj");
+    QVERIFY(m_editor->project.load(QUrl::fromLocalFile(example)));
+    QTest::qWait(60);
+    takeMessages(); // its picture is not in the repository
+
+    QQuickItem *stagePanel = panel(QStringLiteral("canvas"));
+    QQuickItem *canvas = itemsOf(stagePanel, QStringLiteral("VisualizerCanvas")).value(0);
+    QVERIFY(canvas);
+
+    QMetaObject::invokeMethod(stagePanel, "popOut");
+    QTRY_VERIFY(stagePanel->property("isPoppedOut").toBool());
+    QQuickWindow *window = stagePanel->window();
+    QVERIFY(window && window != m_window);
+    QTest::qWait(200);
+    QCOMPARE(canvas->window(), window);
+    QVERIFY(canvas->width() > 50 && canvas->height() > 50);
+
+    // It has the shortcuts too.
+    const int id = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+    m_editor->nodeGraph.setSelectedNodeId(id);
+    window->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QTest::keyClick(window, Qt::Key_Delete);
+    QVERIFY(!m_editor->nodeGraph.nodeById(id));
+
+    // Closing the window puts the panel back rather than taking the canvas with it.
+    window->close();
+    QTRY_VERIFY(!stagePanel->property("isPoppedOut").toBool());
+    QTRY_COMPARE(canvas->window(), m_window);
+    QVERIFY(stagePanel->property("isOpen").toBool());
+    QTest::qWait(200);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::poppedOutPanelsAreLockedDuringAnExport()
+{
+    if (!ffmpeg::isAvailable())
+        QSKIP("no ffmpeg on this machine");
+
+    // Two seconds of a rising tone. Something has to be playing for there to be an export.
+    QTemporaryDir dir;
+    const QString track = dir.filePath(QStringLiteral("tone.wav"));
+    writeTone(track, 2);
+    m_editor->audioEngine.importFile(QUrl::fromLocalFile(track));
+    QTRY_VERIFY(m_editor->audioEngine.hasTrack());
+
+    QQuickItem *graphPanel = panel(QStringLiteral("graph"));
+    QMetaObject::invokeMethod(graphPanel, "popOut");
+    QTRY_VERIFY(graphPanel->property("isPoppedOut").toBool());
+    QQuickItem *graph = itemsOf(graphPanel, QStringLiteral("NodeGraphPanel")).value(0);
+    QVERIFY(graph && graph->isEnabled());
+
+    const int id = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+    m_editor->nodeGraph.setSelectedNodeId(id);
+
+    ExportController &exporter = m_editor->exportController;
+    exporter.setProperty("width", 320);
+    exporter.setProperty("height", 180);
+    // ProRes and not H.264: some builds of ffmpeg, Fedora's for one, have no libx264.
+    exporter.setProperty("videoCodec", QStringLiteral("prores"));
+    const QString output = dir.filePath(QStringLiteral("out.mov"));
+    if (!exporter.start(QUrl::fromLocalFile(output)))
+        QSKIP(qPrintable(QStringLiteral("cannot export here: ") + exporter.lastError()));
+    QVERIFY(exporter.isExporting());
+
+    // The dialog covers the main window only. This one is not behind it.
+    QVERIFY(!graph->isEnabled());
+    QTest::keyClick(graphPanel->window(), Qt::Key_Delete);
+    QVERIFY(m_editor->nodeGraph.nodeById(id));
+
+    QTRY_VERIFY_WITH_TIMEOUT(!exporter.isExporting(), 60000);
+    QCOMPARE(exporter.lastError(), QString());
+    QVERIFY(QFile(output).size() > 1000);
+    QVERIFY(graph->isEnabled());
+    NO_QML_WARNINGS();
+}
+
+int main(int argc, char *argv[])
+{
+    // The editor remembers its panel layout and which sections are folded through
+    // QSettings. Point that at an empty folder: a test must neither read the
+    // developer's own layout nor write over it. Not QStandardPaths' test mode: that is one
+    // folder for every run, and a panel closed by the last run would be closed in this one.
+    QTemporaryDir config;
+    qputenv("XDG_CONFIG_HOME", config.path().toLocal8Bit());
+    qputenv("XDG_CACHE_HOME", config.path().toLocal8Bit());
+
+    QGuiApplication app(argc, argv);
+    QGuiApplication::setApplicationName(QStringLiteral("tst_ui"));
+    QGuiApplication::setOrganizationName(QStringLiteral("kroma-tests"));
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+
+    TestUi test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "tst_ui.moc"

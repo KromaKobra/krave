@@ -58,7 +58,7 @@ Every Audio port is `required` and **not** `stacked`. That pairing is asserted b
 | `Mask` | blue `#6fb6ef` | **reserved — no port uses it today** |
 
 The colour a port and its edges are drawn in is a pure function of the kind, so **the
-kind is the visible type**. `Theme.portColor(kind)` is the one switch on a kind string
+kind is the visible type**. `Appearance.colors.portColor(kind)` is the one switch on a kind string
 in the whole QML tree.
 
 `Mask` is fully specified ahead of its first use — colour, name round-trip, and the
@@ -105,7 +105,7 @@ called from the base constructor.
 
 ## `canLink` — the six checks, in order
 
-`NodeGraph.cpp:241-270`. QML runs this for the hover preview *and* `link()` re-runs it
+`NodeGraph.cpp:242-271`. QML runs this for the hover preview *and* `link()` re-runs it
 on drop, so the two can never disagree.
 
 1. **Self-link** — `fromId == toId` → false.
@@ -140,7 +140,7 @@ is guarded in three separate places because each is reachable without the others
 
 | Guard | Where | Protects against |
 |---|---|---|
-| `reachesUpstream` | `NodeGraph.cpp:224-239`, used by `canLink` | Building a cycle through the editor |
+| `reachesUpstream` | `NodeGraph.cpp:225-240`, used by `canLink` | Building a cycle through the editor |
 | `onPath` path-set | `RenderList::flatten` | A **hand-edited or corrupt file**, which never goes through `canLink`. Unguarded recursion on A→B→A is a hard crash, not a bad picture |
 | `seen` set | `AudioSourceNode::audioRoot` | A separator loop — "an unguarded walk over A→B→A never returns" |
 
@@ -161,7 +161,7 @@ rather than build one.
 
 ## The deletion cascade
 
-`NodeGraph.cpp:185-220`, in order:
+`NodeGraph.cpp:186-221`, in order:
 
 1. `canRemove` gate — the node exists **and** is not `essential`.
 2. **Break every incoming edge first** — a nested sweep over all nodes × all ports,
@@ -189,7 +189,7 @@ This is the most load-bearing line of design in the class.
 | `topologyChanged` | nodes or edges added/removed | **`RenderList::rebuild` — and nothing else** |
 | `graphChanged` | anything at all, including a property edit or a drag | `Project::setModified(true)` |
 
-From `NodeGraph.h:136-146`:
+From `NodeGraph.h:144-154`:
 
 > "Kept separate from graphChanged because dragging a node writes graphX at 60 Hz, and a
 > render list that re-flattened on that would reset the canvas model every frame of every
@@ -219,7 +219,7 @@ behaviour; there is no code on the class.
 
 ## Loading: defensive at every level
 
-`resetNodes` (`NodeGraph.cpp:459-523`) takes ownership of parsed nodes and resolves
+`resetNodes` (`NodeGraph.cpp:477-541`) takes ownership of parsed nodes and resolves
 edges. Its policy is that **a slightly wrong file should open and be fixable rather than
 refuse**:
 

@@ -1,9 +1,12 @@
 #include "NodeGraph.h"
 #include "NodePorts.h"
 
+#include <QMetaProperty>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
+
+#include <memory>
 
 using namespace mv;
 
@@ -58,6 +61,8 @@ private Q_SLOTS:
     void organizingNodesNeverAppearInTheRenderList();
     void nodeIdsAreNotReusedAfterDeletion();
     void unconnectedSeparatorsAreNotAnalyzed();
+    void replacingTheNodesNeverExposesADeadOne();
+    void defaultValuesComeFromAFreshNode();
     void chainedSeparatorsBothResolveToTheSameAudioRoot();
 };
 
@@ -820,6 +825,60 @@ void TestGraph::chainedSeparatorsBothResolveToTheSameAudioRoot()
     second->setProperty("bandCount", 7);
     QCOMPARE(second->analysisParams().bandCount, 7);
     QCOMPARE(first->analysisParams().bandCount, 48);
+}
+
+void TestGraph::replacingTheNodesNeverExposesADeadOne()
+{
+    // QML re-evaluates a binding from inside the destructor of an object it read, so the
+    // graph is read back while its nodes are being deleted. Opening a project with a
+    // spectrum's inspector on screen crashed on exactly this.
+    NodeGraph graph;
+    minimalGraph(graph);
+    const int separator = graph.addNode(QStringLiteral("separator"), 0, 0);
+    const int spectrum = graph.addNode(QStringLiteral("spectrum"), 0, 0);
+    QVERIFY(graph.link(separator, spectrum, QStringLiteral("audio")));
+    QVERIFY(!graph.connections().isEmpty());
+
+    int deaths = 0;
+    for (int row = 0; row < graph.count(); ++row) {
+        connect(graph.nodeAt(row), &QObject::destroyed, this, [&] {
+            ++deaths;
+            QVERIFY(graph.connections().isEmpty());
+            QVERIFY(!graph.nodeById(separator));
+        });
+    }
+    const int before = graph.count();
+    minimalGraph(graph);
+    QCOMPARE(deaths, before);
+}
+
+void TestGraph::defaultValuesComeFromAFreshNode()
+{
+    // The inspector's "modified" dot and "Reset to Default" both read this. It has
+    // to be the value the C++ member initializer gives, not a copy kept in QML --
+    // two lists of sixty defaults would agree for about a week.
+    NodeGraph graph;
+    minimalGraph(graph);
+
+    for (const QVariant &type : graph.creatableTypes()) {
+        const std::unique_ptr<Node> fresh(NodeGraph::createNode(type.toString()));
+        const QMetaObject *meta = fresh->metaObject();
+        for (int i = Node::staticMetaObject.propertyOffset(); i < meta->propertyCount(); ++i) {
+            const QMetaProperty property = meta->property(i);
+            QCOMPARE(graph.defaultValue(type.toString(), QString::fromLatin1(property.name())),
+                     property.read(fresh.get()));
+        }
+    }
+
+    // Editing a node in the graph must not move the default out from under it.
+    const int id = graph.addNode(QStringLiteral("separator"), 0, 0);
+    graph.nodeById(id)->setProperty("bandCount", 7);
+    QCOMPARE(graph.defaultValue(QStringLiteral("separator"), QStringLiteral("bandCount")),
+             QVariant(48));
+
+    // Unknown names answer "no default" rather than a made-up zero.
+    QVERIFY(!graph.defaultValue(QStringLiteral("separator"), QStringLiteral("nope")).isValid());
+    QVERIFY(!graph.defaultValue(QStringLiteral("nope"), QStringLiteral("bandCount")).isValid());
 }
 
 QTEST_MAIN(TestGraph)

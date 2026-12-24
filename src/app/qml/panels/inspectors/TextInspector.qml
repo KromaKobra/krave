@@ -1,67 +1,62 @@
-// Content and typography for a text layer.
 import QtQuick
-import QtQuick.Controls.Basic
-import QtQuick.Layouts
+import Quilt.Controls
 
-import krave
-import "../../controls"
-
-ColumnLayout {
+// Content and typography for a text layer.
+LayerInspector {
     id: root
 
-    /// The selected Node, or null.
-    property var node: null
-    /// Its typeId, hoisted so the visibility test costs no null check.
-    property string nodeType: ""
+    Section {
+        title: qsTr("Content")
+        key: "text.content"
 
-    Layout.fillWidth: true
-    spacing: Theme.space4
-    visible: root.nodeType === "text"
+        TextRow {
+            node: root.node; name: "text"
+            label: qsTr("Text")
+            info: qsTr("What is written on the canvas.")
+            placeholder: qsTr("Track title")
+        }
+        PropertyRow {
+            fill: true
 
-    SectionHeader { text: qsTr("Content") }
-
-    AppTextField {
-        Layout.fillWidth: true
-        text: (root.node && root.node.text !== undefined) ? root.node.text : ""
-        placeholder: qsTr("Track title")
-        onTextEdited: if (root.node) root.node.text = text
+            Button {
+                text: qsTr("Use track title")
+                iconName: "link"
+                enabled: audioEngine.hasTrack && root.node !== null
+                onClicked: root.node.text = audioEngine.trackTitle
+            }
+        }
     }
 
-    AppButton {
-        Layout.fillWidth: true
-        text: qsTr("Use track title")
-        iconPath: Icons.link
-        dense: true
-        enabled: audioEngine.hasTrack && root.node !== null
-        onClicked: root.node.text = audioEngine.trackTitle
-    }
+    Section {
+        title: qsTr("Type")
+        key: "text.type"
 
-    SectionHeader { text: qsTr("Type") }
-
-    ParamSlider {
-        label: qsTr("Font size")
-        info: qsTr("Text size as a fraction of canvas height, so it scales "
-                   + "with the export resolution instead of shrinking.")
-        target: root.node; propertyName: "fontScale"
-        from: 0.01; to: 0.3; stepSize: 0.001
-    }
-    SegmentedControl {
-        label: qsTr("Alignment"); target: root.node; propertyName: "alignment"
-        info: qsTr("How the text sits within the node's box.")
-        options: [
-            { text: qsTr("Left"), value: "left" },
-            { text: qsTr("Centre"), value: "center" },
-            { text: qsTr("Right"), value: "right" }
-        ]
-    }
-    ToggleRow {
-        label: qsTr("Bold")
-        info: qsTr("Draws the text in the font's bold weight.")
-        target: root.node
-        propertyName: "bold"
-    }
-    ColorField {
-        label: qsTr("Colour"); target: root.node; propertyName: "color"
-        info: qsTr("The colour the text is drawn in.")
+        NumberRow {
+            node: root.node; name: "fontScale"
+            label: qsTr("Font size")
+            info: qsTr("Text size as a fraction of canvas height, so it scales "
+                       + "with the export resolution instead of shrinking.")
+            from: 0.01; to: 0.3; step: 0.001
+        }
+        ChoiceRow {
+            node: root.node; name: "alignment"
+            label: qsTr("Alignment")
+            info: qsTr("How the text sits within the node's box.")
+            options: [
+                { text: qsTr("Left"), value: "left" },
+                { text: qsTr("Centre"), value: "center" },
+                { text: qsTr("Right"), value: "right" }
+            ]
+        }
+        CheckRow {
+            node: root.node; name: "bold"
+            label: qsTr("Bold")
+            info: qsTr("Draws the text in the font's bold weight.")
+        }
+        ColorRow {
+            node: root.node; name: "color"
+            label: qsTr("Colour")
+            info: qsTr("The colour the text is drawn in.")
+        }
     }
 }

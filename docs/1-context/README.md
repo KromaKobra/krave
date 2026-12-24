@@ -108,7 +108,7 @@ Reasoning, from `src/core/AudioDecoder.h:11-15`:
 
 Discovery order is `MV_FFMPEG` environment variable → a `QSettings` key → `PATH`
 (`src/core/FfmpegLocator.cpp:42-46`). Without it, import and export are both disabled
-and the toolbar says so.
+and the title bar says so.
 
 ### The filesystem — three distinct kinds of state
 

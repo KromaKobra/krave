@@ -1,6 +1,6 @@
 # Guide · Build and run
 
-**Sources:** `CMakePresets.json`, `flake.nix`, `nix/package.nix`, `scripts/build.sh`, `scripts/build.ps1`, `.vscode/tasks.json`
+**Sources:** `CMakePresets.json`, `cmake/Quilt.cmake`, `flake.nix`, `nix/package.nix`, `scripts/build.sh`, `scripts/build.ps1`, `.vscode/tasks.json`
 
 ---
 
@@ -14,10 +14,26 @@
 | ffmpeg | on `PATH`, or set `MV_FFMPEG` to its full path |
 
 **ffmpeg is required for import as well as export** — it is the decoder as well as the
-encoder. Without it, both are disabled and the toolbar says so.
+encoder. Without it, both are disabled and the title bar says so.
 
 `GuiPrivate` is not optional: `QRhi` lives behind private Gui headers and the export path
 needs it. `ShaderTools` provides `qt_add_shaders`.
+
+### Where Quilt comes from
+
+The UI kit, [Quilt](https://github.com/KromaKobra/quilt), is fetched by the first configure,
+so that one needs the network and `git`. There is nothing to install.
+
+| Situation | What is used |
+|---|---|
+| Qt is exactly the version the release was built for | the compiled release, checked against a pinned SHA-256 |
+| Any other Qt, or `-DKRAVE_QUILT=source` | the same version's source, at a pinned commit, built with Krave (about twenty seconds more) |
+| `-DFETCHCONTENT_SOURCE_DIR_QUILT=/path/to/quilt` | that checkout, as it is — for working on both at once |
+| A Quilt on `CMAKE_PREFIX_PATH` | that one, if it is new enough |
+
+Configure prints which. `nix build` has no network and uses the source, pinned again in
+`nix/package.nix`; the two pins have to be moved together. →
+[ADR-0023](../decisions/0023-the-editor-is-built-on-quilt.md)
 
 ---
 
@@ -129,7 +145,7 @@ config dir, not in the project.
 ### Shortcuts
 
 `Space` play/pause · `Ctrl+N/O/S/Shift+S` document · `Ctrl+I` import · `Ctrl+E` export ·
-`Del` delete the selected node.
+`Ctrl+Q` quit · `F2` rename · `Del` delete the selected node.
 
 ---
 
@@ -173,15 +189,17 @@ put `inputs.krave.packages.${pkgs.system}.default` in `environment.systemPackage
 |---|---|---|
 | `mvcore` | static lib | `Qt6::Core`, `Qt6::Concurrent` |
 | `mvapp` | static lib | `mvcore`, `Qt6::Core`, `Qt6::Gui`, `Qt6::Qml` |
-| `krave` | executable | `mvapp`, `mvcore`, + Quick, QuickControls2, Multimedia, GuiPrivate |
+| `kraveui` | static lib | `mvapp`, `mvcore`, `Quilt::Quilt`, `Quilt::Themes::Quilt`, + Quick, QuickControls2, Multimedia, GuiPrivate |
+| `krave` | executable | `kraveui`, `kraveuiplugin` |
 | `tst_fft` | test | `mvcore` |
 | `tst_graph`, `tst_project`, `tst_session` | tests | `mvapp` |
+| `tst_ui` | test | `kraveui`, `kraveuiplugin` |
 
 `MV_BUILD_TESTS` (default ON) controls the test subdirectory, which is also skipped if
 `Qt6::Test` is not found.
 
 > **Adding a `.qml` file requires editing `app_qml_files` in `src/app/CMakeLists.txt`.**
-> All 49 are listed explicitly; there is no glob.
+> All 55 are listed explicitly; there is no glob.
 
 ---
 

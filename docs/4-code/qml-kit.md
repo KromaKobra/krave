@@ -1,68 +1,128 @@
-# 4 · The QML kit — controls and singletons
+# 4 · The QML kit — Quilt, the theme, and what Krave adds
 
-**Sources:** `src/app/qml/controls/*.qml` (19), `src/app/qml/Theme.qml`, `Icons.qml`, `NodeTypes.qml`, `GraphLayout.qml`
+**Sources:** `cmake/Quilt.cmake`, `src/app/qml/theme/*`, `src/app/qml/Appearance.qml`, `Fonts.qml`, `NodeTypes.qml`, `GraphLayout.qml`, `src/app/qml/controls/*.qml` (5), `src/app/qml/shell/*.qml` (6), `src/app/qml/panels/inspectors/*Row.qml`
 
-Every panel is built from the same 19 controls, and every visual constant comes from one
-of four singletons. Nothing downstream hard-codes a colour, a size or a font.
+Every control in the editor is [Quilt](https://github.com/KromaKobra/quilt)'s: buttons,
+fields, menus, tooltips, scroll bars, the inspector, the docking, the title bar. Krave has
+a **theme** for it, a handful of parts Quilt has no equivalent of, and nothing that
+duplicates one it does. → [ADR-0023](../decisions/0023-the-editor-is-built-on-quilt.md)
+
+Quilt's own documentation is the reference for its controls. This page is what is
+particular to Krave.
 
 ---
 
-## The binding contract
+## Where to look first
 
-Most controls bind **generically** through two properties:
+| You want | Use |
+|---|---|
+| A button, field, menu, tooltip, list, scroll bar | `import Quilt.Controls` |
+| A colour, a size, a duration | `Theme.palette`, `Theme.metrics`, `Theme.motion` from `Quilt.Style` |
+| A piece of text | `Label { textStyle: "…" }` — not `Text`, which knows no theme |
+| A colour only Krave has (stage, port kinds) | `Appearance.colors` |
+| A new thing the user can *do* | a `Command` in `shell/Commands.qml` |
+| A row that edits a node property | one of the seven rows below |
+| A dialog | `AppDialog`, or `NoteDialog` if it only says something |
+
+---
+
+## The theme — `src/app/qml/theme/`
+
+| File | What it holds |
+|---|---|
+| `KraveTheme.qml` | "Nocturne", a Quilt `ThemeSpec`: the palette, type and metrics. Dark only |
+| `KraveColors.qml` | Quilt's palette roles plus Krave's own: `stage`, `borderStrong`, `portVisual`, `portAudio`, `portMask`, and **`portColor(kind)`, the one switch on a kind string in the whole QML tree** |
+| `KraveLook.qml` | How parts are drawn: Quilt's own `QuiltLook` with two parts changed (`field`, `fieldLevel`), five added (`playButton`, `dialog`, `notice`, `nodeCard`, `tag`) and five text styles added (`mono`, `monoSmall`, `kicker`, `heading`, `hint`) |
+| `Glyphs.js` | The icons Quilt does not have, as 24×24 path data |
+
+`Main.qml` hands the theme to Quilt once, for every window. **To retune the app, edit
+`KraveTheme.qml`**; nothing downstream holds a hex value.
+
+> **The graph never uses an accent *fill*.** Selection is a ring, because `accent`
+> (`#9184d9`) sits right next to `portVisual` (`#b07cff`) and a flood would read as a port
+> colour.
+
+---
+
+## The four singletons
+
+| Singleton | Purpose |
+|---|---|
+| **`Appearance`** | Owns the theme. A singleton because the theme has to outlive every popped-out window |
+| **`Fonts`** | `sans` and `mono`: the best of each installed on this machine |
+| **`NodeTypes`** | `{typeId, title, label, icon, hint}` for the ten types. **Presentation only** |
+| **`GraphLayout`** | All node-editor geometry, as plain arithmetic |
+
+They are **QML files**, not C++ types, registered by listing them in `app_qml_singletons`
+in `src/app/CMakeLists.txt` *and* writing `pragma Singleton` at the top. Both halves are
+required.
+
+**`NodeTypes`: ports, creatability and drawability are NOT here** — they live in the C++
+port table, because the flatten, cycle detection, the deletion cascade and link validation
+all read them and all must run headless.
+→ [ADR-0003](../decisions/0003-port-table-in-cpp.md)
+
+Add a node type and forget this file, and `tst_ui::everyPropertyHasARow` says so.
+
+**`GraphLayout`** exists because `mapToItem` is not binding-reactive
+→ [qt-quirks](qt-quirks.md). Its functions:
+
+| Function | Returns |
+|---|---|
+| `inputPos(node, i, n)` | Inputs spread across the **top** edge at even fractions, so two ports sit at ⅓ and ⅔ rather than at the corners |
+| `outputPos(node)` | The single output, centred on the **bottom** edge; downstream is down |
+| `curveBow(p1, p2)` | `max(28, abs(Δy) × 0.4)` — with a floor, so a zero-length edge is still a curve |
+| `hitTestInput(graph, gx, gy, outKind, excludeId)` | The nearest **accepting** input within `snapRadius`, as `{nodeId, port, pos}` |
+
+---
+
+## Property rows — `panels/inspectors/*Row.qml`
+
+One row edits one named property:
 
 ```qml
-ParamSlider { target: root.node; propertyName: "gamma"; from: 0.2; to: 4 }
+NumberRow {
+    node: root.node; name: "gamma"
+    label: qsTr("Gamma"); info: qsTr("One line: what it fixes.")
+    from: 0.2; to: 4
+}
 ```
 
-They read `target[propertyName]` and write `target[propertyName] = v`. Because node
-properties are `Q_PROPERTY(… MEMBER … NOTIFY changed)`, the write reaches the canvas the
-same frame with no apply step.
+| Row | For | Its own properties |
+|---|---|---|
+| `NumberRow` | numbers: drag, step or type | `from`, `to`, `step`, `integer`, `unit` |
+| `CheckRow` | a yes/no detail | — |
+| `SwitchRow` | turning a whole feature on, usually with rows that depend on it | — |
+| `ChoiceRow` | 2–3 options, all in view | `options: [{text, value}]` |
+| `ComboRow` | more options than fit | `options` |
+| `ColorRow` | a colour | — |
+| `TextRow` | free text, applied as it is typed | `placeholder` |
 
-**Every such control must tolerate `undefined`**, because inspectors are instantiated
-unconditionally and hidden rather than loaded — so a control can briefly be pointed at a
-node that has no such property. Each has an explicit fallback (`0`, `false`, `"#000000"`).
+`NodeRow` is the base of all seven and holds everything they share. Three things come free
+from it:
 
-Controls also support an **unbound mode**: set `localValue` and listen to `activated`
-instead of `target`/`propertyName`. In that mode the control never writes back, so the
-caller's own binding survives. Used by the canvas zoom selector and the export dialog.
+- **Edits land the same frame.** Node properties are `MEMBER … NOTIFY changed`, so there is
+  no apply step.
+- **The modified dot and Reset to Default.** The default is asked of C++
+  (`nodeGraph.defaultValue`), which reads it off an untouched node. There is no second list
+  of defaults in the QML to fall out of step.
+- **Help.** `info` is the label's tooltip. `details` is the long version, for the few
+  settings that need one; it is reached from the row's right-click menu.
+
+`from` and `to` are the range a drag covers, not a limit — a typed value may pass them.
+
+`InspectorNote` is a line of explanation between rows.
 
 ---
 
-## The 19 controls
-
-### Input
-
-| Control | What it is | Key API |
-|---|---|---|
-| **`ParamSlider`** | Labelled slider paired with a number field for exact values | `label`, `info`, `details`, `target`, `propertyName`, `from`, `to`, `stepSize`, `sub` |
-| **`NumberField`** | Numeric text entry | `value`, `from`, `to`, `stepSize`; reformats only when not focused |
-| **`AppSlider`** | Bare styled slider | `from`, `to`, `value` |
-| **`AppTextField`** | Single-line text entry | `text`, `onTextEdited` |
-| **`ToggleRow`** | Label + switch on one row | `label`, `info`, `target`, `propertyName`, `sub` |
-| **`SegmentedControl`** | Inline exclusive choice — the default for 2–3 options | `model` of `{text, value}`, `target`, `propertyName`, or `localValue` + `activated` |
-| **`EnumCombo`** | Dropdown, for longer option lists | same contract as `SegmentedControl` |
-| **`ColorField`** | Colour swatch + hex entry | `target`, `propertyName` |
-
-### Buttons
+## Krave's own controls — `src/app/qml/controls/`
 
 | Control | What it is |
 |---|---|
-| **`AppButton`** | Standard button; `accent` variant for primary actions |
-| **`IconButton`** | Square icon-only button, `Theme.iconButtonSize` |
-
-### Structure and chrome
-
-| Control | What it is |
-|---|---|
-| **`SectionHeader`** | Small caps heading that groups an inspector section |
-| **`ParamLabel`** | Label + `info` tooltip + optional `details` — long explanations open a clickable `AppDialog` |
-| **`AppToolTip`** | Styled tooltip |
-| **`AppDialog`** | Modal shell used by the export dialog, errors and `details` popups |
-| **`NoticeBar`** | Dismissable strip under the toolbar; carries `sessionWarning` |
+| **`AppDialog`** | A modal box with a title, content and `actions`. Quilt has no dialog; this is Qt's template on Quilt's parts |
+| **`NoteDialog`** | An `AppDialog` that only says something: errors, and `details` |
+| **`NoticeBar`** | Dismissable strip under the title bar; carries `sessionWarning` |
 | **`Tag`** | Small pill for read-only metadata (canvas size, fps, node type) |
-| **`AppScrollBar`** | Styled scrollbar for the panel `Flickable`s |
-| **`AppIcon`** | Renders an `Icons` path at a given size and colour; `filled` for solid glyphs |
 | **`WaveformStrip`** | `Canvas` drawing a min/max peak envelope. Repaints on track change only |
 
 > **`WaveformStrip` is worth copying as a pattern.** Playback progress is not a repaint —
@@ -71,112 +131,23 @@ caller's own binding survives. Used by the canvas zoom selector and the export d
 
 ---
 
-## `Theme.qml` — the single source of visual truth
+## Commands — `src/app/qml/shell/`
 
-`pragma Singleton`. Every colour, size, radius and font in the tree comes from here.
+`Commands.qml` lists everything the user can tell the editor to do, once: its text, its
+keys and when it is available. Menus (`CommandItem`), the title bar's buttons and the
+keyboard (`CommandShortcuts`) all go through it, so they cannot drift apart.
 
-**Utility.** `withAlpha(c, a)` → `Qt.rgba(c.r, c.g, c.b, a)`. Used pervasively **instead
-of item `opacity`**, so a tint never fades an item's children.
+To add one: declare the `Command`, **add it to `all` if it has keys**, and put a
+`CommandItem` in `EditorTitleBar.qml`. `tst_ui::everyCommandWithKeysHasItsShortcut` fails if
+it is left out of `all`, or if its keys are already taken.
 
-| Group | Tokens |
-|---|---|
-| **Grounds** | `bg #161826`, `surface #232532`, `sunken #1b1d2b`, `stage #0d0e17`, `scrim` |
-| **Ink** | `text #e9e9ed`, `textMuted` (.72), `textFaint` (.5), `textGhost` (.32), `divider` (.16), `dividerStrong` (.28) |
-| **Accent** | `accent #9184d9` plus a full `accent100…accent900` ramp |
-| **Neutral** | `neutral100…neutral900` |
-| **Status** | `danger #e0899a`, `warning #d9b184` |
-| **Interaction** | `hoverFill`, `pressFill`, `accentHoverFill`, `accentPressFill`, `accentSoftFill`, `selectionFill` — hovers are always *tints*, never new colours |
-| **Spacing** | `space1 3`, `space2 6`, `space3 8`, `space4 11`, `space6 17`, `space8 22` (a compact 0.7× scale) |
-| **Radii** | `radiusSm 4`, `radiusMd 8`, `radiusLg 14` |
-| **Controls** | `controlHeight 30`, `controlHeightSm 26`, `rowHeight 40`, `iconButtonSize 28`, `topBarHeight 52`, `panelHeaderHeight 42`, `leftPanelWidth 264`, `rightPanelWidth 340`, `timelineHeight 148` |
-| **Type** | `fontFamily`/`monoFamily` resolved once by `pickFont(candidates)` against `Qt.fontFamilies()`; sizes `Title 15`, `Body 13`, `Small 12`, `Micro 11`, `Kicker 10`; `weightMedium` |
-| **Animation** | `durFast 90`, `durNormal 150` |
-
-### Node-graph tokens
-
-| Token | Value |
-|---|---|
-| `portVisual` | `#b07cff` — purple |
-| `portAudio` | `#e8a05c` — orange |
-| `portMask` | `#6fb6ef` — blue (reserved) |
-| `portColor(kind)` | **the one switch on a kind string in the whole QML tree** |
-| `graphBg`, `graphGrid`, `nodeFill`, `nodeHeaderFill` | graph surfaces |
-| `nodeWidth 176`, `nodeHeight 62`, `nodeHeaderHeight 24` | card geometry |
-| `portRadius 5`, `portSnapRadius 18` | port geometry and snap distance |
-
-> **The graph never uses an accent *fill*.** Selection is a ring, because `accent`
-> (`#9184d9`) sits right next to `portVisual` (`#b07cff`) and a flood would read as a
-> port colour.
-
----
-
-## `Icons.qml` — 24×24 SVG path data
-
-Paths rather than raster assets, so they stay crisp at any DPI and take the colour of
-whatever they sit in. Stroked with round caps unless `AppIcon.filled` is set.
-
-| Group | Names |
-|---|---|
-| Transport | `play`, `pause`, `stop`, `skipBack` |
-| Files | `filePlus`, `folderOpen`, `save`, `importArrow`, `exportArrow` |
-| Graph | `nodes`, `separator`, `output` |
-| Node types | `stack`, `waveform`, `bars`, `textT`, `sparkle`, `image`, `fill`, `merge`, `transform`, `blur` |
-| Interface | `plus`, `close`, `check`, `chevronDown`, `arrowUp`, `arrowDown`, `trash`, `eye`, `eyeOff`, `speaker`, `speakerMute`, `sliders`, `frameCorners`, `warning`, `info`, `spinner`, `link` |
-
----
-
-## `NodeTypes.qml` — presentation only
-
-An array of `{typeId, title, label, icon, hint}` for the ten types, plus lookups
-`entry()`, `icon()`, `label()`, `title()`, `hint()`, each with a graceful fallback.
-
-**Ports, creatability and drawability are NOT here** — they live in the C++ port table,
-because the flatten, cycle detection, the deletion cascade and link validation all read
-them and all must run headless in the tests.
-→ [ADR-0003](../decisions/0003-port-table-in-cpp.md)
-
-The add menu's **model** is `nodeGraph.creatableTypes()`; this file only decorates it.
-
-> Nothing mechanically checks that `NodeTypes.all` covers `creatableTypes()`. Add a node
-> type and forget this file, and the add menu shows an undecorated entry.
-
----
-
-## `GraphLayout.qml` — all node-editor geometry
-
-This file exists for exactly one reason: **`mapToItem` is not binding-reactive**, so an
-edge endpoint computed with it is correct on first paint and then silently never updates.
-Every function here is plain arithmetic over `graphX`/`graphY`, which are real
-`NOTIFY`-ing properties. → [qt-quirks](qt-quirks.md)
-
-| Function | Returns |
-|---|---|
-| `inputPos(node, i, n)` | `(graphX + nodeWidth·(i+1)/(n+1), graphY)` — inputs spread across the **top** edge at even fractions, so two ports sit at ⅓ and ⅔ rather than at the corners |
-| `outputPos(node)` | `(graphX + nodeWidth/2, graphY + nodeHeight)` — a single output centred on the **bottom** edge; flow is top-to-bottom, downstream is down |
-| `curveBow(p1, p2)` | `max(28, abs(Δy) × 0.4)` — control-point offset scaling with vertical distance, with a floor so a zero-length edge is still a curve |
-| `hitTestInput(graph, gx, gy, outKind, excludeId)` | Nearest **accepting** input within `snapRadius`, as `{nodeId, port, pos}`. Squared-distance comparison; skips `excludeId` because a node offering its own inputs reads as a bug even though `canLink` would refuse |
-| `nodeWidth`, `nodeHeight`, `snapRadius` | proxies onto `Theme` |
-
----
-
-## Registration
-
-The four singletons are **QML files**, not C++ types. They are registered by CMake:
-
-```cmake
-set(app_qml_singletons qml/Theme.qml qml/Icons.qml qml/NodeTypes.qml qml/GraphLayout.qml)
-set_source_files_properties(${app_qml_singletons} PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-```
-
-plus `pragma Singleton` at the top of each file. Both halves are required.
-
-Files in subdirectories need `import krave` to see them; `Main.qml` does not, because it
-sits at the module root beside them.
+`CommandShortcuts` goes in every window, the popped-out ones included. Set `typable: true`
+on a command whose key means something to a text field (Space, Delete).
 
 ---
 
 ## See also
 
-- [qt-quirks](qt-quirks.md) — the patterns these controls follow and why
+- [qt-quirks](qt-quirks.md) — the patterns these follow and why
 - [3 · editor-ui](../3-components/editor-ui.md) — how the panels assemble them
-- [guides/add-a-node-type](../guides/add-a-node-type.md) — the inspector skeleton to copy
+- [guides/build-and-run](../guides/build-and-run.md#where-quilt-comes-from) — building against a Quilt checkout

@@ -190,7 +190,7 @@ Format version **1**, under the platform app-config directory
 
 ### The startup ordering discipline
 
-`main.cpp:57-105` is order-sensitive in three ways, each commented in place:
+`main.cpp:28-76` is order-sensitive in three ways, each commented in place:
 
 1. `Session` is constructed **after** `setApplicationName`/`setOrganizationName`, because
    its default path argument is evaluated at the call site and resolves the config dir
@@ -201,7 +201,7 @@ Format version **1**, under the platform app-config directory
 3. **Only then** are the three save hooks connected.
 
 A remembered file that has since moved is not loaded and not a modal error — it becomes a
-line in the dismissable `NoticeBar` under the toolbar. "The existence check keeps a
+line in the dismissable `NoticeBar` under the title bar. "The existence check keeps a
 deleted file from reaching the decoder and raising the modal error dialog on every single
 launch."
 

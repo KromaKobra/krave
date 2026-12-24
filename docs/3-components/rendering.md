@@ -200,7 +200,7 @@ the same decay per unit of *time*.
 - **`inactiveEdgeBars` must be honoured** in both the linear and radial paths, or the
   unresolvable low bands merge into one wide slab at each edge.
   → [ADR-0016](../decisions/0016-unresolvable-bands-are-flagged.md)
-- **Do not reach for `Theme` in a layer view.** The `layers/` subtree is deliberately
+- **Do not reach for a theme, or for Quilt, in a layer view.** The `layers/` subtree is deliberately
   import-free so the exporter can instantiate it standalone.
 
 ---

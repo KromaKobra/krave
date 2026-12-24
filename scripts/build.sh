@@ -57,7 +57,11 @@ fi
 # Presets resolve paths relative to the source dir, so drive them from there.
 cd "$root"
 
-[[ -f "$build_dir/CMakeCache.txt" ]] || cmake --preset "$preset"
+# Test for build.ninja, not CMakeCache.txt: a configure that fails partway (say, on
+# a missing Qt component) still writes the cache but never the generator output.
+# Keying on the cache would skip configure from then on, and every later build
+# would die on "loading 'build.ninja'" with the real error nowhere in sight.
+[[ -f "$build_dir/build.ninja" ]] || cmake --preset "$preset"
 cmake --build --preset "$preset"
 
 # The in-tree binary is not wrapped, so it needs the Qt plugin and QML import

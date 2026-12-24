@@ -57,37 +57,40 @@ Wherever the property is consumed:
 
 ---
 
-## 3 · Add a control
+## 3 · Add a row
 
 In the node's inspector under `src/app/qml/panels/inspectors/`:
 
 ```qml
-ParamSlider {
+NumberRow {
+    node: root.node; name: "myThing"
     label: qsTr("My thing")
     info: qsTr("One line: what it fixes.")
-    target: root.node; propertyName: "myThing"
-    from: 0; to: 1; stepSize: 0.01
+    from: 0; to: 1
 }
 ```
 
-Pick the control from [4 · qml-kit](../4-code/qml-kit.md):
-
-| Type | Control |
+| Type | Row |
 |---|---|
-| Number | `ParamSlider` (slider + exact number field) |
-| Boolean | `ToggleRow` |
-| Enum, 2–3 options | `SegmentedControl` |
-| Enum, more | `EnumCombo` |
-| Colour | `ColorField` |
-| Free text | `AppTextField` |
+| Number | `NumberRow` |
+| Boolean | `CheckRow`, or `SwitchRow` if it turns a whole feature on |
+| Enum, 2–3 options | `ChoiceRow` |
+| Enum, more | `ComboRow` |
+| Colour | `ColorRow` |
+| Free text | `TextRow` |
 
-Conventions: sub-controls that depend on a toggle use `visible:` plus `sub: true` for
-indentation. Every control gets a one-line `info`; only genuinely subtle ones get the long
-`details` popup.
+→ [4 · qml-kit](../4-code/qml-kit.md#property-rows--panelsinspectorsrowqml)
 
-> **Do not skip this step.** `linearFloor`, `growUpward` and `fontFamily` are all real,
-> serialized, renderer-read properties with **no interface at all** — settable only by
-> hand-editing a `.mvproj`.
+The default you gave the member in step 1 is also what Reset to Default restores; there is
+nothing to repeat here. Rows that depend on a switch use `visible:`. Every row gets a
+one-line `info`; only genuinely subtle ones get the long `details`.
+
+**You cannot forget this step quietly.** `tst_ui::everyPropertyHasARow` fails, naming the
+property.
+
+> `linearFloor`, `growUpward` and `fontFamily` are the exceptions: real, serialized,
+> renderer-read properties with **no interface at all**, settable only by hand-editing a
+> `.mvproj`. The test lists them by name in `withoutARow`.
 
 ---
 

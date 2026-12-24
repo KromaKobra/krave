@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QQmlEngine>
 #include <algorithm>
+#include <utility>
 
 namespace mv {
 namespace {
@@ -446,14 +447,31 @@ QVariantList NodeGraph::creatableTypes() const
     return result;
 }
 
+QVariant NodeGraph::defaultValue(const QString &typeId, const QString &property) const
+{
+    auto it = m_pristine.find(typeId);
+    if (it == m_pristine.end())
+        it = m_pristine.emplace(typeId, createNode(typeId)).first;
+    // An unknown type leaves a null behind, which costs one map entry and saves
+    // looking it up again.
+    return it->second ? it->second->property(property.toLatin1().constData()) : QVariant();
+}
+
 // -------------------------------------------------------------- whole graph
 
 void NodeGraph::clearNodes()
 {
-    for (Node *node : m_nodes)
+    // Out of the graph first, deleted second. A dying QObject has every QML binding that
+    // read it run again there and then, and one that goes on to read `connections` would
+    // otherwise walk a list of nodes that are half gone. Same reason for the inputs: the
+    // binding may still hold a node whose source went a moment before it.
+    const QVector<Node *> doomed = std::exchange(m_nodes, {});
+    for (Node *node : doomed) {
         disconnect(node, nullptr, this, nullptr);
-    qDeleteAll(m_nodes);
-    m_nodes.clear();
+        for (int port = 0; port < node->inputCount(); ++port)
+            node->setInput(port, nullptr);
+    }
+    qDeleteAll(doomed);
 }
 
 void NodeGraph::resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge> &edges)

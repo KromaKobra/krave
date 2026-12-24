@@ -12,9 +12,10 @@
 // division by scale in the two mapping helpers below, and nothing else.
 import QtQuick
 import QtQuick.Shapes
+import Quilt.Style
+import Quilt.Controls
 
 import krave
-import "../controls"
 
 Item {
     id: viewport
@@ -24,8 +25,9 @@ Item {
 
     readonly property alias content: content
 
-    /// Grid step, and the snap the drag rounds to on release.
-    readonly property int gridStep: 8
+    readonly property int gridStep: GraphLayout.gridStep
+    /// How far in from the corner resetView() puts the graph.
+    readonly property int margin: 20
 
     // ------------------------------------------------------- in-flight link
     //
@@ -56,7 +58,8 @@ Item {
 
     /// The centre of the visible area, in graph space. Where a new node goes.
     function viewportCentreInGraph() {
-        return toGraph(width / 2 - Theme.nodeWidth / 2, height / 2 - Theme.nodeHeight / 2)
+        return toGraph(width / 2 - GraphLayout.nodeWidth / 2,
+                       height / 2 - GraphLayout.nodeHeight / 2)
     }
 
     function snapToGrid(node) {
@@ -133,13 +136,13 @@ Item {
                 minY = Math.min(minY, node.graphY)
             }
         }
-        content.x = Theme.space6 - minX
-        content.y = Theme.space6 - minY
+        content.x = viewport.margin - minX
+        content.y = viewport.margin - minY
     }
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.graphBg
+        color: Appearance.colors.stage
     }
 
     // -------------------------------------------------------------------- grid
@@ -163,7 +166,7 @@ Item {
         onPaint: {
             const ctx = getContext("2d")
             ctx.reset()
-            ctx.fillStyle = Theme.graphGrid
+            ctx.fillStyle = Theme.alpha(Theme.palette.text, 0.05)
             const step = viewport.gridStep * 4
             for (let y = grid.phaseY - step; y < height + step; y += step) {
                 for (let x = grid.phaseX - step; x < width + step; x += step)
@@ -180,8 +183,7 @@ Item {
     // lands here and pans. That stacking IS the routing; there is no hit testing.
     //
     // Follows TimelinePanel's drag idiom (onPressed / onPositionChanged with a
-    // `pressed` guard / onReleased / onCanceled) because it is the only one this
-    // codebase has; no WheelHandler or DragHandler exists anywhere in the tree.
+    // `pressed` guard / onReleased / onCanceled), the one idiom Krave's own drags use.
     MouseArea {
         id: panArea
 
@@ -194,6 +196,10 @@ Item {
         property point startContent: Qt.point(0, 0)
 
         onPressed: (mouse) => {
+            // A press in the graph means the user is done with whatever field had the
+            // keyboard. Without this it would keep it, and the Delete meant for the node
+            // just clicked would go to the field instead.
+            viewport.forceActiveFocus(Qt.MouseFocusReason)
             if (mouse.button === Qt.MiddleButton) {
                 panArea.panning = true
                 panArea.origin = Qt.point(mouse.x, mouse.y)
@@ -249,7 +255,7 @@ Item {
                 GraphLayout.curveBow(viewport.linkStart, viewport.linkEnd)
 
             ShapePath {
-                strokeColor: Theme.portColor(viewport.linkKind)
+                strokeColor: Appearance.colors.portColor(viewport.linkKind)
                 strokeWidth: 2
                 fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
@@ -285,15 +291,13 @@ Item {
     }
 
     // -------------------------------------------------------------- empty copy
-    Text {
+    Label {
         anchors.centerIn: parent
-        width: parent.width - Theme.space8 * 2
+        width: parent.width - viewport.margin * 2
         visible: nodeGraph.count === 0
         text: qsTr("The graph is empty.\nEvery project needs an Output node to render "
                    + "anything.")
-        color: Theme.textGhost
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSizeSmall
+        textStyle: "hint"
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
     }

@@ -6,7 +6,7 @@
 # is a bad way to find out.
 #
 # No Quick and no Multimedia here: AudioEngine, SpectrumEngine and
-# ExportController stay in the executable, so this library builds headless.
+# ExportController are in kraveui below, so this library builds headless.
 add_library(mvapp STATIC
     Node.h             Node.cpp
     NodeGraph.h        NodeGraph.cpp
@@ -27,9 +27,14 @@ target_link_libraries(mvapp PUBLIC
 
 set_target_properties(mvapp PROPERTIES AUTOMOC ON)
 
-qt_add_executable(krave
-    main.cpp
+# kraveui: the editor. The engines that need Quick or Multimedia, and the whole QML
+# module `krave`.
+#
+# A library rather than part of the executable so that tst_ui can load the real
+# Main.qml. The executable is main.cpp and nothing else.
+qt_add_library(kraveui STATIC
     AudioEngine.h      AudioEngine.cpp
+    EditorContext.h    EditorContext.cpp
     ExportController.h ExportController.cpp
     SpectrumEngine.h   SpectrumEngine.cpp
 )
@@ -44,50 +49,56 @@ set(app_qml_files
     qml/layers/BackgroundLayerView.qml
     qml/layers/TextLayerView.qml
     qml/layers/ImageLayerView.qml
-    qml/panels/TopBar.qml
+    qml/theme/KraveColors.qml
+    qml/theme/KraveLook.qml
+    qml/theme/KraveTheme.qml
+    qml/shell/Command.qml
+    qml/shell/CommandItem.qml
+    qml/shell/CommandShortcuts.qml
+    qml/shell/Commands.qml
+    qml/shell/EditorTitleBar.qml
+    qml/shell/PanelWindow.qml
+    qml/panels/AddNodeMenu.qml
+    qml/panels/CanvasStage.qml
+    qml/panels/ExportDialog.qml
     qml/panels/NodeGraphPanel.qml
+    qml/panels/PropertyPanel.qml
+    qml/panels/TimelinePanel.qml
+    qml/panels/inspectors/BackgroundInspector.qml
+    qml/panels/inspectors/BlurInspector.qml
+    qml/panels/inspectors/CheckRow.qml
+    qml/panels/inspectors/ChoiceRow.qml
+    qml/panels/inspectors/ColorRow.qml
+    qml/panels/inspectors/ComboRow.qml
+    qml/panels/inspectors/ImageInspector.qml
+    qml/panels/inspectors/InspectorNote.qml
+    qml/panels/inspectors/LayerInspector.qml
+    qml/panels/inspectors/NodeInspector.qml
+    qml/panels/inspectors/NodeRow.qml
+    qml/panels/inspectors/NumberRow.qml
+    qml/panels/inspectors/SeparatorInspector.qml
+    qml/panels/inspectors/SpectrumInspector.qml
+    qml/panels/inspectors/SwitchRow.qml
+    qml/panels/inspectors/TextInspector.qml
+    qml/panels/inspectors/TextRow.qml
+    qml/panels/inspectors/TransformInspector.qml
+    qml/graph/EdgeLink.qml
     qml/graph/GraphCanvas.qml
     qml/graph/NodeCard.qml
     qml/graph/PortDot.qml
-    qml/graph/EdgeLink.qml
-    qml/panels/CanvasStage.qml
-    qml/panels/PropertyPanel.qml
-    qml/panels/inspectors/SpectrumInspector.qml
-    qml/panels/inspectors/SeparatorInspector.qml
-    qml/panels/inspectors/TextInspector.qml
-    qml/panels/inspectors/BackgroundInspector.qml
-    qml/panels/inspectors/ImageInspector.qml
-    qml/panels/inspectors/TransformInspector.qml
-    qml/panels/inspectors/BlurInspector.qml
-    qml/panels/TimelinePanel.qml
-    qml/panels/ExportDialog.qml
-    qml/controls/AppButton.qml
     qml/controls/AppDialog.qml
-    qml/controls/AppIcon.qml
-    qml/controls/AppScrollBar.qml
-    qml/controls/AppSlider.qml
-    qml/controls/AppTextField.qml
-    qml/controls/AppToolTip.qml
-    qml/controls/ColorField.qml
-    qml/controls/EnumCombo.qml
-    qml/controls/IconButton.qml
+    qml/controls/NoteDialog.qml
     qml/controls/NoticeBar.qml
-    qml/controls/NumberField.qml
-    qml/controls/ParamLabel.qml
-    qml/controls/ParamSlider.qml
-    qml/controls/SectionHeader.qml
-    qml/controls/SegmentedControl.qml
     qml/controls/Tag.qml
-    qml/controls/ToggleRow.qml
     qml/controls/WaveformStrip.qml
 )
 
-# Design tokens, the icon set, the node-type table and the graph's geometry maths.
+# The theme, the fonts it is set in, the node-type table and the graph's geometry maths.
 # Registered as singletons so every QML file reads one instance of each rather than
 # constructing its own.
 set(app_qml_singletons
-    qml/Theme.qml
-    qml/Icons.qml
+    qml/Appearance.qml
+    qml/Fonts.qml
     qml/NodeTypes.qml
     qml/GraphLayout.qml
 )
@@ -101,21 +112,26 @@ set_source_files_properties(${app_qml_singletons}
 # otherwise Main.qml would register as krave.qml/Main. Aliasing each
 # file strips the prefix so `import "panels"` and loadFromModule("...", "Main")
 # both resolve.
-foreach(qml_file IN LISTS app_qml_files)
+set(app_qml_scripts qml/theme/Glyphs.js)
+foreach(qml_file IN LISTS app_qml_files app_qml_scripts)
     string(REGEX REPLACE "^qml/" "" qml_alias "${qml_file}")
     set_source_files_properties(${qml_file} PROPERTIES QT_RESOURCE_ALIAS ${qml_alias})
 endforeach()
 
-qt_add_qml_module(krave
+set_source_files_properties(${PROJECT_SOURCE_DIR}/assets/logo-64.png
+    PROPERTIES QT_RESOURCE_ALIAS assets/logo-64.png)
+
+qt_add_qml_module(kraveui
     URI krave
     VERSION 1.0
-    QML_FILES ${app_qml_files}
+    QML_FILES ${app_qml_files} ${app_qml_scripts}
+    RESOURCES ${PROJECT_SOURCE_DIR}/assets/logo-64.png
 )
 
 # Fragment shaders: the blend modes on LayerFrame's `group`, and the blur node's
 # effect chain. Compiled to .qsb and placed alongside the QML in the module's
 # resource tree, so both can be referenced by qrc path.
-qt_add_shaders(krave "layer_shaders"
+qt_add_shaders(kraveui "layer_shaders"
     PREFIX "/qt/qml/krave"
     FILES
         shaders/blend_add.frag
@@ -129,7 +145,9 @@ qt_add_shaders(krave "layer_shaders"
         shaders/chroma_split.frag.qsb
 )
 
-target_link_libraries(krave PRIVATE
+target_include_directories(kraveui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+target_link_libraries(kraveui PUBLIC
     mvapp
     mvcore
     Qt6::Core
@@ -142,12 +160,22 @@ target_link_libraries(krave PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Multimedia
+    # Every control in the editor. The theme is Krave's own (qml/theme), written
+    # over the look of Quilt's, hence the second target.
+    Quilt::Quilt
+    Quilt::Themes::Quilt
 )
 
 # QtQuick.Shapes is a QML-only import -- the icon set, the bar fan wedges and the
 # graph's edges all use it; naming it here ensures the plugin is deployed
 # alongside the app.
 find_package(Qt6 6.8 QUIET COMPONENTS QuickShapes)
+
+qt_add_executable(krave main.cpp)
+
+# kraveuiplugin is what registers the `krave` QML module; a static module that is only
+# linked, without its plugin, is one the engine cannot find.
+target_link_libraries(krave PRIVATE kraveui kraveuiplugin)
 
 target_compile_definitions(krave PRIVATE
     MV_VERSION="${PROJECT_VERSION}"

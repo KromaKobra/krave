@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Twenty-two decisions that shape Krave. Each record states the context, the decision, its
+Twenty-three decisions that shape Krave. Each record states the context, the decision, its
 consequences, what would have to change to revisit it — and **the test that pins it**.
 
 Most were recovered from commit messages, several of which carry measured before/after
@@ -11,7 +11,7 @@ to run `git log`.
 
 ## Why each ADR names a test
 
-The test suite is 59 cases whose **names are invariants**, not descriptions. So a decision
+The test suite is 74 cases whose **names are invariants**, not descriptions. So a decision
 here is not just prose: break it and `ctest` fails, and the failing name leads straight
 back to the record explaining why the rule exists.
 
@@ -24,7 +24,7 @@ and it is the natural backlog:
 | [ADR-0012](0012-blend-via-premultiplied-alpha.md) — blend via premultiplied alpha | Assert composited output for `add` and `screen` against known values |
 | [ADR-0019](0019-normalized-geometry.md) — normalized geometry | Render one project at two resolutions and compare normalized layer boxes |
 
-All three live in the executable's untested half — see
+All three concern rendered pixels, which no test looks at — see
 [Known discrepancies](../README.md#known-discrepancies).
 
 ---
@@ -70,6 +70,12 @@ All three live in the executable's untested half — see
 | [0018](0018-no-in-app-migration.md) | No in-app migration; a one-shot script instead | `rejectsNewerFormatVersion` |
 | [0020](0020-member-properties-and-meta-walk.md) | Properties are `MEMBER`, so serialization walks the meta-object | `roundTripPreservesEveryProperty` |
 | [0022](0022-defensive-load.md) | A slightly wrong file opens and is fixable, rather than being refused | `loadingAFileWithoutAnOutputSynthesizesOne` |
+
+## The editor
+
+| # | Decision | Pinned by |
+|---|---|---|
+| [0023](0023-the-editor-is-built-on-quilt.md) | The editor is built on Quilt, and duplicates nothing it has | `tst_ui`: `loadsWithoutWarnings`, `everyPropertyHasARow` |
 
 ---
 

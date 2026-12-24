@@ -1,247 +1,146 @@
-// The node editor: header, canvas, footer.
+// The node editor: the graph, and a bar of buttons under it.
 //
 // Chrome only. Everything about how the graph looks and behaves lives in graph/.
-// The footer has no up/down/delete buttons: ordering is topology now, and delete is
+// The bar has no up/down/delete buttons: ordering is topology now, and delete is
 // the Delete key, gated on nodeGraph.canRemove.
 import QtQuick
-import QtQuick.Controls.Basic
-import QtQuick.Layouts
+import Quilt.Style
+import Quilt.Controls
 
 import krave
 import "../controls"
 import "../graph"
+import "../shell"
 
-Rectangle {
+Item {
     id: root
 
-    color: Theme.surface
+    required property Commands commands
 
-    Rectangle {
-        anchors.right: parent.right
-        height: parent.height
-        width: 1
-        color: Theme.divider
+    /// Add a node in the middle of whatever the user is looking at -- not at the graph's
+    /// origin, which they may have panned away from -- and select it.
+    function addNode(typeId) {
+        const at = canvas.viewportCentreInGraph()
+        nodeGraph.selectedNodeId = nodeGraph.addNode(typeId, at.x, at.y)
     }
 
-    ColumnLayout {
-        anchors.fill: parent
-        spacing: 0
+    function rename(nodeId) {
+        const node = nodeGraph.nodeById(nodeId)
+        if (!node)
+            return
+        renameDialog.nodeId = nodeId
+        nameField.text = node.name
+        renameDialog.open()
+        nameField.forceActiveFocus(Qt.TabFocusReason)
+        nameField.selectAll()
+    }
 
-        // ------------------------------------------------------------- header
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: Theme.panelHeaderHeight
-            Layout.leftMargin: Theme.space4
-            Layout.rightMargin: Theme.space4
-            spacing: Theme.space3
-
-            AppIcon { path: Icons.nodes; size: 15; color: Theme.neutral400 }
-
-            Text {
-                Layout.fillWidth: true
-                text: qsTr("Graph")
-                color: Theme.text
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeBody
-                font.weight: Theme.weightMedium
-            }
-
-            Text {
-                text: nodeGraph.count
-                color: Theme.textGhost
-                font.family: Theme.monoFamily
-                font.pixelSize: Theme.fontSizeMicro
-            }
+    Connections {
+        target: root.commands
+        function onRenameRequested(nodeId) { root.rename(nodeId) }
+        function onResetGraphViewRequested() { canvas.resetView() }
+        function onArrangeRequested() {
+            nodeGraph.autoLayout()
+            canvas.resetView()
         }
+    }
+
+    GraphCanvas {
+        id: canvas
+
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: bar.top }
+        onRenameRequested: (nodeId) => root.rename(nodeId)
+    }
+
+    Item {
+        id: bar
+
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        height: Theme.metrics.controlHeight + Theme.metrics.spacing * 2
 
         Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Theme.divider
+            width: parent.width
+            height: 1
+            color: Theme.palette.border
         }
 
-        // ------------------------------------------------------------- canvas
-        GraphCanvas {
-            id: canvas
+        Button {
+            id: addButton
 
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            anchors { left: parent.left; leftMargin: Theme.metrics.spacing
+                      verticalCenter: parent.verticalCenter }
+            text: qsTr("Add node")
+            iconName: "plus"
+            onClicked: addMenu.popup(addButton, 0, -addMenu.height - Theme.metrics.spacingSmall)
 
-            onRenameRequested: (nodeId) => renameDialog.beginFor(nodeId)
-        }
-
-        // ------------------------------------------------------------- footer
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Theme.divider
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.margins: Theme.space2
-            spacing: Theme.space1
-
-            IconButton {
-                iconPath: Icons.plus
-                iconSize: 16
-                diameter: 32
-                outlined: true
-                tip: qsTr("Add a node")
-                onClicked: addMenu.visible ? addMenu.close() : addMenu.open()
+            AddNodeMenu {
+                id: addMenu
+                onPicked: typeId => root.addNode(typeId)
             }
+        }
 
-            Item { Layout.fillWidth: true }
+        Row {
+            anchors { right: parent.right; rightMargin: Theme.metrics.spacing
+                      verticalCenter: parent.verticalCenter }
+            spacing: Theme.metrics.spacingSmall
 
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                rightPadding: Theme.metrics.spacingSmall
+                text: qsTr("%1 nodes").arg(nodeGraph.count)
+                textStyle: "hint"
+            }
             IconButton {
-                iconPath: Icons.nodes
-                iconSize: 14
+                iconName: "nodes"
                 tip: qsTr("Arrange the graph in rows")
-                onClicked: {
-                    nodeGraph.autoLayout()
-                    canvas.resetView()
-                }
+                onClicked: root.commands.arrange.trigger()
             }
-
             IconButton {
-                iconPath: Icons.frameCorners
-                iconSize: 14
+                iconName: "frame-corners"
                 tip: qsTr("Reset the view")
-                onClicked: canvas.resetView()
-            }
-        }
-    }
-
-    // --------------------------------------------------------------- add menu
-    Popup {
-        id: addMenu
-
-        x: Theme.space2
-        y: root.height - height - 44
-        width: 210
-        padding: Theme.space1
-
-        background: Rectangle {
-            radius: Theme.radiusMd
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.dividerStrong
-        }
-
-        contentItem: ColumnLayout {
-            spacing: 1
-
-            Repeater {
-                // The C++ port table decides what may be created, so the essential
-                // Output and Audio nodes cannot appear here by accident -- and
-                // NodeTypes.qml only has to supply the icon and the blurb.
-                model: nodeGraph.creatableTypes()
-
-                delegate: ItemDelegate {
-                    id: option
-
-                    required property string modelData
-                    readonly property var entry: NodeTypes.entry(option.modelData)
-
-                    Layout.fillWidth: true
-                    implicitHeight: 38
-                    padding: Theme.space2
-
-                    AppToolTip {
-                        text: option.entry ? option.entry.hint : ""
-                        visible: option.hovered
-                        // The menu is anchored to the bottom-left of the panel, so
-                        // the blurb goes beside the row rather than under it.
-                        x: option.width + Theme.space2
-                        y: 0
-                        width: Math.min(implicitWidth, 220)
-                    }
-
-                    onClicked: {
-                        // Placed at the centre of whatever the user is looking at,
-                        // not at the graph origin they may have panned away from.
-                        const at = canvas.viewportCentreInGraph()
-                        nodeGraph.selectedNodeId =
-                            nodeGraph.addNode(option.modelData, at.x, at.y)
-                        addMenu.close()
-                    }
-
-                    contentItem: RowLayout {
-                        spacing: Theme.space3
-
-                        AppIcon {
-                            path: option.entry ? option.entry.icon : Icons.nodes
-                            size: 15
-                            color: option.hovered ? Theme.accent : Theme.neutral400
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: option.entry ? option.entry.title : option.modelData
-                            color: Theme.text
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeBody
-                        }
-                    }
-
-                    background: Rectangle {
-                        radius: Theme.radiusSm
-                        color: option.hovered ? Theme.hoverFill : "transparent"
-                    }
-                }
+                onClicked: root.commands.resetGraphView.trigger()
             }
         }
     }
 
     // ----------------------------------------------------------------- rename
     //
-    // A popup rather than an inline field: a node card is 176 px wide with an icon
+    // A dialog rather than an inline field: a node card is 176 px wide with an icon
     // and a kicker in it, and an editor squeezed in there would be worse than this.
-    Popup {
+    AppDialog {
         id: renameDialog
 
         property int nodeId: 0
 
-        function beginFor(id) {
-            renameDialog.nodeId = id
-            const node = nodeGraph.nodeById(id)
-            nameField.text = node ? node.name : ""
-            renameDialog.open()
-            nameField.forceActiveFocus()
-            nameField.selectAll()
-        }
-
         function commit() {
             const node = nodeGraph.nodeById(renameDialog.nodeId)
-            if (node && nameField.text.trim() !== "")
-                node.name = nameField.text.trim()
+            const name = nameField.text.trim()
+            if (node && name !== "")
+                node.name = name
             renameDialog.close()
         }
 
-        anchors.centerIn: parent
-        width: Math.min(260, root.width - Theme.space8)
-        padding: Theme.space3
-        modal: true
+        title: qsTr("Rename node")
+        width: 300
 
-        background: Rectangle {
-            radius: Theme.radiusMd
-            color: Theme.surface
-            border.width: 1
-            border.color: Theme.dividerStrong
+        contentItem: TextField {
+            id: nameField
+            placeholderText: qsTr("Node name")
+            onAccepted: renameDialog.commit()
         }
 
-        contentItem: ColumnLayout {
-            spacing: Theme.space2
-
-            ParamLabel { text: qsTr("Node name") }
-
-            AppTextField {
-                id: nameField
-
-                Layout.fillWidth: true
-                onEditingFinished: renameDialog.commit()
-                Keys.onEscapePressed: renameDialog.close()
+        actions: [
+            Button {
+                text: qsTr("Cancel")
+                flat: true
+                onClicked: renameDialog.close()
+            },
+            Button {
+                text: qsTr("Rename")
+                primary: true
+                enabled: nameField.text.trim() !== ""
+                onClicked: renameDialog.commit()
             }
-        }
+        ]
     }
 }

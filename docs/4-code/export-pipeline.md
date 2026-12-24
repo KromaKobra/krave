@@ -220,8 +220,9 @@ Two choices are commented in place:
 The export canvas and the preview canvas iterate the **same** `RenderList`. A topology
 change would `beginResetModel` a model two `Repeater`s are walking.
 
-Guarded twice: the export dialog is modal, **and** `Main.qml:91` sets
-`enabled: !exportController.exporting` on the graph panel.
+Guarded twice: the export dialog is modal, **and** `Main.qml` disables every panel that can
+edit while `exportController.exporting`, as `Commands.qml` does the commands. The second is
+not redundant: a popped-out panel is in a window the dialog does not cover.
 
 > If you add any other path that can mutate graph topology — a global shortcut, an undo
 > stack, a file watcher — it must be guarded the same way.
@@ -230,8 +231,12 @@ Guarded twice: the export dialog is modal, **and** `Main.qml:91` sets
 
 ## Testing
 
-**There is none.** `ExportController` lives in the executable rather than in `mvapp`, so
-no test target links it. The headless `--render --cancel-after N` mode that once provided
+**There is one test, and it needs a display.**
+`tst_ui::poppedOutPanelsAreLockedDuringAnExport` renders two seconds to ProRes and checks
+that the export finishes without an error. The offscreen platform has no RHI to render with,
+so under `ctest` it skips; run it by hand with
+`QT_QPA_PLATFORM=xcb xvfb-run build/linux-debug/bin/tst_ui poppedOutPanelsAreLockedDuringAnExport`.
+It does not look at the pixels. The headless `--render --cancel-after N` mode that once provided
 regression coverage was deleted in `5fa7fa8` along with all CLI parsing — see
 [Known discrepancies](../README.md#known-discrepancies).
 

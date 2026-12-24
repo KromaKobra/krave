@@ -1,7 +1,7 @@
 # Working on Krave
 
-A desktop music visualizer: C++17 core, Qt Quick/QML front end, ffmpeg for decode and
-encode. Scene graphs of typed nodes, previewed live and exported to video.
+A desktop music visualizer: C++17 core, Qt Quick/QML front end built on Quilt, ffmpeg for
+decode and encode. Scene graphs of typed nodes, previewed live and exported to video.
 
 ## Start here
 
@@ -16,10 +16,10 @@ Do not read the whole tree. Enter at the scope matching your change:
 | Add a node type | [`docs/guides/add-a-node-type.md`](docs/guides/add-a-node-type.md) |
 | Add a property to a node | [`docs/guides/add-a-node-property.md`](docs/guides/add-a-node-property.md) |
 | Change the audio analysis | [`docs/4-code/dsp-pipeline.md`](docs/4-code/dsp-pipeline.md) |
-| Touch anything in QML | [`docs/4-code/qt-quirks.md`](docs/4-code/qt-quirks.md) **first** |
+| Touch anything in QML | [`docs/4-code/qt-quirks.md`](docs/4-code/qt-quirks.md) **first**, then [`qml-kit.md`](docs/4-code/qml-kit.md) |
 | Change the save format | [`docs/4-code/project-format.md`](docs/4-code/project-format.md) |
 | Understand draw order | [`docs/4-code/render-list.md`](docs/4-code/render-list.md) |
-| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 22 ADRs |
+| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 23 ADRs |
 
 ## Invariants — do not break these
 
@@ -54,8 +54,14 @@ broken. The ones that fail *silently* are marked.
   holds machine state. → [ADR-0017](docs/decisions/0017-no-audio-path-in-project.md)
 - **`autoLayout()`'s grid constants are duplicated in `tools/migrate_v2_to_v3.py`.** Keep
   them in step or converted files jump on first Arrange. *Silent.*
-- **Every new `.qml` must be added to `app_qml_files` in `src/app/CMakeLists.txt`.** All 49
+- **Every new `.qml` must be added to `app_qml_files` in `src/app/CMakeLists.txt`.** All 55
   are listed explicitly; there is no glob.
+- **Do not write a control Quilt already has.** No colour, size or font literals outside
+  `qml/theme/` either. → [ADR-0023](docs/decisions/0023-the-editor-is-built-on-quilt.md)
+- **`VisualizerCanvas.qml` and `layers/` import neither Quilt nor a theme.** The exporter
+  draws them with no editor around them.
+- **The editor can have several windows.** A modal dialog covers one of them; a shortcut
+  belongs to one of them. New commands go in `qml/shell/Commands.qml`.
 
 ## If you change X, update Y
 
@@ -69,6 +75,7 @@ broken. The ones that fail *silently* are marked.
 | `src/app/ExportController.cpp` | `docs/4-code/export-pipeline.md` |
 | `src/app/shaders/*` | `docs/4-code/shaders.md` |
 | any new `.qml` | `src/app/CMakeLists.txt` **and** `docs/4-code/qml-kit.md` |
+| the Quilt version | `cmake/Quilt.cmake` **and** `nix/package.nix` |
 | a decision spanning files | a new ADR in `docs/decisions/` |
 
 ## How the docs are written

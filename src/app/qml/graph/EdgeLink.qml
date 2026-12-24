@@ -5,6 +5,7 @@
 // mapToItem -- see GraphLayout's header for why that would silently stop updating.
 import QtQuick
 import QtQuick.Shapes
+import Quilt.Style
 
 import krave
 
@@ -23,13 +24,13 @@ Shape {
         && (link.edge.fromId === nodeGraph.selectedNodeId
             || link.edge.toId === nodeGraph.selectedNodeId)
 
-    // As AppIcon does: the curve renderer keeps a 2 px stroke clean at any angle,
+    // As Quilt's Icon does: the curve renderer keeps a 2 px stroke clean at any angle,
     // and these are mostly diagonal.
     preferredRendererType: Shape.CurveRenderer
 
     ShapePath {
-        strokeColor: Theme.withAlpha(Theme.portColor(link.edge.kind),
-                                    link.touchesSelection ? 1.0 : 0.7)
+        strokeColor: Theme.alpha(Appearance.colors.portColor(link.edge.kind),
+                                 link.touchesSelection ? 1.0 : 0.7)
         strokeWidth: link.touchesSelection ? 2.5 : 2
         fillColor: "transparent"
         capStyle: ShapePath.RoundCap

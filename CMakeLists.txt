@@ -11,7 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-option(MV_BUILD_TESTS "Build unit tests for the mvcore library" ON)
+option(MV_BUILD_TESTS "Build the tests" ON)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS
     Core
@@ -30,6 +30,8 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
 )
 
 qt_standard_project_setup(REQUIRES 6.8)
+
+include(cmake/Quilt.cmake)
 
 add_subdirectory(src/core)
 add_subdirectory(src/app)

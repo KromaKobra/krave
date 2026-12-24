@@ -43,13 +43,13 @@ it; the slight over-invalidation is far cheaper than a signal per property. This
 a property edit reaches the canvas the same frame with no apply step.
 
 **Nothing validates a property value.** Enum properties are plain `QString` with the
-fallback applied at *use* time, and numeric ranges exist only as inspector slider
-bounds. `setProperty` from a loaded file bypasses both — the bundled
+fallback applied at *use* time, and numeric ranges exist only as the range an
+inspector field drags over. `setProperty` from a loaded file bypasses both — the bundled
 `examples/SyrexAttemptv3-lightweight.mvproj` stores `minHz: -72`, well outside the
-slider's 10..500. See [Enums and their fallbacks](#enums-and-their-fallbacks).
+field's 10..500. See [Enums and their fallbacks](#enums-and-their-fallbacks).
 
 Column meanings: **Default** is the C++ member initializer. **Range** is the inspector
-control's bounds, *not* a clamp. **Panel label** is the text beside the control in the
+field's drag range, *not* a clamp: a typed value may pass it. **Panel label** is the text beside the control in the
 property panel, which often differs from the property name; "—" means **the property has
 no interface at all** and can only be set by editing the file.
 
@@ -93,9 +93,9 @@ the inspector showed seven dead controls for them".
 All geometry is normalized 0..1 so a project renders identically at 1280×720 preview and
 3840×2160 export. → [ADR-0019](../decisions/0019-normalized-geometry.md)
 
-> `PropertyPanel.qml:34` decides whether to show the Placement section by
-> **duck-typing**: `selected.posX !== undefined`. Give a non-visual node a `posX` and it
-> grows a placement section it cannot use.
+> For a type with no inspector of its own, `PropertyPanel.qml` decides whether to show the
+> Placement section by **duck-typing**: `node.posX !== undefined`. Give a non-visual node a
+> `posX` and it grows a placement section it cannot use.
 
 ---
 
@@ -160,7 +160,7 @@ separator** rather than once per thing drawing it.
 ### Conditioning
 
 The **Mode** column matters: Linear amplitude mode ignores four of these outright, while
-the inspector still shows all four sliders.
+the inspector still shows all four fields.
 
 | Property | Type | Default | Range | Panel label | Mode | Notes |
 |---|---|---|---|---|---|---|
@@ -311,7 +311,7 @@ All of its behaviour is **port order**: input 0 is `background`, input 1 is
 and the compositing order flips.
 → [ADR-0021](../decisions/0021-port-index-is-compositing-order.md)
 
-It is deliberately not a `VisualNode` and has no inspector.
+It is deliberately not a `VisualNode` and its inspector has nothing but its name.
 
 ---
 
@@ -367,7 +367,7 @@ unchanged. To smear two layers together, blur each arm **before** the Merge.
 → [ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md)
 
 The selected blur node's mask circle is drawn as an editor guide on the canvas
-(`CanvasStage.qml:175-223`).
+(`CanvasStage.qml:181-229`).
 
 ---
 

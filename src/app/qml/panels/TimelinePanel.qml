@@ -5,20 +5,21 @@
 // clip rectangle over a second copy of that painting, so advancing the playhead
 // costs no repaint at all.
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import Quilt.Style
+import Quilt.Controls
 
 import krave
 import "../controls"
+import "../shell"
 
-Rectangle {
+Item {
     id: root
+
+    required property Commands commands
 
     readonly property real duration: audioEngine.duration
     readonly property bool ready: audioEngine.hasTrack && duration > 0
-
-    implicitHeight: Theme.timelineHeight
-    color: Theme.surface
 
     function formatTime(seconds) {
         if (!isFinite(seconds) || seconds < 0)
@@ -50,88 +51,59 @@ Rectangle {
         return 900
     }
 
-    Rectangle {
-        width: parent.width
-        height: 1
-        color: Theme.divider
-    }
-
     ColumnLayout {
         anchors.fill: parent
-        anchors.topMargin: Theme.space3
-        anchors.bottomMargin: Theme.space4
-        anchors.leftMargin: Theme.space6
-        anchors.rightMargin: Theme.space6
-        spacing: Theme.space3
+        anchors.margins: Theme.metrics.spacingLarge
+        anchors.topMargin: Theme.metrics.spacing
+        spacing: Theme.metrics.spacing
 
         // ----------------------------------------------------------- transport
         RowLayout {
             Layout.fillWidth: true
-            spacing: Theme.space2
+            spacing: Theme.metrics.spacingSmall
 
             IconButton {
-                iconPath: Icons.skipBack
-                iconFilled: true
-                iconSize: 14
-                enabled: audioEngine.hasTrack
+                iconName: "skip-back"
+                enabled: root.commands.backToStart.enabled
                 tip: qsTr("Back to start")
-                onClicked: audioEngine.seek(0)
+                onClicked: root.commands.backToStart.trigger()
             }
-
             IconButton {
-                iconPath: audioEngine.playing ? Icons.pause : Icons.play
-                iconFilled: true
-                iconSize: 14
-                diameter: 36
-                circular: true
-                outlined: true
-                enabled: audioEngine.hasTrack
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                iconName: audioEngine.playing ? "pause" : "play"
+                styleName: "playButton"
+                enabled: root.commands.playPause.enabled
                 tip: audioEngine.playing ? qsTr("Pause (Space)") : qsTr("Play (Space)")
-                onClicked: audioEngine.togglePlay()
+                onClicked: root.commands.playPause.trigger()
             }
-
             IconButton {
-                iconPath: Icons.stop
-                iconFilled: true
-                iconSize: 13
-                enabled: audioEngine.hasTrack
+                iconName: "stop"
+                enabled: root.commands.stop.enabled
                 tip: qsTr("Stop")
-                onClicked: audioEngine.stop()
+                onClicked: root.commands.stop.trigger()
             }
 
-            Rectangle {
-                Layout.leftMargin: Theme.space2
-                Layout.rightMargin: Theme.space2
-                Layout.preferredWidth: 1
-                Layout.preferredHeight: 18
-                color: Theme.divider
-            }
-
-            Text {
+            Label {
+                Layout.leftMargin: Theme.metrics.spacing
                 text: root.formatTime(audioEngine.position)
-                color: Theme.text
-                font.family: Theme.monoFamily
-                font.pixelSize: Theme.fontSizeBody
+                textStyle: "mono"
             }
-
-            Text {
+            Label {
                 text: "/ " + root.formatTime(root.duration)
-                color: Theme.textGhost
-                font.family: Theme.monoFamily
-                font.pixelSize: Theme.fontSizeBody
+                textStyle: "mono"
+                color: Theme.palette.textTertiary
             }
 
             Item { Layout.fillWidth: true }
 
             Tag {
+                Layout.rightMargin: Theme.metrics.spacing
                 visible: audioEngine.hasTrack
                 text: audioEngine.trackTitle
             }
-
             IconButton {
-                iconPath: audioEngine.volume > 0 ? Icons.speaker : Icons.speakerMute
-                iconSize: 15
-                Layout.leftMargin: Theme.space2
+                iconName: audioEngine.volume > 0 ? "speaker" : "speaker-mute"
                 tip: audioEngine.volume > 0 ? qsTr("Mute") : qsTr("Unmute")
 
                 property real restoreVolume: 1
@@ -145,15 +117,11 @@ Rectangle {
                     }
                 }
             }
-
-            AppSlider {
-                Layout.preferredWidth: 84
-                trackHeight: 3
-                handleSize: 11
-                from: 0
-                to: 1
+            Slider {
+                Layout.preferredWidth: 90
+                Accessible.name: qsTr("Volume")
                 value: audioEngine.volume
-                onMoved: audioEngine.volume = value
+                onEdited: value => audioEngine.volume = value
             }
         }
 
@@ -181,17 +149,15 @@ Rectangle {
                         width: 1
                         height: 4
                         anchors.bottom: parent.bottom
-                        color: Theme.withAlpha(Theme.text, 0.22)
+                        color: Theme.alpha(Theme.palette.text, 0.22)
                     }
 
-                    Text {
+                    Label {
                         x: 4
                         // Drop the last label rather than let it run off the end.
                         visible: parent.x + x + implicitWidth <= ruler.width
                         text: root.formatClock(parent.seconds)
-                        color: Theme.textGhost
-                        font.family: Theme.monoFamily
-                        font.pixelSize: Theme.fontSizeKicker
+                        textStyle: "monoSmall"
                     }
                 }
             }
@@ -217,14 +183,14 @@ Rectangle {
 
             Rectangle {
                 anchors.fill: parent
-                radius: Theme.radiusSm
-                color: Theme.bg
+                radius: Theme.metrics.controlRadius
+                color: Theme.palette.canvas
                 clip: true
 
                 // Unplayed: a quiet neutral envelope.
                 WaveformStrip {
                     anchors.fill: parent
-                    fill: Theme.neutral700
+                    fill: Theme.mix(Theme.palette.canvas, Theme.palette.text, 0.32)
                 }
 
                 // Played: the same envelope in the accent, revealed by a clip that
@@ -237,7 +203,7 @@ Rectangle {
                     WaveformStrip {
                         width: strip.width
                         height: parent.height
-                        fill: Theme.accent400
+                        fill: Theme.mix(Theme.palette.accent, Theme.palette.text, 0.35)
                     }
                 }
             }
@@ -246,7 +212,7 @@ Rectangle {
                 visible: root.ready
                 width: 2
                 radius: 1
-                color: Theme.accent
+                color: Theme.palette.accent
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 x: strip.playheadX - width / 2
@@ -255,22 +221,20 @@ Rectangle {
                     width: 10
                     height: 10
                     radius: 5
-                    color: Theme.accent
+                    color: Theme.palette.accent
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: parent.top
                     anchors.topMargin: -3
                 }
             }
 
-            Text {
+            Label {
                 anchors.centerIn: parent
                 visible: !audioEngine.hasTrack
                 text: audioEngine.loading
                       ? qsTr("Decoding audio…")
                       : qsTr("Import an audio track to begin")
-                color: Theme.textGhost
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeSmall
+                textStyle: "hint"
             }
 
             MouseArea {

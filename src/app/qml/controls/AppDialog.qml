@@ -1,48 +1,75 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Templates as T
+import Quilt.Style
+import Quilt.Controls
 
-import krave
-
-// Shared modal chrome: the top elevation in the system, which on a dark ground
-// means a hairline edge and ambient darkness rather than a stack of shadows.
-Dialog {
+// A modal box: a title, the content, and a row of buttons.
+//
+// Quilt has everything a dialog is made of but no dialog, so this is Qt's template dressed
+// in the theme's "dialog" part. The dimming behind it is Quilt's: its ApplicationWindow
+// does that for any modal popup.
+//
+//     AppDialog {
+//         title: qsTr("Export video")
+//         contentItem: Column { … }
+//         actions: [ Button { text: qsTr("Close"); onClicked: … } ]
+//     }
+T.Dialog {
     id: control
 
-    anchors.centerIn: Overlay.overlay
+    readonly property ThemeInstance theme: ThemeScope.instance
+
+    /// The buttons, right-aligned along the bottom, the main one last.
+    property alias actions: actionRow.data
+
+    anchors.centerIn: T.Overlay.overlay
     modal: true
-    padding: Theme.space6
+    focus: true
+    padding: control.theme.metrics.spacingHuge
+    topPadding: control.theme.metrics.spacingSmall
+    bottomPadding: control.theme.metrics.spacing
+
+    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
+                            implicitContentWidth + leftPadding + rightPadding,
+                            implicitHeaderWidth, implicitFooterWidth)
+    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
+                             implicitContentHeight + topPadding + bottomPadding
+                             + implicitHeaderHeight + implicitFooterHeight)
 
     header: Item {
-        implicitHeight: control.title === "" ? 0 : 52
-        visible: control.title !== ""
+        implicitHeight: 52
 
-        Text {
-            anchors.left: parent.left
-            anchors.leftMargin: Theme.space6
-            anchors.verticalCenter: parent.verticalCenter
+        Label {
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter
+                      leftMargin: control.leftPadding; rightMargin: control.rightPadding }
             text: control.title
-            color: Theme.text
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeTitle
-            font.weight: Theme.weightMedium
-        }
-
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 1
-            color: Theme.divider
+            textStyle: "heading"
+            elide: Text.ElideRight
         }
     }
 
-    background: Rectangle {
-        radius: Theme.radiusLg
-        color: Theme.surface
-        border.width: 1
-        border.color: Theme.dividerStrong
+    footer: Item {
+        implicitHeight: actionRow.implicitHeight + control.theme.metrics.spacingLarge * 2
+        implicitWidth: actionRow.implicitWidth + control.leftPadding + control.rightPadding
+
+        Row {
+            id: actionRow
+            anchors { right: parent.right; rightMargin: control.rightPadding
+                      verticalCenter: parent.verticalCenter }
+            spacing: control.theme.metrics.spacing
+        }
     }
 
-    Overlay.modal: Rectangle {
-        color: Theme.scrim
+    background: Part {
+        kind: Part.Popup
+        name: "dialog"
+        theme: control.theme
+    }
+
+    enter: Transition {
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: control.theme.motion.duration }
+    }
+    exit: Transition {
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: control.theme.motion.durationFast }
     }
 }

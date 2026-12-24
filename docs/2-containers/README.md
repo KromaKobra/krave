@@ -1,9 +1,10 @@
-# 2 · Containers — the four units and the thread model
+# 2 · Containers — the units and the thread model
 
-**Sources:** `CMakeLists.txt`, `src/core/CMakeLists.txt`, `src/app/CMakeLists.txt`, `tests/CMakeLists.txt`, `src/app/main.cpp`, `src/core/AudioDecoder.cpp`, `src/app/SpectrumEngine.h`, `src/app/AudioEngine.cpp`
+**Sources:** `CMakeLists.txt`, `src/core/CMakeLists.txt`, `src/app/CMakeLists.txt`, `tests/CMakeLists.txt`, `cmake/Quilt.cmake`, `src/app/main.cpp`, `src/app/EditorContext.cpp`, `src/core/AudioDecoder.cpp`, `src/app/SpectrumEngine.h`, `src/app/AudioEngine.cpp`
 
 Zooming in one level from [1 · Context](../1-context/README.md): the single Krave box
-splits into two static libraries, one executable, and an external subprocess.
+splits into three static libraries, a small executable over them, and an external
+subprocess.
 
 ---
 
@@ -11,11 +12,15 @@ splits into two static libraries, one executable, and an external subprocess.
 
 ```mermaid
 graph TB
-    subgraph exe ["krave — executable"]
-        main["main.cpp<br/>owns everything, wires it together"]
+    main["<b>krave</b> — executable<br/>main.cpp: session restore, then the window"]
+
+    subgraph ui ["kraveui — static library"]
+        ctx["EditorContext<br/>owns the objects below and wires them together"]
         engines["AudioEngine · SpectrumEngine · ExportController<br/>Qt Quick + Multimedia + GuiPrivate"]
-        qmlmod["QML module 'krave'<br/>49 .qml files + 4 compiled shaders"]
+        qmlmod["QML module 'krave'<br/>55 .qml files + 4 compiled shaders"]
     end
+
+    quilt["<b>Quilt</b> — fetched dependency<br/>window, docking, controls, inspector, theming"]
 
     mvapp["<b>mvapp</b> — static library<br/>The document model.<br/>Node · NodePorts · NodeGraph ·<br/>RenderList · Project · Session<br/><br/>Qt Core + Gui + Qml. No Quick, no Multimedia."]
 
@@ -23,10 +28,13 @@ graph TB
 
     ffmpeg["<b>ffmpeg / ffprobe</b><br/>subprocess"]
 
-    tests["tst_fft · tst_graph<br/>tst_project · tst_session<br/>4 ctest targets, 59 cases"]
+    tests["tst_fft · tst_graph<br/>tst_project · tst_session<br/>tst_ui<br/>5 ctest targets, 74 cases"]
 
-    main --> engines
+    main --> ctx
     main --> qmlmod
+    ctx --> engines
+    qmlmod --> quilt
+    tests --> ctx
     engines --> mvapp
     engines --> mvcore
     mvapp --> mvcore
@@ -37,14 +45,16 @@ graph TB
 
     style mvcore fill:#9184d9,stroke:#6b5fb8,color:#ffffff
     style mvapp fill:#9184d9,stroke:#6b5fb8,color:#ffffff
-    style exe fill:#232532,stroke:#6b5fb8,color:#e9e9ed
+    style ui fill:#232532,stroke:#6b5fb8,color:#e9e9ed
 ```
 
 | Container | Links | Why it is separate |
 |---|---|---|
 | **`mvcore`** | `Qt6::Core`, `Qt6::Concurrent` | No GUI, no QML. Keeps the unit tests fast and headless, and lets the export path reuse the analysis code without pulling in the scene graph. |
 | **`mvapp`** | `mvcore`, `Qt6::Core`, `Qt6::Gui` (for `QColor`), `Qt6::Qml` | The document model, extracted in `5b8c714` because `tests/CMakeLists.txt` used to list `../src/app/*.cpp` one by one, "so every split of the model silently dropped a file from the test build". Builds headless. → [ADR-0018 context](../decisions/0018-no-in-app-migration.md) |
-| **`krave`** | `mvapp`, `mvcore`, + `Quick`, `QuickControls2`, `Multimedia`, `GuiPrivate` | `main.cpp` and the three engines. They stay **out** of `mvapp` so the library needs neither Quick nor Multimedia — with the consequence that **they have no tests**. |
+| **`kraveui`** | `mvapp`, `mvcore`, `Quilt`, + `Quick`, `QuickControls2`, `Multimedia`, `GuiPrivate` | The three engines, `EditorContext` and all the QML. Out of `mvapp` so that one needs neither Quick nor Multimedia; a library rather than part of the executable so that `tst_ui` can load the real `Main.qml`. |
+| **`krave`** | `kraveui` and its QML plugin, `kraveuiplugin` | `main.cpp` only. |
+| **Quilt** | `Quick`, `QuickControls2` | The UI kit. Fetched and pinned by `cmake/Quilt.cmake`. → [ADR-0023](../decisions/0023-the-editor-is-built-on-quilt.md) |
 | **ffmpeg** | — | Both decoder and encoder. Found via `MV_FFMPEG` → `QSettings` → `PATH`. |
 
 `Qt6::GuiPrivate` is an explicit dependency, not an accident: `QRhi` lives behind
@@ -54,11 +64,11 @@ private Gui headers and is required by the export path. See
 ### Build-level facts worth knowing before you edit
 
 - The QML module URI is `krave`, and its **root is `qml/`** — each source file is
-  aliased to strip the `qml/` prefix (`src/app/CMakeLists.txt:104-107`), so
-  `qml/panels/TopBar.qml` resolves as `krave/panels/TopBar`.
-- **All 49 `.qml` files are listed explicitly. There is no glob.** Adding a file without
+  aliased to strip the `qml/` prefix (`src/app/CMakeLists.txt:116-119`), so
+  `qml/panels/TimelinePanel.qml` resolves as `krave/panels/TimelinePanel`.
+- **All 55 `.qml` files are listed explicitly. There is no glob.** Adding a file without
   adding it to `app_qml_files` is the single easiest way to break this build.
-- The four singletons (`Theme`, `Icons`, `NodeTypes`, `GraphLayout`) are QML files
+- The four singletons (`Appearance`, `Fonts`, `NodeTypes`, `GraphLayout`) are QML files
   marked `QT_QML_SINGLETON_TYPE TRUE` in CMake plus `pragma Singleton` in the file —
   **not** C++ types.
 - Shaders are compiled by `qt_add_shaders` with `PREFIX "/qt/qml/krave"`, deliberately
@@ -70,7 +80,7 @@ private Gui headers and is required by the export path. See
 
 **One mechanism only: `QQmlContext::setContextProperty`.** There is no `QML_ELEMENT`,
 no `qmlRegisterType`, and no C++ singleton anywhere in `src/`. Eight names are
-registered in `src/app/main.cpp:107-117`:
+registered in `src/app/EditorContext.cpp:34-42`:
 
 | QML name | C++ type |
 |---|---|
@@ -86,7 +96,7 @@ registered in `src/app/main.cpp:107-117`:
 `mv::Session` is deliberately **not** exposed — it is a pure C++ collaborator wired up
 in `main.cpp`.
 
-Node objects are set to `CppOwnership` (`NodeGraph.cpp:134`) so QML can never garbage
+Node objects are set to `CppOwnership` (`NodeGraph.cpp:135`) so QML can never garbage
 collect one.
 
 > **The `layers/` subtree and `VisualizerCanvas.qml` import no context property at all.**

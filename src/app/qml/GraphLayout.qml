@@ -21,9 +21,15 @@ import QtQuick
 // Flow is top to bottom: inputs spread across a node's TOP edge, the single output
 // centred on the BOTTOM edge. Downstream is down.
 QtObject {
-    readonly property int nodeWidth: Theme.nodeWidth
-    readonly property int nodeHeight: Theme.nodeHeight
-    readonly property int snapRadius: Theme.portSnapRadius
+    readonly property int nodeWidth: 176
+    readonly property int nodeHeight: 62
+    readonly property int nodeHeaderHeight: 24
+    readonly property int portRadius: 5
+    /// How far from a port centre a dropped connection still lands on it.
+    /// Generous on purpose: this number is most of what makes wiring feel good.
+    readonly property int snapRadius: 18
+    /// Grid step, and the snap a node rounds to when it is let go.
+    readonly property int gridStep: 8
 
     /// Centre of input port `i` of `n`, in graph space.
     ///

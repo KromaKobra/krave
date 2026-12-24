@@ -15,14 +15,15 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 ./build/linux-debug/bin/tst_graph cyclesAreRejected                    # one case
 ```
 
-## The four targets
+## The five targets
 
 | Target | Links | Platform plugin | Cases |
 |---|---|---|---|
 | `tst_fft` | `mvcore` | none needed | 13 |
-| `tst_graph` | `mvapp` | `offscreen` | 24 |
-| `tst_project` | `mvapp` | `offscreen` | 16 |
+| `tst_graph` | `mvapp` | `offscreen` | 26 |
+| `tst_project` | `mvapp` | `offscreen` | 17 |
 | `tst_session` | `mvapp` | none — `QTEST_GUILESS_MAIN` | 6 |
+| `tst_ui` | `kraveui` | `offscreen` | 12 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and the Nix sandbox.
@@ -31,15 +32,18 @@ they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and the Nix sa
 They are kept as two separate binaries "so a broken flatten and a broken round-trip report
 separately".
 
-> **`AudioEngine`, `SpectrumEngine` and `ExportController` have no tests at all.** They
-> live in the `krave` executable rather than in `mvapp`, so no test target links them. That
-> is the largest coverage gap in the project.
+`tst_ui` loads the real `Main.qml` over the real C++ objects. It keeps its settings in a
+temporary folder, so it neither reads nor changes your own panel layout.
+
+> **`AudioEngine`, `SpectrumEngine` and `ExportController` have next to no coverage.**
+> `tst_ui` runs them behind the editor and exports one short clip, but checks nothing about
+> the sound, the bands or the pixels. That is the largest coverage gap in the project.
 
 ---
 
 ## The suite as an executable spec
 
-The 59 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 74 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -60,7 +64,7 @@ without opening the file.
 | `unresolvableLowBandsAreFlagged` | `activeFrom` |
 | `bandNormalizationFlattensWithoutCrushingDynamics` | auto-gain lifts without pinning |
 
-### `tst_graph` — 24 cases
+### `tst_graph` — 26 cases
 
 Port table: `portTableCoversEveryNodeType` (the **exact** ten-type set, spelled out so
 adding one is a deliberate edit), `portTableInvariantsHold`,
@@ -79,7 +83,11 @@ Render list: `renderListIgnoresPropertyChanges` (the drag path),
 `mergeDrawsItsBackgroundArmFirst`, `transformsAccumulateOutermostFirst`,
 `blursAccumulateOutermostFirst`, `organizingNodesNeverAppearInTheRenderList`.
 
-### `tst_project` — 16 cases
+For the editor: `defaultValuesComeFromAFreshNode` (what Reset to Default restores), and
+`replacingTheNodesNeverExposesADeadOne` (a QML binding runs again from inside the destructor
+of a node it read, so the graph must be consistent at that moment).
+
+### `tst_project` — 17 cases
 
 `roundTripPreservesEveryProperty`, `blurNodesRoundTripEverySetting`,
 `transformNodesRoundTripTheirPlacement`, `imageNodesRoundTripTheirSourceAndCrop`,
@@ -94,6 +102,28 @@ Render list: `renderListIgnoresPropertyChanges` (the drag path),
 
 `roundTrip`, `missingFileLoadsDefaults`, `malformedFileLoadsDefaults`,
 `unknownVersionIsIgnored`, `loadIsNotAnEdit`, `volumeIsClamped`.
+
+### `tst_ui` — 12 cases
+
+| Test | Invariant |
+|---|---|
+| **`loadsWithoutWarnings`** | the editor comes up without one QML warning. Every case below checks this too |
+| **`everyPropertyHasARow`** | each writable property of each node type can be edited, and each row names a real one |
+| `anEditReachesTheNodeAndResetUndoesIt` | for every one of those rows |
+| `anInspectorFollowsTheSelection` | any type to any other, and the node deleted while shown |
+| `everyExampleOpensInTheEditor` | with a node of the last one still in the inspector |
+| `everyCommandWithKeysHasItsShortcut` | and no two commands share a key |
+| `keysTypedIntoAFieldStayThere` | Delete and Space, in a text field and in a number field |
+| `deleteRemovesTheNodeOnShow`, `renamingOpensTheGraphPanel` | the keyboard, end to end |
+| `closedPanelsCanBeBroughtBack` | the layout is remembered, and there is a way back from an empty one |
+| `theCanvasSurvivesBeingPoppedOut` | blur chain included; the new window has the shortcuts |
+| `poppedOutPanelsAreLockedDuringAnExport` | **skips without a display**: exporting needs a GPU API the offscreen platform lacks |
+
+To run that last one, on a hidden X display:
+
+```bash
+QT_QPA_PLATFORM=xcb xvfb-run ./build/linux-debug/bin/tst_ui poppedOutPanelsAreLockedDuringAnExport
+```
 
 ---
 
@@ -163,7 +193,7 @@ a terminal when loading a suspect project; the warnings are the diagnostic.
 
 ### Export
 
-No automated coverage exists. Check by hand: export a short clip, confirm frame 0 matches
+One test exports a clip, but nothing checks the picture. Check by hand: export a short clip, confirm frame 0 matches
 the preview at the same timestamp, and confirm cancelling mid-render leaves no partial
 file.
 

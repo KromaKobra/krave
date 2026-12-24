@@ -28,7 +28,7 @@ descend only into the branch you need.
 | **Change the save-file format** | [4 · project-format](4-code/project-format.md) → [ADR-0017](decisions/0017-no-audio-path-in-project.md) |
 | **Understand the draw order / layering** | [4 · render-list](4-code/render-list.md) → [ADR-0001](decisions/0001-graph-replaces-layer-stack.md) |
 | **Write or run tests** | [guides/testing-and-debugging](guides/testing-and-debugging.md) |
-| **Know why something is the way it is** | [decisions/](decisions/README.md) — 22 architecture decision records |
+| **Know why something is the way it is** | [decisions/](decisions/README.md) — 23 architecture decision records |
 | **Avoid the traps** | [4 · qt-quirks](4-code/qt-quirks.md) — read this before touching QML |
 
 ---
@@ -40,7 +40,7 @@ Krave as a single box in its world. Who uses it, what it talks to (ffmpeg, the
 filesystem), and **the founding idea that everything else follows from**. One page.
 
 ### [2 · Containers](2-containers/README.md)
-The four deployable/linkable units — `mvcore`, `mvapp`, the `krave` executable, the
+The linkable units — `mvcore`, `mvapp`, `kraveui`, the `krave` executable, Quilt, the
 ffmpeg subprocess — plus the **thread model** and what crosses each boundary.
 
 ### [3 · Components](3-components/)
@@ -52,7 +52,7 @@ that no single file can show.
 | [audio-and-analysis](3-components/audio-and-analysis.md) | decode → buffer → analyzer → `AudioEngine` / `SpectrumEngine` |
 | [document-model](3-components/document-model.md) | `Node`, `NodePorts`, `NodeGraph`, `RenderList`, `Project`, `Session` |
 | [rendering](3-components/rendering.md) | `VisualizerCanvas` → layer views → blend modes → the blur chain |
-| [editor-ui](3-components/editor-ui.md) | panels, inspectors, the graph editor, the control kit |
+| [editor-ui](3-components/editor-ui.md) | windows and panels, inspectors, the graph editor |
 | [export](3-components/export.md) | offscreen render → ffmpeg, and how it stays identical to preview |
 
 ### [4 · Code](4-code/)
@@ -66,12 +66,12 @@ The reference tier. Exhaustive, and the place to look up an exact value.
 | [render-list](4-code/render-list.md) | The flatten algorithm, step by step |
 | [project-format](4-code/project-format.md) | `.mvproj` v3 schema, `session.json`, migration |
 | [export-pipeline](4-code/export-pipeline.md) | `QQuickRenderControl`, `QRhiTexture`, ffmpeg arguments, backpressure |
-| [qml-kit](4-code/qml-kit.md) | The 19 controls and the 4 singletons |
+| [qml-kit](4-code/qml-kit.md) | Quilt, the theme, the property rows, the commands and the 4 singletons |
 | [shaders](4-code/shaders.md) | The 4 `.frag` files, mathematically |
 | [qt-quirks](4-code/qt-quirks.md) | The Qt/QML constraints this codebase is shaped by |
 
 ### [Decisions](decisions/README.md)
-Twenty-two architecture decision records, mined from the commit history and the source
+Twenty-three architecture decision records, mined from the commit history and the source
 comments. Each states the context, the decision, its consequences, what would have to
 change to revisit it — and **the test that pins it**, where one exists.
 
@@ -96,7 +96,7 @@ here would create a second source of truth that silently rots.
 Every page opens with a `**Sources:**` line naming the files it describes. If those
 files change, that page is the one to check.
 
-**2. Decisions are pinned by tests.** The suite is 60 named cases, and the names are
+**2. Decisions are pinned by tests.** The suite is 74 named cases, and the names are
 invariants rather than descriptions — `analyzerSmoothingIsFrameRateIndependent`,
 `nodeIdsAreNotReusedAfterDeletion`, `projectFileContainsNoAudioPath`. Each ADR names
 the test enforcing it. Break the decision and `ctest` says so; the failing name leads
@@ -127,5 +127,5 @@ rather than silently corrected, because fixing them is a code change:
 - **A stalled ffmpeg wedges an export silently.** Once the 32 MiB write high-water mark
   pauses the frame loop, only `QProcess::bytesWritten` resumes it. There is no
   watchdog, so the symptom is a frozen progress bar with no error.
-- **`AudioEngine`, `SpectrumEngine` and `ExportController` have no tests at all** — they
-  live in the executable, not in the `mvapp` library the tests link.
+- **`AudioEngine`, `SpectrumEngine` and `ExportController` have next to no tests.** `tst_ui`
+  runs them behind the editor and exports one clip, and that case skips without a display.

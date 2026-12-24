@@ -1,8 +1,7 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
-
-import krave
+import Quilt.Style
+import Quilt.Controls
 
 // A quiet one-line warning strip across the top of the window.
 //
@@ -12,56 +11,42 @@ import krave
 // goes away when dismissed.
 //
 // Collapses to nothing when there is no message, so a normal launch is unaffected.
-Rectangle {
+Part {
     id: root
 
     property string text: ""
     property bool dismissed: false
 
+    kind: Part.Button
+    name: "notice"
+    theme: ThemeScope.instance
     visible: text !== "" && !dismissed
-    implicitHeight: visible ? row.implicitHeight + Theme.space2 * 2 : 0
-    color: Theme.withAlpha(Theme.warning, 0.1)
+    implicitHeight: visible ? row.implicitHeight + theme.metrics.spacingSmall * 2 : 0
 
     RowLayout {
         id: row
 
         anchors.fill: parent
-        anchors.leftMargin: Theme.space6
-        anchors.rightMargin: Theme.space3
-        spacing: Theme.space2
+        anchors.leftMargin: root.theme.metrics.spacingLarge
+        anchors.rightMargin: root.theme.metrics.spacingSmall
+        spacing: root.theme.metrics.spacing
 
-        AppIcon {
-            Layout.alignment: Qt.AlignVCenter
-            path: Icons.warning
-            size: 13
-            color: Theme.warning
+        Icon {
+            name: "warning"
+            theme: root.theme
+            color: root.ink
         }
-
-        Text {
+        Label {
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignVCenter
             text: root.text
-            color: Theme.warning
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeSmall
+            color: root.ink
             wrapMode: Text.WordWrap
         }
-
         IconButton {
-            Layout.alignment: Qt.AlignVCenter
-            iconPath: Icons.close
-            iconSize: 12
-            diameter: 20
-            ink: Theme.warning
+            iconName: "close"
+            color: root.ink
             tip: qsTr("Dismiss")
             onClicked: root.dismissed = true
         }
-    }
-
-    Rectangle {
-        anchors.bottom: parent.bottom
-        width: parent.width
-        height: 1
-        color: Theme.divider
     }
 }

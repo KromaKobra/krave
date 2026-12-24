@@ -4,7 +4,8 @@ A desktop music visualizer creator tool: import a track, wire up a
 frequency-reactive visualizer as a **node graph**, preview it live against the audio, save
 the configuration as a reusable project, and export a video with the visualizer burned in.
 
-C++17 core, Qt Quick / QML front end, ffmpeg for decode and encode.
+C++17 core, Qt Quick / QML front end on [Quilt](https://github.com/KromaKobra/quilt),
+ffmpeg for decode and encode.
 
 ## The idea it is built on
 
@@ -35,7 +36,7 @@ matches what you are doing.
 | Work on a subsystem | [3 · Components](docs/3-components/) |
 | Look up an exact value | [4 · Code](docs/4-code/) |
 | Add a node type | [guides/add-a-node-type](docs/guides/add-a-node-type.md) |
-| Know *why* something is so | [decisions/](docs/decisions/README.md) — 22 ADRs |
+| Know *why* something is so | [decisions/](docs/decisions/README.md) — 23 ADRs |
 | Avoid the traps | [4 · qt-quirks](docs/4-code/qt-quirks.md) |
 
 ## Requirements
@@ -48,6 +49,9 @@ matches what you are doing.
 | ffmpeg | on `PATH`, or set `MV_FFMPEG` to its full path |
 
 ffmpeg is required for both import and export — it is the decoder as well as the encoder.
+
+The UI kit, Quilt, is fetched by the first configure, which therefore needs the network and
+`git`. See [where Quilt comes from](docs/guides/build-and-run.md#where-quilt-comes-from).
 
 ## Build
 
@@ -103,12 +107,16 @@ Full build notes, VS Code / VSCodium setup and the preset table:
 ```
 
 - **Import audio** (`Ctrl+I`) loads mp3/wav/flac/aac/m4a/ogg. A waveform, a time ruler and
-  a draggable playhead fill the transport dock along the bottom; scrubbing seeks audio and
+  a draggable playhead fill the timeline along the bottom; scrubbing seeks audio and
   visuals together.
 - The **node graph** (left) is where the scene is built. Drag from an output to an input to
   connect. Middle-drag pans, including over nodes. Double-click to rename, `Del` to delete.
 - The **property panel** (right) binds directly to the selected node's properties, so every
-  edit shows on the canvas the same frame. There is no apply step.
+  edit shows on the canvas the same frame. There is no apply step. A dot marks a value that
+  is not the default; click it to reset, or right-click the row for more.
+- **Panels** can be dragged to a new place, stacked as tabs, closed, or popped out into a
+  window of their own — the canvas onto a second screen, say. The layout is remembered.
+  **View → Reset the panel layout** puts it back.
 - The **canvas** letterboxes the project's aspect ratio and toggles between Fit and 100%.
   Composition guides are an editor overlay only — they never reach an exported frame.
 - **Save / Save as…** writes a `.mvproj` (format version 3). It stores the nodes, their
@@ -121,7 +129,7 @@ Full build notes, VS Code / VSCodium setup and the preset table:
   to ffmpeg.
 
 Shortcuts: `Space` play/pause, `Ctrl+N/O/S/Shift+S` document, `Ctrl+I` import, `Ctrl+E`
-export, `Del` delete the selected node.
+export, `Ctrl+Q` quit, `F2` rename and `Del` delete the selected node.
 
 > **There are no command-line flags.** `main.cpp` does no argument parsing.
 
@@ -130,9 +138,10 @@ export, `Del` delete the selected node.
 ```
 src/core/     mvcore — Qt Core only, no GUI. Decode, FFT, analysis, tool discovery.
 src/app/      the document model (mvapp) + the engines + the Qt Quick application
-  qml/        Main, VisualizerCanvas, singletons, graph/, layers/, panels/, controls/
+  qml/        Main, VisualizerCanvas, singletons, graph/, layers/, panels/, shell/, theme/, controls/
   shaders/    the four fragment shaders
-tests/        ctest suites: FFT/analyzer, graph topology, project round-tripping, session
+cmake/        where Quilt comes from
+tests/        ctest suites: FFT/analyzer, graph topology, project round-tripping, session, the editor
 docs/         the C4 documentation tree
 tools/        migrate_v2_to_v3.py
 ```

@@ -103,42 +103,43 @@ transforms fold into `composedMatrix()`, effects feed the `BlurChain` and rebind
 
 ### 9 · Inspector
 
-Create `src/app/qml/panels/inspectors/XInspector.qml`. Copy `BackgroundInspector.qml` (31
-lines) as the skeleton:
+Without one, the node already gets the shared rows: its name, and placement and compositing
+if it draws. Write a file when it has settings of its own.
+
+Create `src/app/qml/panels/inspectors/XInspector.qml`:
 
 ```qml
-ColumnLayout {
-    id: root
-    property var node: null
-    property string nodeType: ""
-    Layout.fillWidth: true
-    spacing: Theme.space4
-    visible: root.nodeType === "mytype"
+import QtQuick
+import Quilt.Controls
 
-    SectionHeader { text: qsTr("…") }
-    ParamSlider {
-        label: qsTr("Amount"); info: qsTr("One line explaining it.")
-        target: root.node; propertyName: "amount"; from: 0; to: 1
+LayerInspector {          // it draws. NodeInspector if it does not.
+    id: root
+
+    Section {
+        title: qsTr("Effect")
+        key: "mytype.effect"      // remembers whether the section is folded
+
+        NumberRow {
+            node: root.node; name: "amount"
+            label: qsTr("Amount"); info: qsTr("One line explaining it.")
+            from: 0; to: 1
+        }
     }
 }
 ```
 
-Imports are always `QtQuick`, `QtQuick.Controls.Basic`, `QtQuick.Layouts`, `krave`,
-`"../../controls"`.
-
-Then add **one line** to `PropertyPanel.qml` beside the others:
+Then add **one line** to the `inspectors` table in `PropertyPanel.qml`:
 
 ```qml
-XInspector { node: root.selected; nodeType: root.selectedType }
+mytype: "XInspector",
 ```
 
-Inspectors are instantiated and hidden, not loaded — so **every control must tolerate
-`undefined`**. Use `visible:` + `sub: true` for controls that depend on a toggle. Give each
-control a one-line `info`; reserve the long `details` popup for genuinely subtle ones.
+The rows are in [4 · qml-kit](../4-code/qml-kit.md#property-rows--panelsinspectorsrowqml). Use `visible:` for
+rows that depend on a switch. Give every row a one-line `info`; reserve `details` for
+genuinely subtle ones.
 
-If your node is not a `VisualNode` but still needs placement controls, carry your own
-Placement section the way `TransformInspector` and `BlurInspector` do — the shared one is
-gated on `posX !== undefined`.
+If your node is not a `VisualNode` but still needs placement, carry your own rows for it the
+way `TransformInspector` and `BlurInspector` do.
 
 ### 10 · `src/app/CMakeLists.txt` — **the step everybody misses**
 
@@ -150,10 +151,10 @@ New shaders go in the `qt_add_shaders` block — see
 
 ### 11 · `src/app/qml/NodeTypes.qml` — presentation
 
-Add `{typeId, title, label, icon, hint}`. Add a path to `Icons.qml` if you need a new
-glyph. This file is **presentation only** — ports and creatability live in the C++ table
-([ADR-0003](../decisions/0003-port-table-in-cpp.md)) — and nothing mechanically checks that
-it covers `creatableTypes()`, so a missed entry shows as an undecorated add-menu row.
+Add `{typeId, title, label, icon, hint}`. `icon` names a glyph: one of Quilt's, or a path you
+add to `theme/Glyphs.js`. This file is **presentation only** — ports and creatability live in the C++ table
+([ADR-0003](../decisions/0003-port-table-in-cpp.md)) — and
+`tst_ui::everyPropertyHasARow` fails if the type has no entry.
 
 ### 12 · `tests/tst_graph.cpp`
 
@@ -175,6 +176,12 @@ additions are covered automatically.
 - [4 · node-reference](../4-code/node-reference.md) — a section for the type
 - [4 · graph-rules](../4-code/graph-rules.md) — a row in the port grid
 - A new [ADR](../decisions/README.md) if the node embodies a decision that spans files
+
+### 15 · `tests/tst_ui.cpp`
+
+Nothing to add. It walks the port table, so the new type is covered already: that it has an
+entry in `NodeTypes.qml`, that its inspector loads without a QML warning, that **every
+writable property has a row**, and that each row edits the node and can be reset.
 
 ---
 

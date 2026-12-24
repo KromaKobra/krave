@@ -1,135 +1,152 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Dialogs
-import QtQuick.Layouts
+import Quilt
+import Quilt.Style
+import Quilt.Controls
 
+import krave
 import "controls"
 import "panels"
+import "shell"
 
-// The editor shell: an application bar over three resizable panes, with the
-// transport docked along the bottom.
+// The editor's window: a title bar over four panels, which the user can move, stack, close
+// and pop out into windows of their own.
 //
-// Layout only. Every action the bar or a shortcut raises is funnelled through the
-// functions below, so the menu, the keyboard and the buttons cannot drift apart.
+// Composition only. What the user can do is in shell/Commands.qml; what each panel shows is
+// in panels/. This file puts them in one window and answers the commands that need a dialog.
 ApplicationWindow {
     id: window
 
     width: 1500
     height: 940
-    minimumWidth: 1080
-    minimumHeight: 680
+    // The panels know how small they can be. Together they can ask for more than a small
+    // screen has, and a squeezed window beats one whose far side cannot be reached.
+    minimumWidth: Math.max(760, Math.min(Screen.width, dock.minimumWidth))
+    minimumHeight: Math.max(480, Math.min(Screen.height,
+                                          dock.minimumHeight + titleBar.height + notice.height))
     visible: true
-    color: Theme.bg
+    frameless: true
 
     title: qsTr("Krave — %1%2")
         .arg(project.displayName)
         .arg(project.modified ? " •" : "")
 
-    // Window shortcuts are matched before the focused item sees the key, so the
-    // bare ones -- Space, Delete -- have to stand down while a field is being
-    // typed into or they eat the keystroke.
-    readonly property bool typing:
-        activeFocusItem !== null && activeFocusItem.inputMethodComposing !== undefined
-
-    // ----------------------------------------------------------------- actions
-    function saveProject() {
-        if (!project.saveCurrent())
-            saveDialog.open()
-    }
+    // For every window, the popped-out ones included.
+    Component.onCompleted: Theme.spec = Appearance.theme
 
     function showError(message) {
         errorDialog.message = message
         errorDialog.open()
     }
 
-    ColumnLayout {
+    Commands {
+        id: editorCommands
+
+        onOpenDialogRequested: openDialog.open()
+        onSaveDialogRequested: saveDialog.open()
+        onImportDialogRequested: audioDialog.open()
+        onExportDialogRequested: exportDialog.open()
+        // The name is asked for in the graph, and what is asked in a closed panel is not
+        // seen. NodeGraphPanel hears this one itself.
+        onRenameRequested: graphPanel.open()
+    }
+
+    CommandShortcuts { commands: editorCommands }
+
+    menuBar: EditorTitleBar {
+        id: titleBar
+
+        commands: editorCommands
+        dock: dock
+        stage: stage
+        onAddNodeRequested: typeId => {
+            graphPanel.open()
+            graph.addNode(typeId)
+        }
+    }
+
+    // Whatever the session restore could not bring back. Empty on a normal launch, and
+    // zero-height when empty.
+    header: NoticeBar {
+        id: notice
+        text: sessionWarning
+    }
+
+    // ------------------------------------------------------------------ panels
+    //
+    // The contents are switched off during an export, not only covered by the dialog. The
+    // dialog is modal in its own window, and a popped-out panel is in another -- where a
+    // topology change would reset a RenderList that two live scene graphs are iterating.
+    DockArea {
+        id: dock
+
         anchors.fill: parent
-        spacing: 0
-
-        TopBar {
-            Layout.fillWidth: true
-
-            onNewProjectRequested: project.newProject()
-            onOpenProjectRequested: openDialog.open()
-            onImportAudioRequested: audioDialog.open()
-            onSaveRequested: window.saveProject()
-            onSaveAsRequested: saveDialog.open()
-            onExportRequested: exportDialog.open()
+        autoSaveKey: "editor"
+        // The id is not `commands`: in here that name is the window's own property, and the
+        // binding would be to itself.
+        windowComponent: Component {
+            PanelWindow { commands: editorCommands }
         }
 
-        // Whatever the session restore could not bring back. Empty on a normal
-        // launch, and zero-height when empty.
-        NoticeBar {
-            Layout.fillWidth: true
-            text: sessionWarning
-        }
-
-        SplitView {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            orientation: Qt.Horizontal
-
-            handle: Rectangle {
-                implicitWidth: 5
-                color: SplitHandle.pressed ? Theme.accent
-                     : (SplitHandle.hovered ? Theme.withAlpha(Theme.accent, 0.4) : "transparent")
-
-                Behavior on color { ColorAnimation { duration: Theme.durFast } }
-            }
+        DockPanel {
+            id: graphPanel
+            panelId: "graph"
+            title: qsTr("Node graph")
+            area: Dock.Left
+            areaSize: 0.26
+            minimumWidth: 280
+            minimumHeight: 200
 
             NodeGraphPanel {
-                // Wider than the layer list was, and allowed much wider: a graph
-                // needs room in two dimensions, and the handle is already draggable.
-                SplitView.preferredWidth: Theme.graphPanelWidth
-                SplitView.minimumWidth: 280
-                SplitView.maximumWidth: 640
-
-                // Belt and braces. ExportDialog is modal, so this panel is already
-                // unreachable during an export -- but a topology change would
-                // beginResetModel a RenderList that two live scene graphs are
-                // iterating, and that is not a race worth leaving to the modality.
-                enabled: !exportController.exporting
+                id: graph
+                anchors.fill: parent
+                commands: editorCommands
+                enabled: editorCommands.unlocked
             }
+        }
+        DockPanel {
+            panelId: "canvas"
+            title: qsTr("Canvas")
+            area: Dock.Center
+            // The one panel the editor is no use without. It can still be popped out.
+            closable: false
+            background: Appearance.colors.stage
+            minimumWidth: 320
+            minimumHeight: 240
 
             CanvasStage {
-                SplitView.fillWidth: true
-                SplitView.minimumWidth: 320
+                id: stage
+                anchors.fill: parent
             }
+        }
+        DockPanel {
+            panelId: "properties"
+            title: qsTr("Properties")
+            area: Dock.Right
+            areaSize: 0.23
+            minimumWidth: 260
+            minimumHeight: 200
 
             PropertyPanel {
-                SplitView.preferredWidth: Theme.rightPanelWidth
-                SplitView.minimumWidth: 280
-                SplitView.maximumWidth: 520
+                anchors.fill: parent
+                enabled: editorCommands.unlocked
             }
         }
+        // Declared last so that it runs under all three.
+        DockPanel {
+            panelId: "timeline"
+            title: qsTr("Timeline")
+            area: Dock.Bottom
+            areaSize: 0.17
+            minimumWidth: 420
+            minimumHeight: 104
 
-        TimelinePanel {
-            Layout.fillWidth: true
+            TimelinePanel {
+                anchors.fill: parent
+                commands: editorCommands
+                enabled: editorCommands.unlocked
+            }
         }
-    }
-
-    // --------------------------------------------------------------- shortcuts
-    Shortcut {
-        sequence: "Space"
-        enabled: audioEngine.hasTrack && !window.typing
-        onActivated: audioEngine.togglePlay()
-    }
-    Shortcut { sequence: StandardKey.New;  onActivated: project.newProject() }
-    Shortcut { sequence: StandardKey.Open; onActivated: openDialog.open() }
-    Shortcut { sequence: StandardKey.Save; onActivated: window.saveProject() }
-    Shortcut { sequence: StandardKey.SaveAs; onActivated: saveDialog.open() }
-    Shortcut { sequence: "Ctrl+I"; onActivated: audioDialog.open() }
-    Shortcut {
-        sequence: "Ctrl+E"
-        enabled: audioEngine.hasTrack && ffmpegAvailable
-        onActivated: exportDialog.open()
-    }
-    Shortcut {
-        sequence: StandardKey.Delete
-        // canRemove refuses the essential Output and Audio nodes. The `typing`
-        // guard must stay, or the inspector's text fields lose Delete.
-        enabled: nodeGraph.canRemove(nodeGraph.selectedNodeId) && !window.typing
-        onActivated: nodeGraph.removeNode(nodeGraph.selectedNodeId)
     }
 
     // ----------------------------------------------------------------- dialogs
@@ -159,37 +176,13 @@ ApplicationWindow {
         onAccepted: project.save(selectedFile)
     }
 
-    ExportDialog {
-        id: exportDialog
-    }
+    ExportDialog { id: exportDialog }
 
     // ------------------------------------------------------------------ errors
-    AppDialog {
+    NoteDialog {
         id: errorDialog
-
-        property string message: ""
-
         title: qsTr("Something went wrong")
         width: Math.min(520, window.width - 120)
-
-        contentItem: Text {
-            text: errorDialog.message
-            color: Theme.textMuted
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeBody
-            wrapMode: Text.WordWrap
-        }
-
-        footer: RowLayout {
-            Item { Layout.fillWidth: true; Layout.preferredHeight: 56 }
-
-            AppButton {
-                Layout.rightMargin: Theme.space6
-                text: qsTr("Close")
-                variant: "primary"
-                onClicked: errorDialog.close()
-            }
-        }
     }
 
     Connections {

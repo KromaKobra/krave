@@ -7,6 +7,7 @@
 #include <QQmlEngine>
 #include <QVariantList>
 #include <QVector>
+#include <map>
 #include <memory>
 
 namespace mv {
@@ -87,6 +88,13 @@ public:
     Q_INVOKABLE QString outputKindFor(const QString &typeId) const;
     /// The typeIds the add menu may offer: everything that is not essential.
     Q_INVOKABLE QVariantList creatableTypes() const;
+    /// What `property` is on a node of this type that nobody has touched, or an
+    /// invalid variant when there is no such property.
+    ///
+    /// Read from a real, freshly constructed node, so the member initializers in
+    /// Node.h stay the only place a default is written down. The inspector marks a
+    /// setting as modified, and resets it, against this.
+    Q_INVOKABLE QVariant defaultValue(const QString &typeId, const QString &property) const;
 
     /// Lay the graph out in rows by depth, flowing top to bottom. Must stay in
     /// step with tools/migrate_v2_to_v3.py, or a converted file jumps the first
@@ -161,6 +169,9 @@ private:
     /// new node, cross-wiring two smoothing envelopes into what looks like random
     /// flicker. A document load restarts it from the loaded maximum.
     int m_nextNodeId = 1;
+    /// One untouched node per type, built the first time defaultValue() is asked
+    /// about it. Never in m_nodes, never drawn, never saved.
+    mutable std::map<QString, std::unique_ptr<Node>> m_pristine;
 };
 
 } // namespace mv

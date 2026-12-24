@@ -10,63 +10,64 @@ import QtQuick
 // all read that and all have to run headless in the tests.
 //
 // So the add menu's model is nodeGraph.creatableTypes(), and this file is what
-// turns a typeId from it into an icon, a title and a blurb.
+// turns a typeId from it into an icon, a title and a blurb. `icon` is the name of a glyph,
+// for Quilt's `Icon`; the ones that are Krave's own are drawn in theme/Glyphs.js.
 QtObject {
     readonly property var all: [
         {
             typeId: "output",
             title: qsTr("Output"),
             label: qsTr("output"),
-            icon: Icons.output,
+            icon: "output",
             hint: qsTr("What gets rendered: whatever reaches this node's input")
         },
         {
             typeId: "audio",
             title: qsTr("Audio"),
             label: qsTr("source"),
-            icon: Icons.waveform,
+            icon: "waveform",
             hint: qsTr("The track itself, as one band covering the whole spectrum")
         },
         {
             typeId: "separator",
             title: qsTr("Separator"),
             label: qsTr("analysis"),
-            icon: Icons.separator,
+            icon: "separator",
             hint: qsTr("Splits the audio it is given into frequency bands")
         },
         {
             typeId: "spectrum",
             title: qsTr("Spectrum"),
             label: qsTr("spectrum"),
-            icon: Icons.bars,
+            icon: "bars",
             hint: qsTr("Draws the bands a separator produces")
         },
         {
             typeId: "text",
             title: qsTr("Text"),
             label: qsTr("text"),
-            icon: Icons.textT,
+            icon: "text",
             hint: qsTr("A title, artist name or any static caption")
         },
         {
             typeId: "background",
             title: qsTr("Background"),
             label: qsTr("background"),
-            icon: Icons.fill,
+            icon: "fill",
             hint: qsTr("A flat colour behind everything")
         },
         {
             typeId: "image",
             title: qsTr("Image"),
             label: qsTr("image"),
-            icon: Icons.image,
+            icon: "image",
             hint: qsTr("A picture from a file, cropped how you like")
         },
         {
             typeId: "merge",
             title: qsTr("Merge"),
             label: qsTr("merge"),
-            icon: Icons.merge,
+            icon: "merge",
             hint: qsTr("Stacks two arms of the graph: background behind, "
                        + "foreground in front")
         },
@@ -74,7 +75,7 @@ QtObject {
             typeId: "transform",
             title: qsTr("Transform"),
             label: qsTr("transform"),
-            icon: Icons.transform,
+            icon: "transform",
             hint: qsTr("Moves, scales and rotates everything feeding it as one "
                        + "unit")
         },
@@ -82,7 +83,7 @@ QtObject {
             typeId: "blur",
             title: qsTr("Blur"),
             label: qsTr("blur"),
-            icon: Icons.blur,
+            icon: "blur",
             hint: qsTr("Softens and colour-fringes everything feeding it, "
                        + "optionally only inside or outside a circle")
         }
@@ -98,7 +99,7 @@ QtObject {
 
     function icon(typeId) {
         const e = entry(typeId)
-        return e ? e.icon : Icons.nodes
+        return e ? e.icon : "nodes"
     }
 
     function label(typeId) {

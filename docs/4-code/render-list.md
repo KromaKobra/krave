@@ -179,7 +179,7 @@ This one file demonstrates three things at once: **the node list is a set, not a
 
 ## What QML does with it
 
-`CanvasStage.qml:104` passes `nodeGraph.renderList` into `VisualizerCanvas.layers`. The
+`CanvasStage.qml:110` passes `nodeGraph.renderList` into `VisualizerCanvas.layers`. The
 `Repeater` sets `z: index` so index 0 is furthest back, and a `Loader` switches on
 `layerObject.typeId` to one of four components — `spectrum`, `background`, `text`,
 `image` — with `default: return null`, because only visual nodes reach a render list at
