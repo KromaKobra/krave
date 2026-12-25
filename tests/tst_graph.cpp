@@ -64,6 +64,11 @@ private Q_SLOTS:
     void replacingTheNodesNeverExposesADeadOne();
     void defaultValuesComeFromAFreshNode();
     void chainedSeparatorsBothResolveToTheSameAudioRoot();
+
+    // ---- live values
+    void onlyThePictureCanBeDriven();
+    void aLiveValueFollowsItsSettingUntilDriven();
+    void aLiveValueIsNotAnEdit();
 };
 
 // ------------------------------------------------------------- the port table
@@ -865,6 +870,9 @@ void TestGraph::defaultValuesComeFromAFreshNode()
         const QMetaObject *meta = fresh->metaObject();
         for (int i = Node::staticMetaObject.propertyOffset(); i < meta->propertyCount(); ++i) {
             const QMetaProperty property = meta->property(i);
+            // `live` is a map each node has for itself, not a setting with a default.
+            if (!property.isStored())
+                continue;
             QCOMPARE(graph.defaultValue(type.toString(), QString::fromLatin1(property.name())),
                      property.read(fresh.get()));
         }
@@ -879,6 +887,70 @@ void TestGraph::defaultValuesComeFromAFreshNode()
     // Unknown names answer "no default" rather than a made-up zero.
     QVERIFY(!graph.defaultValue(QStringLiteral("separator"), QStringLiteral("nope")).isValid());
     QVERIFY(!graph.defaultValue(QStringLiteral("nope"), QStringLiteral("bandCount")).isValid());
+}
+
+// --------------------------------------------------------------- live values
+
+void TestGraph::onlyThePictureCanBeDriven()
+{
+    // Spelt out, though the code works it out from each property's type: this is the list a
+    // creator can link to the music, and it should not grow or shrink unnoticed.
+    const auto of = [](const char *type) {
+        const std::unique_ptr<Node> n(NodeGraph::createNode(QString::fromLatin1(type)));
+        const QStringList s = n->drivableSettings();
+        return QSet<QString>(s.begin(), s.end());
+    };
+    QCOMPARE(of("background"),
+             (QSet<QString>{"layerOpacity", "posX", "posY", "sizeW", "sizeH", "layerRotation"}));
+    QCOMPARE(of("transform"), (QSet<QString>{"offsetX", "offsetY", "scale", "scaleX", "scaleY",
+                                             "rotation", "pivotX", "pivotY"}));
+    QCOMPARE(of("blur"), (QSet<QString>{"gaussianAmount", "chromaBlurAmount", "chromaSplitAmount",
+                                        "maskX", "maskY", "maskRadius", "maskSoftness"}));
+    // Audio nodes have decimal settings too. Driving those is what could make a loop.
+    for (const char *type : {"audio", "separator", "merge", "output"})
+        QVERIFY2(of(type).isEmpty(), type);
+}
+
+void TestGraph::aLiveValueFollowsItsSettingUntilDriven()
+{
+    const std::unique_ptr<Node> t(NodeGraph::createNode(QStringLiteral("transform")));
+    const auto live = [&t](const char *setting) {
+        return t->live()->value(QString::fromLatin1(setting)).toReal();
+    };
+
+    t->setProperty("scale", 1.2);
+    QCOMPARE(live("scale"), 1.2);
+    QCOMPARE(t->loudestOf("scale"), 1.2);
+
+    t->setDriven("scale", 1.5);
+    QVERIFY(t->isDriven("scale"));
+    QCOMPARE(t->loudestOf("scale"), 1.5);
+    t->setLive("scale", 1.35);
+    QCOMPARE(live("scale"), 1.35);
+    QCOMPARE(t->property("scale").toReal(), 1.2); // the setting is untouched
+    t->setProperty("scale", 1.1);
+    QCOMPARE(live("scale"), 1.35); // an edit does not flicker for a frame
+
+    t->clearDriven("scale");
+    QVERIFY(!t->isDriven("scale"));
+    QCOMPARE(live("scale"), 1.1);
+
+    t->setLive("rotation", 90.0);
+    QCOMPARE(live("rotation"), 0.0); // not driven
+}
+
+void TestGraph::aLiveValueIsNotAnEdit()
+{
+    // `changed` marks the project as modified, so one from here would do that sixty times a
+    // second for as long as a track plays.
+    const std::unique_ptr<Node> t(NodeGraph::createNode(QStringLiteral("transform")));
+    QSignalSpy edits(t.get(), &Node::changed);
+    QSignalSpy driven(t.get(), &Node::drivenChanged);
+    t->setDriven("scale", 1.5);
+    t->setLive("scale", 1.4);
+    t->clearDriven("scale");
+    QCOMPARE(edits.count(), 0);
+    QCOMPARE(driven.count(), 2);
 }
 
 QTEST_MAIN(TestGraph)

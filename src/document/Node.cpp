@@ -1,9 +1,25 @@
 #include "Node.h"
 
+#include <QMetaProperty>
 #include <QSet>
 #include <algorithm>
 
 namespace mv {
+
+namespace {
+
+/// Only for its constructor. The map's public one is deprecated from Qt 6.11, and the
+/// create() that replaces it is not in 6.8, the oldest Qt Krave builds with.
+class LiveValues : public QQmlPropertyMap
+{
+public:
+    explicit LiveValues(QObject *parent)
+        : QQmlPropertyMap(this, parent)
+    {
+    }
+};
+
+} // namespace
 
 // ---------------------------------------------------------------------- Node
 
@@ -78,6 +94,77 @@ void Node::setInput(int port, Node *source)
     if (port < 0 || port >= in.size())
         return;
     in[port] = source;
+}
+
+QStringList Node::drivableSettings() const
+{
+    QStringList settings;
+    if (qobject_cast<const AudioSourceNode *>(this))
+        return settings;
+
+    // From past Node's own properties, which leaves out graphX and graphY: where a card
+    // sits in the editor is not part of the picture.
+    const QMetaObject *meta = metaObject();
+    for (int i = Node::staticMetaObject.propertyCount(); i < meta->propertyCount(); ++i) {
+        const QMetaProperty property = meta->property(i);
+        if (property.isWritable() && property.isStored()
+            && property.metaType() == QMetaType::fromType<double>()) {
+            settings.append(QString::fromLatin1(property.name()));
+        }
+    }
+    return settings;
+}
+
+QQmlPropertyMap *Node::live()
+{
+    // Not in the constructor, where metaObject() is still Node's and has no settings.
+    if (!m_live) {
+        m_live = new LiveValues(this);
+        QVariantHash values;
+        for (const QString &setting : drivableSettings())
+            values.insert(setting, property(setting.toLatin1().constData()));
+        m_live->insert(values);
+        connect(this, &Node::changed, this, &Node::refreshLive);
+    }
+    return m_live;
+}
+
+void Node::refreshLive()
+{
+    // All of them, because one `changed` serves every property. The map notifies only for
+    // the ones that differ.
+    const QStringList settings = m_live->keys();
+    for (const QString &setting : settings) {
+        if (!isDriven(setting))
+            m_live->insert(setting, property(setting.toLatin1().constData()));
+    }
+}
+
+void Node::setDriven(const QString &setting, qreal loudest)
+{
+    m_driven.insert(setting, loudest);
+    Q_EMIT drivenChanged();
+}
+
+void Node::clearDriven(const QString &setting)
+{
+    if (!m_driven.remove(setting))
+        return;
+    live()->insert(setting, property(setting.toLatin1().constData()));
+    Q_EMIT drivenChanged();
+}
+
+qreal Node::loudestOf(const QString &setting) const
+{
+    const auto driven = m_driven.constFind(setting);
+    return driven != m_driven.constEnd() ? *driven
+                                         : property(setting.toLatin1().constData()).toReal();
+}
+
+void Node::setLive(const QString &setting, qreal value)
+{
+    if (isDriven(setting))
+        live()->insert(setting, value);
 }
 
 // ---------------------------------------------------------------- VisualNode

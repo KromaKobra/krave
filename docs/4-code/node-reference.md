@@ -71,6 +71,11 @@ no interface at all** and can only be set by editing the file.
 them directly *and* the meta-walk persists them — "the same bargain the rest of the
 property set already makes" (`Node.h:58-60`).
 
+**`live` is not in the table because nobody sets it.** It is a read-only map, never saved,
+holding what to draw this frame: one key per *drivable* setting, which is every decimal
+property a non-audio type adds to `Node`. A key equals its setting until a drive moves it.
+**The canvas reads `node.live.x` and the inspector reads `node.x`.**
+
 ---
 
 ## `VisualNode` — base for everything that draws

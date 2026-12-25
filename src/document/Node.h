@@ -5,10 +5,13 @@
 #include <SpectrumAnalyzer.h>
 
 #include <QColor>
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QQmlEngine>
+#include <QQmlPropertyMap>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 namespace mv {
@@ -46,6 +49,19 @@ class NodeGraph;
 ///   - The AudioNode is itself just an analyzer, with bandCount 1 over the full
 ///     range. "One bar = overall volume" therefore falls out of the type system
 ///     rather than needing a node of its own.
+///
+/// ------------------------------------------------------------------------
+/// A SETTING AND ITS LIVE VALUE ARE TWO THINGS.
+/// ------------------------------------------------------------------------
+///
+/// The property is what the creator set. `live` is what to draw this frame, and the
+/// two differ while a Drive moves the setting with the music. The canvas reads
+/// `node.live.scale`; the inspector and the save file use `node.scale`.
+///
+/// Writing the moving value into the property would have been less code, and wrong
+/// three ways: it would mark the project modified sixty times a second, save
+/// whatever the beat happened to be at, and fight the slider under the creator's
+/// hand.
 class Node : public QObject
 {
     Q_OBJECT
@@ -60,6 +76,10 @@ class Node : public QObject
     /// the rest of the property set already makes.
     Q_PROPERTY(qreal graphX MEMBER m_graphX NOTIFY changed)
     Q_PROPERTY(qreal graphY MEMBER m_graphY NOTIFY changed)
+
+    /// What to draw this frame, one key per drivable setting. Read-only to QML by
+    /// convention and never saved. See the header comment.
+    Q_PROPERTY(QQmlPropertyMap *live READ live CONSTANT STORED false)
 
 public:
     explicit Node(QObject *parent = nullptr);
@@ -89,9 +109,38 @@ public:
     /// nodeId of whatever feeds `portName`, or 0 if nothing does.
     Q_INVOKABLE int sourceId(const QString &portName) const;
 
+    /// Made on first use, holding every drivable setting at its current value. After
+    /// that an undriven key follows its setting, so the canvas can read `live`
+    /// without asking whether anything is driving it.
+    QQmlPropertyMap *live();
+
+    /// The settings a Drive may move: every decimal one this type adds to Node. Worked
+    /// out from the property's type, so a setting added later is on the list without
+    /// anyone remembering to put it there.
+    ///
+    /// Empty for an audio source, whose decimals are all about the analysis. A
+    /// separator driven by itself would be a loop, and changing its window every
+    /// frame would keep clearing its smoothing. With sources never being targets,
+    /// drives cannot form a loop at all.
+    QStringList drivableSettings() const;
+
+    // The graph calls these for its drives; nothing else should.
+    bool isDriven(const QString &setting) const { return m_driven.contains(setting); }
+    /// Hands `setting`'s live value over to setLive(). Called again when `loudest` is
+    /// edited, for whoever needs to know how far the setting can go.
+    void setDriven(const QString &setting, qreal loudest);
+    void clearDriven(const QString &setting);
+    /// The far end of a driven setting's travel, or the setting itself if undriven.
+    qreal loudestOf(const QString &setting) const;
+    /// Ignored unless `setting` is driven. Emits no `changed`: this is not an edit.
+    void setLive(const QString &setting, qreal value);
+
 Q_SIGNALS:
     void changed();
     void nodeIdChanged();
+    /// A setting was handed to a drive or taken back, or its loudest value moved. Apart
+    /// from `changed` because the graph passes that one on as an edit.
+    void drivenChanged();
 
 protected:
     QString m_name;
@@ -115,8 +164,14 @@ private:
     /// from this constructor.
     QVector<Node *> &slots_() const;
 
+    /// Copies every undriven setting to `live`.
+    void refreshLive();
+
     mutable QVector<Node *> m_inputs;
     int m_nodeId = 0;
+
+    QQmlPropertyMap *m_live = nullptr;
+    QHash<QString, qreal> m_driven; ///< setting -> its loudest value
 };
 
 /// A node that draws. Placement, compositing and visibility live here rather than
