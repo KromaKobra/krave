@@ -20,12 +20,12 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 | Target | Links | Platform plugin | Cases |
 |---|---|---|---|
 | `tst_fft` | `krave_core` | none needed | 13 |
-| `tst_h264` | `krave_core` | none needed | 4 |
-| `tst_graph` | `krave_document` | `offscreen` | 26 |
-| `tst_project` | `krave_document` | `offscreen` | 17 |
+| `tst_h264` | `krave_core` | none needed | 3 |
+| `tst_graph` | `krave_document` | `offscreen` | 44 |
+| `tst_project` | `krave_document` | `offscreen` | 21 |
 | `tst_session` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 6 |
-| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 1 |
-| `tst_ui` | `krave_gui` | `offscreen` | 13 |
+| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 5 |
+| `tst_ui` | `krave_gui` | `offscreen` | 22 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
@@ -38,14 +38,15 @@ separately".
 temporary folder, so it neither reads nor changes your own panel layout.
 
 > **`AudioEngine`, `SpectrumEngine` and `ExportController` have next to no coverage.**
-> `tst_ui` runs them behind the editor and exports one short clip, but checks nothing about
-> the sound, the bands or the pixels. That is the largest coverage gap in the project.
+> `tst_ui` runs them behind the editor, checks that a link moves while a track plays, and
+> exports one short clip. It checks nothing about the sound, the bands or an exported pixel.
+> That is the largest coverage gap in the project.
 
 ---
 
 ## The suite as an executable spec
 
-The 80 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 114 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -66,14 +67,14 @@ without opening the file.
 | `unresolvableLowBandsAreFlagged` | `activeFrom` |
 | `bandNormalizationFlattensWithoutCrushingDynamics` | auto-gain lifts without pinning |
 
-### `tst_h264` — 4 cases
+### `tst_h264` — 3 cases
 
 Which encoder an MP4 export uses. The ffmpegs are shell scripts, one per kind of machine.
 
 `usesTheEncoderThisFfmpegHas` (both, only `libopenh264`, neither), `qualityReachesTheEncoder`,
 `theRealFfmpegWritesAVideo` (skips where there is none).
 
-### `tst_graph` — 26 cases
+### `tst_graph` — 44 cases
 
 Port table: `portTableCoversEveryNodeType` (the **exact** ten-type set, spelled out so
 adding one is a deliberate edit), `portTableInvariantsHold`,
@@ -92,11 +93,25 @@ Render list: `renderListIgnoresPropertyChanges` (the drag path),
 `mergeDrawsItsBackgroundArmFirst`, `transformsAccumulateOutermostFirst`,
 `blursAccumulateOutermostFirst`, `organizingNodesNeverAppearInTheRenderList`.
 
+Live values: `aLiveValueFollowsItsSettingUntilDriven`, `aLiveValueIsNotAnEdit`,
+`onlyThePictureCanBeDriven` (the **exact** settings, spelled out like the node types).
+
+Drives: `audioSettingsCannotBeDriven`, `aSettingHasOneDrive`, `aNewDriveMovesNothing`,
+`deletingEitherEndRemovesTheDrive`, `renamingASourceKeepsItsDrives`, `drivesAreNotTopology`,
+`driveLinesJoinPairsOfNodes`.
+
+Running them: `aVolumeRangeMapsToAnAmount`, `aRangeWithNoWidthIsASwitch`,
+`aNegativeTimeIsInstant`, `levelIsTheAverageOfTheBandsThatMeanSomething`,
+`anUnwiredSourceIsSilent`, `aDriveMovesItsSettingBetweenItsEnds`,
+**`driveSmoothingIsFrameRateIndependent`** (preview/export parity again, for a link's fall),
+`resettingDropsWhatWasBuiltUp`.
+→ [ADR-0026](../decisions/0026-a-drive-moves-a-live-value.md)
+
 For the editor: `defaultValuesComeFromAFreshNode` (what Reset to Default restores), and
 `replacingTheNodesNeverExposesADeadOne` (a QML binding runs again from inside the destructor
 of a node it read, so the graph must be consistent at that moment).
 
-### `tst_project` — 17 cases
+### `tst_project` — 21 cases
 
 `roundTripPreservesEveryProperty`, `blurNodesRoundTripEverySetting`,
 `transformNodesRoundTripTheirPlacement`, `imageNodesRoundTripTheirSourceAndCrop`,
@@ -107,18 +122,26 @@ of a node it read, so the graph must be consistent at that moment).
 `loadingAFileWithAnInvalidConnectionDropsOnlyThatEdge`, `everyExampleProjectLoads`,
 `renderListFollowsTheVisualChain`, `audioSourcesAreDiscovered`, `mirrorSpectrumIsSymmetric`.
 
+Links: `drivesRoundTrip`, `savingMidBeatWritesTheQuietValue`, `version3FilesStillOpen`,
+`aBadDriveIsDroppedAlone`.
+
 ### `tst_session` — 6 cases
 
 `roundTrip`, `missingFileLoadsDefaults`, `malformedFileLoadsDefaults`,
 `unknownVersionIsIgnored`, `loadIsNotAnEdit`, `volumeIsClamped`.
 
-### `tst_canvas` — 1 case
+### `tst_canvas` — 5 cases
 
 `drawsEveryVisualNodeByItself` loads the canvas in a program with **no Quilt and no editor in
 it**. That is the test: a file in `gui/canvas/` that imports either cannot load there, though
 it would in the app. → [ADR-0024](../decisions/0024-cpp-in-src-qml-in-gui.md)
 
-### `tst_ui` — 13 cases
+**`everyDrivableSettingIsReadLive`** draws each setting a link can move, moves only its live
+value, and expects the picture to change. A view that reads the setting itself fails here and
+nowhere else. Beside it: `aLiveValueMovesThePicture`, `scaleMultipliesBothAxes`, and
+`aDrivenImageDecodesOnce` (a pulsing image must not reload its file on every beat).
+
+### `tst_ui` — 22 cases
 
 | Test | Invariant |
 |---|---|
@@ -132,6 +155,13 @@ it would in the app. → [ADR-0024](../decisions/0024-cpp-in-src-qml-in-gui.md)
 | `deleteRemovesTheNodeOnShow`, `renamingOpensTheGraphPanel` | the keyboard, end to end |
 | `closedPanelsCanBeBroughtBack` | the layout is remembered, and there is a way back from an empty one |
 | `theCanvasSurvivesBeingPoppedOut` | blur chain included; the new window has the shortcuts |
+| `everyDrivableSettingOffersALink` | and no other row does |
+| `theLinkButtonMakesALinkAndTheCrossRemovesIt`, `aLinkOpensUnderItsRowAndLeavesWithItsSource`, `editingALinkReachesTheDrive` | a link, from the inspector |
+| `sourcesWithOneNameCanBeToldApart` | in the menu a source is picked from |
+| `theHandlesOfAVolumeRangeCannotCross` | however far one is dragged |
+| `dashedLinesFollowTheirNodes` | and each label stays where it can be read and clicked |
+| **`aLinkMovesThePictureWithoutTouchingTheProject`** | a real track, played: the value moves, and nothing is marked as changed |
+| `seekingDropsTheFrameOnItsWay` | a jump does not carry the volume of where it came from |
 | `poppedOutPanelsAreLockedDuringAnExport` | **skips without a display**: exporting needs a GPU API the offscreen platform lacks. Makes an MP4 where ffmpeg can |
 | `anExportEndsWhenFfmpegDies` | with its message, rather than at "Rendering…" for good. **Skips without a display** too |
 

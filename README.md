@@ -38,7 +38,7 @@ matches what you are doing.
 | Work on a subsystem | [3 · Components](docs/3-components/) |
 | Look up an exact value | [4 · Code](docs/4-code/) |
 | Add a node type | [guides/add-a-node-type](docs/guides/add-a-node-type.md) |
-| Know *why* something is so | [decisions/](docs/decisions/README.md) — 25 ADRs |
+| Know *why* something is so | [decisions/](docs/decisions/README.md) — 26 ADRs |
 | Avoid the traps | [4 · qt-quirks](docs/4-code/qt-quirks.md) |
 
 ## Requirements
@@ -113,6 +113,9 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
 - The **property panel** (right) binds directly to the selected node's properties, so every
   edit shows on the canvas the same frame. There is no apply step. A dot marks a value that
   is not the default; click it to reset, or right-click the row for more.
+- Any number on a node that draws, moves or blurs can **follow the music**. The link button on
+  its row picks an audio source, and you set where the value goes when that source is loud.
+  A dashed line in the graph shows each link. `examples/bass-pulse.mvproj` is one to start from.
 - **Panels** can be dragged to a new place, stacked as tabs, closed, or popped out into a
   window of their own — the canvas onto a second screen, say. The layout is remembered.
   **View → Reset the panel layout** puts it back.
@@ -120,8 +123,8 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
   Composition guides are an editor overlay only — they never reach an exported frame.
 - **Save / Save as…** writes a `.mvproj` (format version 4). It stores the nodes, their
   properties, their positions and their connections, plus the canvas settings — and
-  deliberately **no audio path**, so projects stay portable as reusable templates. Older
-  files are rejected.
+  deliberately **no audio path**, so projects stay portable as reusable templates. Files
+  from before version 3 are rejected.
 - The editor **reopens where you left it** — last project, last track, volume. That state
   lives in `session.json` under the platform config directory, *not* in the project.
 - **Export video…** (`Ctrl+E`) renders offscreen at the chosen resolution and pipes frames

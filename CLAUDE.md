@@ -20,7 +20,7 @@ Do not read the whole tree. Enter at the scope matching your change:
 | Change the save format | [`docs/4-code/project-format.md`](docs/4-code/project-format.md) |
 | Understand draw order | [`docs/4-code/render-list.md`](docs/4-code/render-list.md) |
 | Make a release, or change what is in one | [`docs/guides/release.md`](docs/guides/release.md) |
-| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 25 ADRs |
+| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 26 ADRs |
 
 ## Where things are
 
@@ -58,6 +58,8 @@ broken. The ones that fail *silently* are marked.
   Hence `layerObject` and `layerData`.
 - **A `Loader` overwrites its item's `width`/`height`.** `LayerFrame`'s root therefore spans
   the canvas, which is why `frame.width` means the canvas, not the layer.
+- **The canvas reads `live.x`, never the setting itself**, for any decimal setting. *Silent*
+  until somebody links it. → [ADR-0026](docs/decisions/0026-a-drive-moves-a-live-value.md)
 - **`NodeTypeSpec::visual` must agree with the class hierarchy** — `isVisual()` reads the
   flag, but `flatten` branches on `qobject_cast<VisualNode*>`. Nothing enforces this.
   *Silent.*
@@ -71,7 +73,7 @@ broken. The ones that fail *silently* are marked.
 - **`.mvproj` must never contain an audio path.** It is a portable template; `session.json`
   holds machine state. → [ADR-0017](docs/decisions/0017-no-audio-path-in-project.md)
 - **Every new `.qml` must be listed in `gui/CMakeLists.txt`** (`gui/canvas/CMakeLists.txt`
-  for a layer view). All 55 are listed explicitly; there is no glob.
+  for a layer view). All 59 are listed explicitly; there is no glob.
 - **Do not write a control Quilt already has.** No colour, size or font literals outside
   `gui/theme/` either. → [ADR-0023](docs/decisions/0023-the-editor-is-built-on-quilt.md)
 - **Nothing in `gui/canvas/` imports Quilt, `krave` or a theme.** The exporter draws it with
@@ -93,6 +95,7 @@ broken. The ones that fail *silently* are marked.
 | `src/document/Node.h` | `docs/4-code/node-reference.md` |
 | `src/core/SpectrumAnalyzer.*` | `docs/4-code/dsp-pipeline.md` |
 | `src/document/NodePorts.cpp` | `docs/4-code/graph-rules.md` (the port grid) |
+| `src/document/Drive*` | `docs/4-code/graph-rules.md` (§ Drives) |
 | `src/document/RenderList.*` | `docs/4-code/render-list.md` |
 | `Project.cpp` on-disk shape | `docs/4-code/project-format.md` **and bump `kFormatVersion`** |
 | `src/engine/ExportController.cpp`, `src/core/H264Encoder.cpp` | `docs/4-code/export-pipeline.md` |

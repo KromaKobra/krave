@@ -1,6 +1,6 @@
 # ADR-0019 — All geometry is normalized 0..1
 
-**Status:** Accepted · **Source:** `src/document/Node.h:133-134`, `:627-629` · **Pinned by:** **none** — see below
+**Status:** Accepted · **Source:** `src/document/Node.h:188-189`, `:698-700` · **Pinned by:** **none** — see below
 
 ## Context
 

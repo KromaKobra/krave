@@ -88,7 +88,7 @@ In memory, an input is **one pointer**. `Node::m_inputs` is a `QVector<Node*>` s
 from the port table, and only `NodeGraph` may write it (`friend class NodeGraph`; QML
 cannot reach it at all).
 
-From `Node.h:102-109`:
+From `Node.h:151-158`:
 
 > "In memory an input is a SLOT, so 'one input, one source' is structurally impossible
 > to violate — there is nowhere to put a second source, the deletion cascade is one pass
@@ -105,7 +105,7 @@ called from the base constructor.
 
 ## `canLink` — the six checks, in order
 
-`NodeGraph.cpp:242-271`. QML runs this for the hover preview *and* `link()` re-runs it
+`NodeGraph.cpp:250-279`. QML runs this for the hover preview *and* `link()` re-runs it
 on drop, so the two can never disagree.
 
 1. **Self-link** — `fromId == toId` → false.
@@ -140,7 +140,7 @@ is guarded in three separate places because each is reachable without the others
 
 | Guard | Where | Protects against |
 |---|---|---|
-| `reachesUpstream` | `NodeGraph.cpp:225-240`, used by `canLink` | Building a cycle through the editor |
+| `reachesUpstream` | `NodeGraph.cpp:233-248`, used by `canLink` | Building a cycle through the editor |
 | `onPath` path-set | `RenderList::flatten` | A **hand-edited or corrupt file**, which never goes through `canLink`. Unguarded recursion on A→B→A is a hard crash, not a bad picture |
 | `seen` set | `AudioSourceNode::audioRoot` | A separator loop — "an unguarded walk over A→B→A never returns" |
 
@@ -164,6 +164,7 @@ rather than build one.
 A **drive** makes one setting follow the volume of one audio source. The screen calls it a
 *link*; the code cannot, because `NodeGraph::link()` plugs in a wire. It is not an edge: it
 takes no port, and it changes nothing about what is drawn over what.
+→ [ADR-0026](../decisions/0026-a-drive-moves-a-live-value.md)
 
 `canDrive(sourceId, targetId, setting)` asks two things:
 
@@ -186,7 +187,7 @@ to a node that is not one, and nothing runs back.
 
 ## The deletion cascade
 
-`NodeGraph.cpp:186-221`, in order:
+`NodeGraph.cpp:186-229`, in order:
 
 1. `canRemove` gate — the node exists **and** is not `essential`.
 2. **Drop its drives**, from either end, while both nodes are still there to be told.
@@ -220,7 +221,7 @@ This is the most load-bearing line of design in the class.
 Editing a drive's numbers is `graphChanged` alone, so the dashed lines are not rebuilt under a
 drag. A **live value** is none of the three: it is not an edit, and it arrives every frame.
 
-From `NodeGraph.h:142-152`:
+From `NodeGraph.h:189-203`:
 
 > "Kept separate from graphChanged because dragging a node writes graphX at 60 Hz, and a
 > render list that re-flattened on that would reset the canvas model every frame of every
@@ -250,7 +251,7 @@ behaviour; there is no code on the class.
 
 ## Loading: defensive at every level
 
-`resetNodes` (`NodeGraph.cpp:477-541`) takes ownership of parsed nodes and resolves
+`resetNodes` (`NodeGraph.cpp:604-689`) takes ownership of parsed nodes and resolves
 edges. Its policy is that **a slightly wrong file should open and be fixable rather than
 refuse**:
 

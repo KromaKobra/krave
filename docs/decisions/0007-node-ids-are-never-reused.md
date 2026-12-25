@@ -1,6 +1,6 @@
 # ADR-0007 — Node ids are never reused within a session
 
-**Status:** Accepted · **Source:** commit `3281a95`, `src/document/NodeGraph.h:165-169` · **Pinned by:** `nodeIdsAreNotReusedAfterDeletion`, `nodeIdsAreStableAcrossSaveAndLoad`
+**Status:** Accepted · **Source:** commit `3281a95`, `src/document/NodeGraph.h:220-224` · **Pinned by:** `nodeIdsAreNotReusedAfterDeletion`, `nodeIdsAreStableAcrossSaveAndLoad`
 
 ## Context
 

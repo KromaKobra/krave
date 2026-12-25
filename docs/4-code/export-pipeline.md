@@ -245,7 +245,7 @@ not redundant: a popped-out panel is in a window the dialog does not cover.
 `tst_ui::poppedOutPanelsAreLockedDuringAnExport` renders two seconds, to MP4 where ffmpeg can,
 and checks that it finishes without an error. `tst_ui::anExportEndsWhenFfmpegDies` checks that
 a dead ffmpeg is reported. The offscreen platform has no RHI to render with, so under `ctest`
-both skip. → [how to run them](../guides/testing-and-debugging.md#tst_ui--13-cases)
+both skip. → [how to run them](../guides/testing-and-debugging.md#tst_ui--22-cases)
 Neither looks at the pixels. The headless `--render --cancel-after N` mode that once provided
 regression coverage was deleted in `5fa7fa8` along with all CLI parsing — see
 [Known discrepancies](../README.md#known-discrepancies).

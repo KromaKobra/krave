@@ -37,11 +37,11 @@ code that writes past `m_windowLen`, or resizes `m_frame`, silently destroys the
 continuous-resolution property.
 → [ADR-0014](../decisions/0014-zero-pad-the-analysis-window.md)
 
-### Band layout (`layoutBands`, `:112-182`)
+### Band layout (`layoutBands`, `:110-180`)
 
 - `binsPerHz = fftSize / sampleRate`.
 - Log endpoints are clamped to ≥ 1e-3 **because `minHz` may be negative** and `log` is
-  undefined there (`:125-128`).
+  undefined there (`:123-126`).
 - Each band edge blends the two spacings: `edgeHz(t) = logHz × (1-k) + linHz × k`, where
   `k = hzLinearFactor`.
 - Bin edges are **fractional**, clamped to `[1, bins-1]` — so **bin 0 (DC) is excluded**.
@@ -75,7 +75,7 @@ flowchart TD
     N --> O["bass / mid / treble means"]
 ```
 
-### 1 · Read and window (`:211-233`)
+### 1 · Read and window (`:209-231`)
 
 `passes = max(1, averageCount)`, `hop = windowLen / 2`. For each pass the window is
 offset by `(p - (passes-1)/2) × hop`, so the set of windows is **centred on the
@@ -87,7 +87,7 @@ milliseconds — with no edge case.
 
 Then `m_frame[i] *= m_window[i]` for `i < windowLen` only. The padding tail stays zero.
 
-### 2 · Transform and average (`:229-237`)
+### 2 · Transform and average (`:227-235`)
 
 `m_fft->magnitudes(...)` over the full padded size; `m_power[i] += mag²`. After all
 passes, `m_magnitudes[i] = sqrt(m_power[i] / passes)` — averaged in the **power** domain,
@@ -96,7 +96,7 @@ then back to magnitude.
 Averaging several half-overlapped windows is Welch's method. A single FFT is a
 high-variance estimate and the floor between partials looks like grass.
 
-### 3 · Normalise (`:243`)
+### 3 · Normalise (`:241`)
 
 ```
 norm = 2.0f / (windowLen * 0.5f)
@@ -105,7 +105,7 @@ norm = 2.0f / (windowLen * 0.5f)
 2 for the one-sided spectrum; `windowLen × 0.5` is the coherent gain of the Hann taper
 over the **true** window — so changing `padFactor` does not shift the amplitude scale.
 
-### 4 · Band collapse (`:248-281`)
+### 4 · Band collapse (`:246-279`)
 
 Three mutually exclusive cases per band:
 
@@ -115,7 +115,7 @@ Three mutually exclusive cases per band:
 | `measure == Peak` | `max` over the covered bins |
 | otherwise (**Rms**, the default) | energy average with **fractional end-bin weights**, then `sqrt` |
 
-### 5a · Linear amplitude mode (`:283-311`)
+### 5a · Linear amplitude mode (`:281-309`)
 
 ```
 v = amplitude × norm × linearGain
@@ -129,7 +129,7 @@ v = curve(v)                        ← linear | log10(1+9v) | pow(v, gamma)
 what leaves a flat floor with sharp peaks standing on it.
 → [ADR-0015](../decisions/0015-linear-amplitude-and-expansion.md)
 
-### 5b · Decibel mode (`:313-352`)
+### 5b · Decibel mode (`:311-350`)
 
 ```
 db  = 20·log10(amplitude × norm + 1e-12)
@@ -153,7 +153,7 @@ The auto-gain reference is each band's own slow-moving **average**, deliberately
 recent peak — a peak reference pins every band at its maximum and flattens dynamics
 completely, which measured as a punch ratio of exactly 1.0.
 
-### 6 · Spatial smoothing (`:357-366`)
+### 6 · Spatial smoothing (`:355-364`)
 
 Only if `spatialSmoothing > 0` **and** `bandCount > 2`. One pass:
 
@@ -168,7 +168,7 @@ edges clamped. Turns a comb of unrelated spikes into one moving contour.
 > re-entrant — but it means the analyzer is thread-*compatible*, not fully
 > self-contained.
 
-### 7 · Temporal envelope (`:368-379`)
+### 7 · Temporal envelope (`:366-377`)
 
 ```
 k = symmetric ? blendFactor(smoothTau, dt)
@@ -186,7 +186,7 @@ blendFactor(tau, dt) = 1 - exp(-dt / tau)      (returns 1.0 for tau <= 0)
 **This derivation from `dt` is the single line that makes a 30 fps export look like a
 60 Hz preview.** → [ADR-0010](../decisions/0010-smoothing-is-a-time-constant.md)
 
-### 8 · Aggregates (`:381-398`)
+### 8 · Aggregates (`:379-396`)
 
 `bass` / `mid` / `treble` are means of the **already-smoothed output** bands, bucketed by
 band centre frequency: `< 250 Hz`, `< 2000 Hz`, else treble. Empty buckets yield 0.0.
@@ -218,7 +218,7 @@ live   = setting + (loudest - setting) × amount
 
 ## `SeparatorNode` property → `SpectrumParams` field
 
-`Node.cpp:174-218` is the only real producer of `SpectrumParams`.
+`Node.cpp:266-310` is the only real producer of `SpectrumParams`.
 
 | Node property | Params field | Conversion |
 |---|---|---|
@@ -241,10 +241,10 @@ live   = setting + (loudest - setting) × amount
 
 The 48 kHz constant is harmless today because `AudioDecoder` always resamples to 48 kHz,
 but it is a hidden coupling between `krave_document` and `krave_core`'s decode constants.
-`Node.cpp:177-180`: "48 kHz is assumed here only to convert the duration; the band
+`Node.cpp:269-272`: "48 kHz is assumed here only to convert the duration; the band
 layout uses the real rate."
 
-`AudioNode::analysisParams()` (`Node.cpp:144-157`) is a deliberately minimal override:
+`AudioNode::analysisParams()` (`Node.cpp:242-255`) is a deliberately minimal override:
 one band, 20 Hz–20 kHz, Decibel, `attackTau 0.01`, `decayTau 0.15`, auto-gain off.
 
 ---
@@ -253,7 +253,7 @@ one band, 20 Hz–20 kHz, Decibel, `attackTau 0.01`, `decayTau 0.15`, auto-gain 
 
 `SpectrumEngine` re-sends the full parameter struct on **every tick**. So
 `setParams` must distinguish "the buffers need rebuilding" from "a value changed"
-(`SpectrumAnalyzer.cpp:52-70`):
+(`SpectrumAnalyzer.cpp:50-68`):
 
 | Class | Triggered by | Effect |
 |---|---|---|

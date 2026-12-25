@@ -271,7 +271,7 @@ What it does:
 | `roundTripPreservesEveryProperty` | 26 properties pushed off default, compared back **via a meta-walk** so later additions are covered automatically |
 | `projectFileContainsNoAudioPath` | no track path, no audio extension, no absolute path, no `layers` key |
 | `blurNodesRoundTripEverySetting` | all 12 blur properties — pins that the meta-walk persists new properties for free |
-| `transformNodesRoundTripTheirPlacement` | all 7, likewise via meta-walk |
+| `transformNodesRoundTripTheirPlacement` | all 8, likewise via meta-walk |
 | `imageNodesRoundTripTheirSourceAndCrop` | a `file://` URL **with a space**; four distinct crop values so a transposed pair cannot pass |
 | `connectionsRoundTripByPortName` | on-disk `port` values are names, never indices |
 | `aMergesTwoEdgesSurviveAsDistinctPorts` | two edges into one node keep their own ports and compositing order |

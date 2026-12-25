@@ -50,12 +50,12 @@ Wherever the property is consumed:
   where the moving value is. Reading the setting itself looks right until somebody links it.
   `everyDrivableSettingIsReadLive` in `tst_canvas` fails, naming the property.
 - A **separator** property also needs a line in `SeparatorNode::analysisParams()`
-  (`Node.cpp:174-218`) mapping it into `SpectrumParams`, and then real use in
+  (`Node.cpp:266-310`) mapping it into `SpectrumParams`, and then real use in
   `SpectrumAnalyzer`.
 
 > If you add a field to `SpectrumParams` that affects the **band layout** or the buffer
 > sizes, it must also be added to the corresponding trigger set in `setParams`
-> (`SpectrumAnalyzer.cpp:52-70`) — otherwise changing it appears to do nothing.
+> (`SpectrumAnalyzer.cpp:50-68`) — otherwise changing it appears to do nothing.
 > `lowFreqMagnitude` is currently missing from that set and is the live example of this
 > bug. → [dsp-pipeline](../4-code/dsp-pipeline.md#the-biggest-trap-setparams-runs-every-frame)
 

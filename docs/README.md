@@ -25,11 +25,12 @@ descend only into the branch you need.
 | **Understand why export matches preview** | [1 · Context § the founding idea](1-context/README.md#the-founding-idea) → [ADR-0010](decisions/0010-smoothing-is-a-time-constant.md), [ADR-0011](decisions/0011-fixed-step-animation-driver.md) |
 | **Work on the node editor UI** | [3 · editor-ui](3-components/editor-ui.md) → [4 · qml-kit](4-code/qml-kit.md) → [4 · qt-quirks](4-code/qt-quirks.md) |
 | **Add or change a visual effect / shader** | [guides/add-a-shader-effect](guides/add-a-shader-effect.md) → [4 · shaders](4-code/shaders.md) |
+| **Make a setting move with the music** | [ADR-0026](decisions/0026-a-drive-moves-a-live-value.md) → [4 · graph-rules § Drives](4-code/graph-rules.md#drives) |
 | **Change the save-file format** | [4 · project-format](4-code/project-format.md) → [ADR-0017](decisions/0017-no-audio-path-in-project.md) |
 | **Understand the draw order / layering** | [4 · render-list](4-code/render-list.md) → [ADR-0001](decisions/0001-graph-replaces-layer-stack.md) |
 | **Make a release** | [guides/release](guides/release.md) |
 | **Write or run tests** | [guides/testing-and-debugging](guides/testing-and-debugging.md) |
-| **Know why something is the way it is** | [decisions/](decisions/README.md) — 25 architecture decision records |
+| **Know why something is the way it is** | [decisions/](decisions/README.md) — 26 architecture decision records |
 | **Avoid the traps** | [4 · qt-quirks](4-code/qt-quirks.md) — read this before touching QML |
 
 ---
@@ -65,14 +66,14 @@ The reference tier. Exhaustive, and the place to look up an exact value.
 | [dsp-pipeline](4-code/dsp-pipeline.md) | The exact order of operations in `SpectrumAnalyzer` |
 | [graph-rules](4-code/graph-rules.md) | The port table, `canLink`, cycle detection, the deletion cascade |
 | [render-list](4-code/render-list.md) | The flatten algorithm, step by step |
-| [project-format](4-code/project-format.md) | `.mvproj` v3 schema, `session.json`, migration |
+| [project-format](4-code/project-format.md) | `.mvproj` v4 schema, `session.json`, migration |
 | [export-pipeline](4-code/export-pipeline.md) | `QQuickRenderControl`, `QRhiTexture`, ffmpeg arguments, backpressure |
 | [qml-kit](4-code/qml-kit.md) | Quilt, the theme, the property rows, the commands and the 4 singletons |
 | [shaders](4-code/shaders.md) | The 4 `.frag` files, mathematically |
 | [qt-quirks](4-code/qt-quirks.md) | The Qt/QML constraints this codebase is shaped by |
 
 ### [Decisions](decisions/README.md)
-Twenty-five architecture decision records, mined from the commit history and the source
+Twenty-six architecture decision records, mined from the commit history and the source
 comments. Each states the context, the decision, its consequences, what would have to
 change to revisit it — and **the test that pins it**, where one exists.
 
@@ -97,7 +98,7 @@ here would create a second source of truth that silently rots.
 Every page opens with a `**Sources:**` line naming the files it describes. If those
 files change, that page is the one to check.
 
-**2. Decisions are pinned by tests.** The suite is 80 named cases, and the names are
+**2. Decisions are pinned by tests.** The suite is 114 named cases, and the names are
 invariants rather than descriptions — `analyzerSmoothingIsFrameRateIndependent`,
 `nodeIdsAreNotReusedAfterDeletion`, `projectFileContainsNoAudioPath`. Each ADR names
 the test enforcing it. Break the decision and `ctest` says so; the failing name leads
@@ -118,13 +119,13 @@ rather than silently corrected, because fixing them is a code change:
   `.vscode/launch.json:63,137` still define launch configs passing `--render`; they
   silently open the editor instead. That removal also took the export pipeline's only
   regression harness (`--render --cancel-after N`) with it.
-- **`Node.h:238` claims `windowMs` is "rounded up to a power of two internally".** It is
-  not — `Node.cpp:176-180` and `SpectrumAnalyzer.h:61-66` both say the window is
+- **`Node.h:290` claims `windowMs` is "rounded up to a power of two internally".** It is
+  not — `Node.cpp:268-272` and `SpectrumAnalyzer.h:67-72` both say the window is
   zero-padded rather than rounded, specifically so resolution is continuous. The header
   comment is stale. See [ADR-0014](decisions/0014-zero-pad-the-analysis-window.md).
 - **`SeparatorNode::lowFreqMagnitude` may not take effect on its own.** It is folded
   into the band gains by `layoutBands()`, but it is not in `setParams`'s relayout
-  trigger set (`SpectrumAnalyzer.cpp:52-70`). Looks like a live bug.
+  trigger set (`SpectrumAnalyzer.cpp:50-68`). Looks like a live bug.
 - **A stalled ffmpeg wedges an export silently.** Once the 32 MiB write high-water mark
   pauses the frame loop, it waits for ffmpeg to read or to exit. One that does neither is
   waited for without end: there is no watchdog, so the symptom is a frozen progress bar.

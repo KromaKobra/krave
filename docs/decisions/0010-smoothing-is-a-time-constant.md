@@ -1,6 +1,6 @@
 # ADR-0010 — Smoothing is a time constant, never a per-frame factor
 
-**Status:** Accepted · **Source:** `src/core/SpectrumAnalyzer.h:152-154` · **Pinned by:** `analyzerSmoothingIsFrameRateIndependent`
+**Status:** Accepted · **Source:** `src/core/SpectrumAnalyzer.h:158-160` · **Pinned by:** `analyzerSmoothingIsFrameRateIndependent`
 
 ## Context
 

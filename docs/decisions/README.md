@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Twenty-five decisions that shape Krave. Each record states the context, the decision, its
+Twenty-six decisions that shape Krave. Each record states the context, the decision, its
 consequences, what would have to change to revisit it — and **the test that pins it**.
 
 Most were recovered from commit messages, several of which carry measured before/after
@@ -11,7 +11,7 @@ to run `git log`.
 
 ## Why each ADR names a test
 
-The test suite is 80 cases whose **names are invariants**, not descriptions. So a decision
+The test suite is 114 cases whose **names are invariants**, not descriptions. So a decision
 here is not just prose: break it and `ctest` fails, and the failing name leads straight
 back to the record explaining why the rule exists.
 
@@ -43,6 +43,7 @@ All three concern rendered pixels, which no test looks at — see
 | [0008](0008-two-independent-cycle-guards.md) | Cycles are rejected at link time **and** guarded again in the flatten | `flattenSurvivesACycleBuiltByHand` |
 | [0009](0009-required-marks-data-dependencies.md) | `required` marks data dependencies only | `onlyDataDependenciesAreRequired` |
 | [0021](0021-port-index-is-compositing-order.md) | Port index *is* compositing order | `mergeDrawsItsBackgroundArmFirst` |
+| [0026](0026-a-drive-moves-a-live-value.md) | A drive moves a live value, not the setting | `everyDrivableSettingIsReadLive`, `aLiveValueIsNotAnEdit` |
 
 ## Rendering
 
