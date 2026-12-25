@@ -38,6 +38,7 @@ qt_add_qml_module(krave_gui
         controls/NoteDialog.qml
         controls/NoticeBar.qml
         controls/Tag.qml
+        controls/VolumeRange.qml
         controls/WaveformStrip.qml
         graph/EdgeLink.qml
         graph/GraphCanvas.qml
@@ -49,6 +50,7 @@ qt_add_qml_module(krave_gui
         inspectors/ChoiceRow.qml
         inspectors/ColorRow.qml
         inspectors/ComboRow.qml
+        inspectors/DriveRows.qml
         inspectors/ImageInspector.qml
         inspectors/InspectorNote.qml
         inspectors/LayerInspector.qml
@@ -56,6 +58,7 @@ qt_add_qml_module(krave_gui
         inspectors/NodeRow.qml
         inspectors/NumberRow.qml
         inspectors/SeparatorInspector.qml
+        inspectors/SourceMenu.qml
         inspectors/SpectrumInspector.qml
         inspectors/SwitchRow.qml
         inspectors/TextInspector.qml

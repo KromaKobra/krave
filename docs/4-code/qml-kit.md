@@ -1,6 +1,6 @@
 # 4 · The QML kit — Quilt, the theme, and what Krave adds
 
-**Sources:** `cmake/Quilt.cmake`, `gui/CMakeLists.txt`, `gui/theme/*`, `gui/graph/NodeTypes.qml`, `gui/graph/GraphLayout.qml`, `gui/controls/*.qml` (5), `gui/shell/*.qml` (6), `gui/inspectors/*Row.qml`
+**Sources:** `cmake/Quilt.cmake`, `gui/CMakeLists.txt`, `gui/theme/*`, `gui/graph/NodeTypes.qml`, `gui/graph/GraphLayout.qml`, `gui/controls/*.qml` (6), `gui/shell/*.qml` (6), `gui/inspectors/*Row.qml`, `gui/inspectors/DriveRows.qml`, `gui/inspectors/SourceMenu.qml`
 
 Every control in the editor is [Quilt](https://github.com/KromaKobra/quilt)'s: buttons,
 fields, menus, tooltips, scroll bars, the inspector, the docking, the title bar. Krave has
@@ -65,6 +65,10 @@ all read them and all must run headless.
 
 Add a node type and forget this file, and `tst_ui::everyPropertyHasARow` says so.
 
+It also has `settingLabel(setting)`, the on-screen name of every setting that can be linked to
+audio, for the label on a dashed line. Those names are the inspector rows' written a second
+time; `tst_ui::everyDrivableSettingOffersALink` keeps the two alike.
+
 **`GraphLayout`** exists because `mapToItem` is not binding-reactive
 → [qt-quirks](qt-quirks.md). Its functions:
 
@@ -114,6 +118,19 @@ from it:
 
 `InspectorNote` is a line of explanation between rows.
 
+### A linked number
+
+A `NumberRow` whose setting can follow audio has a link button beside its field. C++ decides
+which those are (`nodeGraph.isDrivable`); the inspector files say nothing about it.
+
+| File | What it is |
+|---|---|
+| `NumberRow` | A `Column` of the row and, when `drive` is not null, the link's own rows. A `PropertyRow` is one line high, so they cannot go inside it |
+| `SourceMenu` | The track and every Separator, each with the range it hears, since names repeat |
+| `DriveRows` | Source, "At loudest", volume range, rise and fall. **Plain `PropertyRow`s**: a `NumberRow` is by definition a property of the node, and `tst_ui` holds it to that |
+
+→ [graph-rules § Drives](graph-rules.md#drives)
+
 ---
 
 ## Krave's own controls — `gui/controls/`
@@ -124,6 +141,7 @@ from it:
 | **`NoteDialog`** | An `AppDialog` that only says something: errors, and `details` |
 | **`NoticeBar`** | Dismissable strip under the title bar; carries `sessionWarning` |
 | **`Tag`** | Small pill for read-only metadata (canvas size, fps, node type) |
+| **`VolumeRange`** | A live volume meter with two handles, for what a link counts as quiet and as loud. Quilt has no two-handled control |
 | **`WaveformStrip`** | `Canvas` drawing a min/max peak envelope. Repaints on track change only |
 
 > **`WaveformStrip` is worth copying as a pattern.** Playback progress is not a repaint —

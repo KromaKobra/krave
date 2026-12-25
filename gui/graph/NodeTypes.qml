@@ -89,6 +89,49 @@ QtObject {
         }
     ]
 
+    // What each setting that can be linked to audio is called, for the label on a dashed
+    // line: there is no inspector row there to ask. Worded as the rows are, which
+    // tst_ui::everyDrivableSettingOffersALink holds them to.
+    readonly property var settings: ({
+        layerOpacity: qsTr("Opacity"),
+        posX: qsTr("Centre X"),
+        posY: qsTr("Centre Y"),
+        sizeW: qsTr("Width"),
+        sizeH: qsTr("Height"),
+        layerRotation: qsTr("Rotation"),
+        barWidthRatio: qsTr("Bar width"),
+        cornerRadius: qsTr("Corner radius"),
+        minHeight: qsTr("Min height"),
+        maxHeight: qsTr("Max height"),
+        innerRadius: qsTr("Inner radius"),
+        arc: qsTr("Arc"),
+        reactiveBrightness: qsTr("Reactive brightness"),
+        fontScale: qsTr("Font size"),
+        cropX: qsTr("Left"),
+        cropY: qsTr("Top"),
+        cropW: qsTr("Width"),
+        cropH: qsTr("Height"),
+        offsetX: qsTr("Offset X"),
+        offsetY: qsTr("Offset Y"),
+        scale: qsTr("Scale"),
+        scaleX: qsTr("Scale X"),
+        scaleY: qsTr("Scale Y"),
+        rotation: qsTr("Rotation"),
+        pivotX: qsTr("Pivot X"),
+        pivotY: qsTr("Pivot Y"),
+        gaussianAmount: qsTr("Radius"),
+        chromaBlurAmount: qsTr("Chroma radius"),
+        chromaSplitAmount: qsTr("Separation"),
+        maskX: qsTr("Centre X"),
+        maskY: qsTr("Centre Y"),
+        maskRadius: qsTr("Radius"),
+        maskSoftness: qsTr("Soft edge")
+    })
+
+    function settingLabel(setting) {
+        return settings[setting] ?? ""
+    }
+
     function entry(typeId) {
         for (let i = 0; i < all.length; ++i) {
             if (all[i].typeId === typeId)

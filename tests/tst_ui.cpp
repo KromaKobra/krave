@@ -11,6 +11,7 @@
 #include <QKeySequence>
 #include <QMetaProperty>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlListReference>
 #include <QQuickItem>
 #include <QQuickStyle>
@@ -187,6 +188,13 @@ private Q_SLOTS:
 
     void aLinkMovesThePictureWithoutTouchingTheProject();
     void seekingDropsTheFrameOnItsWay();
+    void everyDrivableSettingOffersALink_data();
+    void everyDrivableSettingOffersALink();
+    void theLinkButtonMakesALinkAndTheCrossRemovesIt();
+    void aLinkOpensUnderItsRowAndLeavesWithItsSource();
+    void editingALinkReachesTheDrive();
+    void theHandlesOfAVolumeRangeCannotCross();
+    void sourcesWithOneNameCanBeToldApart();
 
 private:
     void open();
@@ -195,6 +203,8 @@ private:
     QObject *commands() const;
     QQuickItem *panel(const QString &id) const;
     QQuickItem *inspectorFor(int nodeId);
+    QQuickItem *rowFor(QQuickItem *inspector, const QString &setting) const;
+    void click(QQuickItem *target);
 
     std::unique_ptr<EditorContext> m_editor;
     std::unique_ptr<QQmlApplicationEngine> m_engine;
@@ -268,6 +278,25 @@ QQuickItem *TestUi::inspectorFor(int nodeId)
     QTest::qWait(60);
     QQuickItem *properties = item(QStringLiteral("PropertyPanel"));
     return properties ? properties->property("inspector").value<QQuickItem *>() : nullptr;
+}
+
+/// The row of `inspector` that edits `setting`, or null.
+QQuickItem *TestUi::rowFor(QQuickItem *inspector, const QString &setting) const
+{
+    for (QQuickItem *row : rowsIn(inspector)) {
+        if (row->property("name").toString() == setting)
+            return row;
+    }
+    return nullptr;
+}
+
+/// A real click, so that anything lying over `target` gets it instead.
+void TestUi::click(QQuickItem *target)
+{
+    QVERIFY(target);
+    const QPointF centre = target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+    QTest::mouseClick(m_window, Qt::LeftButton, {}, centre.toPoint());
+    QTest::qWait(30);
 }
 
 void TestUi::cleanup()
@@ -807,6 +836,219 @@ void TestUi::seekingDropsTheFrameOnItsWay()
     QTest::qWait(100);
     engine.stop();
     QCOMPARE(scale(), 1.0);
+}
+
+void TestUi::everyDrivableSettingOffersALink_data()
+{
+    everyPropertyHasARow_data();
+}
+
+void TestUi::everyDrivableSettingOffersALink()
+{
+    QFETCH(QString, type);
+    const int id = nodeOfType(type);
+    QQuickItem *inspector = inspectorFor(id);
+    const QStringList drivable = m_editor->nodeGraph.nodeById(id)->drivableSettings();
+    auto *names = m_engine->singletonInstance<QObject *>("krave", "NodeTypes");
+    QVERIFY(names);
+
+    int offered = 0;
+    for (QQuickItem *row : itemsOf(inspector, QStringLiteral("NumberRow"))) {
+        const QString name = row->property("name").toString();
+        QVERIFY2(row->property("drivable").isValid(), qPrintable(name));
+        QCOMPARE(row->property("drivable").toBool(), drivable.contains(name));
+        if (!drivable.contains(name))
+            continue;
+        ++offered;
+        // The dashed line names a setting without the row there to read it from, so the
+        // name is written down a second time. This is what keeps the two alike.
+        QVariant label;
+        QMetaObject::invokeMethod(names, "settingLabel", Q_RETURN_ARG(QVariant, label),
+                                  Q_ARG(QVariant, name));
+        QCOMPARE(label.toString(), row->property("label").toString());
+    }
+    QCOMPARE(offered, int(drivable.size()));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theLinkButtonMakesALinkAndTheCrossRemovesIt()
+{
+    // The whole road, by mouse: the button on the row, a source in the menu, the cross.
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    QQuickItem *inspector = inspectorFor(transform);
+    QQuickItem *row = rowFor(inspector, QStringLiteral("scale"));
+    QVERIFY(row);
+    QCOMPARE(itemsOf(inspector, QStringLiteral("DriveRows")).size(), 0);
+
+    click(itemsOf(row, QStringLiteral("IconButton")).value(0));
+    QTest::qWait(200); // the menu fades in
+    QQuickItem *root = m_window->contentItem()->parentItem() ? m_window->contentItem()->parentItem()
+                                                             : m_window->contentItem();
+    QQuickItem *entry = nullptr;
+    for (QQuickItem *candidate : itemsOf(root, QStringLiteral("MenuItem"))) {
+        if (candidate->property("text").toString().startsWith(QLatin1String("Audio")))
+            entry = candidate;
+    }
+    QVERIFY(entry);
+    click(entry);
+
+    const Drive *drive = graph.driveFor(transform, QStringLiteral("scale"));
+    QVERIFY(drive);
+    QCOMPARE(drive->sourceId(), graph.audioNode()->nodeId());
+    QTest::qWait(200);
+    QQuickItem *rows = itemsOf(inspector, QStringLiteral("DriveRows")).value(0);
+    QVERIFY(rows);
+
+    click(itemsOf(rows, QStringLiteral("IconButton")).value(0));
+    QVERIFY(graph.drives().isEmpty());
+    QTest::qWait(30);
+    QCOMPARE(itemsOf(inspector, QStringLiteral("DriveRows")).size(), 0);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aLinkOpensUnderItsRowAndLeavesWithItsSource()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    const int separator = graph.addNode(QStringLiteral("separator"), 0, 0);
+    QQuickItem *inspector = inspectorFor(transform);
+    QQuickItem *row = rowFor(inspector, QStringLiteral("scale"));
+    const double bare = row->height();
+
+    QVERIFY(graph.addDrive(separator, transform, QStringLiteral("scale")));
+    QTest::qWait(60);
+    QCOMPARE(itemsOf(inspector, QStringLiteral("DriveRows")).size(), 1);
+    QVERIFY(row->height() > bare);
+    // Nothing is plugged into it yet, and the link has to say so.
+    QQuickItem *note = itemsOf(row, QStringLiteral("InspectorNote")).value(0);
+    QVERIFY(note);
+    QVERIFY(note->isVisible());
+    QVERIFY(graph.link(graph.audioNode()->nodeId(), separator, QStringLiteral("audio")));
+    QVERIFY(!note->isVisible());
+
+    QVERIFY(graph.removeNode(separator));
+    QTest::qWait(30);
+    QCOMPARE(itemsOf(inspector, QStringLiteral("DriveRows")).size(), 0);
+    QCOMPARE(row->height(), bare);
+
+    // And another project opening while a link is on show.
+    QVERIFY(graph.addDrive(graph.audioNode()->nodeId(), transform, QStringLiteral("scale")));
+    QTest::qWait(30);
+    QCOMPARE(itemsOf(inspector, QStringLiteral("DriveRows")).size(), 1);
+    m_editor->project.newProject();
+    QTest::qWait(30);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::editingALinkReachesTheDrive()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    const Drive *drive =
+        graph.addDrive(graph.audioNode()->nodeId(), transform, QStringLiteral("scale"));
+    QQuickItem *inspector = inspectorFor(transform);
+    QQuickItem *rows = itemsOf(inspector, QStringLiteral("DriveRows")).value(0);
+    QVERIFY(rows);
+
+    const struct
+    {
+        const char *label;
+        const char *property;
+        double value;
+    } fields[] = {{"At loudest", "loudest", 1.12}, {"Rise", "riseMs", 15}, {"Fall", "fallMs", 200}};
+    for (const auto &field : fields) {
+        QQuickItem *control = nullptr;
+        for (QQuickItem *row : itemsOf(rows, QStringLiteral("PropertyRow"))) {
+            if (row->property("label").toString() == QLatin1String(field.label)) {
+                control = row->property("control").value<QQuickItem *>();
+                QVERIFY2(!row->property("description").toString().isEmpty(), field.label);
+            }
+        }
+        QVERIFY2(control, field.label);
+        QVERIFY(QMetaObject::invokeMethod(control, "pasteText",
+                                          Q_ARG(QString, QString::number(field.value))));
+        QCOMPARE(drive->property(field.property).toDouble(), field.value);
+    }
+    QCOMPARE(graph.nodeById(transform)->property("scale").toDouble(), 1.0);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theHandlesOfAVolumeRangeCannotCross()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    Drive *drive = graph.addDrive(graph.audioNode()->nodeId(), transform, QStringLiteral("scale"));
+    drive->setProperty("quietAt", 0.3);
+    drive->setProperty("loudAt", 0.8);
+    QQuickItem *range =
+        itemsOf(inspectorFor(transform), QStringLiteral("VolumeRange")).value(0);
+    QVERIFY(range);
+
+    const auto move = [&](const char *handle, double to) {
+        QMetaObject::invokeMethod(range, handle, Q_ARG(QVariant, to));
+        return QList<double>{drive->quietAt(), drive->loudAt()};
+    };
+    QCOMPARE(move("moveQuiet", 0.4), QList<double>({0.4, 0.8}));
+    QCOMPARE(move("moveQuiet", 0.9), QList<double>({0.8, 0.8}));
+    QCOMPARE(move("moveLoud", 0.1), QList<double>({0.8, 0.8}));
+    QCOMPARE(move("moveQuiet", -1.0), QList<double>({0.0, 0.8}));
+    QCOMPARE(move("moveLoud", 7.0), QList<double>({0.0, 1.0}));
+
+    // By mouse: a press takes the nearer of the two handles.
+    QQuickItem *track = range->property("track").value<QQuickItem *>();
+    QVERIFY(track);
+    const auto at = [&](double value) {
+        return track->mapToScene(QPointF(value * track->width(), track->height() / 2)).toPoint();
+    };
+    QTest::mousePress(m_window, Qt::LeftButton, {}, at(0.1));
+    QTest::mouseMove(m_window, at(0.25));
+    QTest::mouseRelease(m_window, Qt::LeftButton, {}, at(0.25));
+    QVERIFY2(qAbs(drive->quietAt() - 0.25) < 0.03, qPrintable(QString::number(drive->quietAt())));
+    QCOMPARE(drive->loudAt(), 1.0);
+
+    // Both at the top end, where only one of them has anywhere to go.
+    drive->setProperty("quietAt", 1.0);
+    QTest::mousePress(m_window, Qt::LeftButton, {}, at(1.0) - QPoint(1, 0));
+    QTest::mouseMove(m_window, at(0.5));
+    QTest::mouseRelease(m_window, Qt::LeftButton, {}, at(0.5));
+    QVERIFY2(qAbs(drive->quietAt() - 0.5) < 0.03, qPrintable(QString::number(drive->quietAt())));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::sourcesWithOneNameCanBeToldApart()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const double ranges[2][2] = {{-72, 150}, {200, 900}};
+    QList<int> ids{graph.audioNode()->nodeId()};
+    // The one a new project comes with is not part of this.
+    graph.removeNode(nodeOfType(QStringLiteral("separator")));
+    for (const auto &range : ranges) {
+        const int id = graph.addNode(QStringLiteral("separator"), 0, 0);
+        graph.nodeById(id)->setName(QStringLiteral("Bass"));
+        graph.nodeById(id)->setProperty("minHz", range[0]);
+        graph.nodeById(id)->setProperty("maxHz", range[1]);
+        ids << id;
+    }
+
+    QQmlComponent component(m_engine.get());
+    component.loadFromModule("krave", "SourceMenu");
+    const std::unique_ptr<QObject> menu(component.create());
+    QVERIFY2(menu, qPrintable(component.errorString()));
+    QMetaObject::invokeMethod(menu.get(), "refresh");
+
+    QStringList texts;
+    QList<int> offered;
+    const QVariantList sources = menu->property("sources").toList();
+    for (const QVariant &source : sources) {
+        texts << source.toMap().value(QStringLiteral("text")).toString();
+        offered << source.toMap().value(QStringLiteral("id")).toInt();
+    }
+    QCOMPARE(offered, ids);
+    QCOMPARE(texts, QStringList({QStringLiteral("Audio · whole track"),
+                                 QStringLiteral("Bass · 0–150 Hz"),
+                                 QStringLiteral("Bass · 200–900 Hz")}));
+    NO_QML_WARNINGS();
 }
 
 int main(int argc, char *argv[])
