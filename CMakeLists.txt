@@ -14,6 +14,8 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 
 option(MV_BUILD_TESTS "Build the tests" ON)
+# For the AppImage and the tar, which bring their own Qt. See packaging/linux.
+option(KRAVE_BUNDLE "Install Qt along with Krave" OFF)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS
     Core

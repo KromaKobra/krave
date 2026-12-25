@@ -1,6 +1,8 @@
 # Guide · Build and run
 
-**Sources:** `CMakePresets.json`, `cmake/Quilt.cmake`, `packaging/*`, `scripts/build.sh`, `scripts/build.ps1`, `flake.nix`, `.vscode/tasks.json`
+**Sources:** `CMakePresets.json`, `cmake/Quilt.cmake`, `packaging/linux/krave.desktop`, `scripts/build.sh`, `scripts/build.ps1`, `flake.nix`, `.vscode/tasks.json`
+
+For working on Krave. To make the files people download, see [release](release.md).
 
 **Fedora and Arch are what Krave is built and tested on.** [Windows](#windows) and
 [Nix](#nix) have build files that are kept in step but not run; supporting them is for a
@@ -44,11 +46,12 @@ Configure prints which. `nix build` has no network and uses the source, pinned a
 ## Fedora
 
 ```bash
-sudo dnf builddep packaging/fedora/krave.spec
+sudo dnf install cmake gcc-c++ git ninja-build /usr/bin/ffmpeg \
+    qt6-qtbase-private-devel qt6-qtdeclarative-devel \
+    qt6-qtmultimedia-devel qt6-qtshadertools-devel
 ```
 
-installs the compiler, CMake, Qt and ffmpeg: the package recipe is the one list of what a
-build needs. Then use [the build script](#the-build-script).
+Then use [the build script](#the-build-script), which prints this list if something is missing.
 
 **MP4 export works on Fedora's own ffmpeg**, which leaves out `libx264` for patent reasons.
 Krave uses `libopenh264` there instead (`src/core/H264Encoder.cpp`). RPM Fusion's `ffmpeg`
@@ -80,26 +83,8 @@ cmake --preset linux-debug && cmake --build --preset linux-debug && ctest --pres
 
 ---
 
-## Install it
-
-As a package, so that it is in the launcher with its icon, brings what it needs, and
-uninstalls cleanly. Both recipes build the checkout they are in and run the tests.
-
-```bash
-# Fedora, from the repository's root
-rpmbuild -bb --build-in-place packaging/fedora/krave.spec
-sudo dnf install ~/rpmbuild/RPMS/x86_64/krave-[0-9]*.rpm
-
-# Arch
-cd packaging/arch && makepkg -si
-```
-
-`rpmbuild` is in the package `rpm-build`.
-
-> **Build it again when Qt goes up a version**, from 6.12 to 6.13 say. The exporter uses
-> `QRhi`, a private part of Qt, and a program that does only fits the Qt it was compiled
-> with. On Fedora `dnf` holds that update back; on Arch it goes through and Krave stops
-> starting.
+After Qt goes up a version, from 6.12 to 6.13 say, build again: the exporter uses `QRhi`, a
+private part of Qt, and a program that does only fits the Qt it was compiled with.
 
 ### The icon
 
@@ -108,13 +93,17 @@ is enough alone:
 
 | | Needs |
 |---|---|
-| `packaging/linux/krave.desktop` and the icon beside it, which the desktop looks up by the name in `setDesktopFileName("krave")` | Krave to be installed |
+| `packaging/linux/krave.desktop` and the icon beside it, which the desktop looks up by the name in `setDesktopFileName("krave")` | Krave to be in the launcher |
 | `setWindowIcon()` in `src/app/main.cpp`, the picture itself | X11, Windows, or a Wayland desktop that takes icons from windows, as KDE does |
 
-**The name `krave` has to be the same in both places**, or an installed Krave has a blank
-icon on Wayland.
+**The name `krave` has to be the same in both places**, or Krave has a blank icon on Wayland
+even when it is in the launcher. To put your own build there:
 
-A copy run from the build folder, with no Krave installed, prints `Could not register app ID:
+```bash
+cmake --install build/linux-debug --prefix ~/.local
+```
+
+A copy run from the build folder, with no Krave in the launcher, prints `Could not register app ID:
 App info not found for 'krave'`. That is the desktop not finding the first of the two, and is
 harmless.
 
@@ -234,5 +223,6 @@ on VSCodium at all.
 
 ## See also
 
+- [release](release.md) — the AppImage and the tar
 - [testing-and-debugging](testing-and-debugging.md)
 - [2 · Containers](../2-containers/README.md) — what links what and why

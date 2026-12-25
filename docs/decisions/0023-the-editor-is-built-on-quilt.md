@@ -59,8 +59,8 @@ middle, which read a little better for arc, offset and scale.
 
 ## Revisiting it
 
-Moving to another Quilt is the block at the top of `cmake/Quilt.cmake` and the pin in
-`packaging/nix/package.nix`, then `tst_ui`. If Quilt lacks something, the first choice is to add it
+Moving to another Quilt is the block at the top of `cmake/Quilt.cmake`, the pin in
+`packaging/nix/package.nix` and the Qt in `packaging/linux/Containerfile`, then `tst_ui`. If Quilt lacks something, the first choice is to add it
 there; `gui/controls/` is for what only Krave would want.
 
 To test an unreleased Quilt, configure with

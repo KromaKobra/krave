@@ -38,10 +38,12 @@ matches what you are doing.
 | Work on a subsystem | [3 · Components](docs/3-components/) |
 | Look up an exact value | [4 · Code](docs/4-code/) |
 | Add a node type | [guides/add-a-node-type](docs/guides/add-a-node-type.md) |
-| Know *why* something is so | [decisions/](docs/decisions/README.md) — 24 ADRs |
+| Know *why* something is so | [decisions/](docs/decisions/README.md) — 25 ADRs |
 | Avoid the traps | [4 · qt-quirks](docs/4-code/qt-quirks.md) |
 
 ## Requirements
+
+To build it. [To run it](#install), all you need is ffmpeg.
 
 | | |
 |---|---|
@@ -57,18 +59,27 @@ The UI kit, Quilt, is fetched by the first configure, which therefore needs the 
 
 ## Install
 
-On **Fedora** and **Arch**, build a package from a checkout. It puts Krave in the launcher.
+On **Fedora**, **Arch**, and any other x86-64 Linux as new as Ubuntu 22.04 (glibc 2.35):
 
-```bash
-# Fedora
-sudo dnf install rpm-build
-sudo dnf builddep packaging/fedora/krave.spec
-rpmbuild -bb --build-in-place packaging/fedora/krave.spec
-sudo dnf install ~/rpmbuild/RPMS/x86_64/krave-[0-9]*.rpm
+1. Install ffmpeg, unless you have it:
 
-# Arch
-cd packaging/arch && makepkg -si
-```
+   ```bash
+   sudo dnf install ffmpeg-free openh264      # Fedora
+   sudo pacman -S ffmpeg                      # Arch
+   sudo apt install ffmpeg                    # Ubuntu
+   ```
+
+2. Get `krave-<version>-x86_64.AppImage` from the
+   [releases page](https://github.com/KromaKobra/krave/releases), allow it to run as a
+   program in its properties, and open it.
+
+For an entry in your launcher, open the AppImage with
+[Gear Lever](https://flathub.org/apps/it.mijorus.gearlever). Or take
+`krave-<version>-linux-x86_64.tar.gz` instead, unpack it where it can stay, and run
+`./add-to-launcher` in it. The tar is also the one to use if the AppImage will not start.
+
+**There is no release yet.** Until there is, `./packaging/linux/release.sh` makes both files, in
+`build/dist`. It needs `podman`.
 
 Windows and NixOS are not supported yet. The build files for them are here, and untested.
 
@@ -90,7 +101,7 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
 ## Using it
 
 ```bash
-krave                                # installed
+./krave-0.0.0-x86_64.AppImage        # downloaded
 ./build/linux-debug/bin/krave        # from the build folder
 ```
 
@@ -131,7 +142,7 @@ src/            all the C++
   document/     the nodes, the graph, the project file, the session
   engine/       playback, live analysis, export
   app/          main.cpp
-packaging/      linux/ (launcher entry), fedora/, arch/, nix/
+packaging/      linux/ (the AppImage and the tar), nix/
 assets/         the logo
 cmake/          where Quilt comes from
 examples/       projects to open

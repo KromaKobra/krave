@@ -11,7 +11,8 @@
 # other -- which is why 4 has to exist. -DKRAVE_QUILT=source skips 2 and 3.
 #
 # To move to another version: change every value in this block, from the release's
-# SHA256SUMS and `git rev-parse vX.Y.Z^{commit}`, and the pin in nix/package.nix.
+# SHA256SUMS and `git rev-parse vX.Y.Z^{commit}`, the pin in packaging/nix/package.nix, and the
+# Qt in packaging/linux/Containerfile.
 set(quilt_version 1.1.0)
 set(quilt_commit  0fc0da32c2e6676c1e32fe8d0a6f6ce28efb425a)
 set(quilt_qt      6.12.1)

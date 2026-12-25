@@ -38,7 +38,9 @@ esac
 
 whatToInstall() {
     echo "To install everything Krave is built with:" >&2
-    echo "  Fedora:  sudo dnf builddep $root/packaging/fedora/krave.spec" >&2
+    echo "  Fedora:  sudo dnf install cmake gcc-c++ git ninja-build /usr/bin/ffmpeg \\" >&2
+    echo "               qt6-qtbase-private-devel qt6-qtdeclarative-devel \\" >&2
+    echo "               qt6-qtmultimedia-devel qt6-qtshadertools-devel" >&2
     echo "  Arch:    sudo pacman -S --needed base-devel cmake git ninja ffmpeg \\" >&2
     echo "               qt6-base qt6-declarative qt6-multimedia qt6-shadertools" >&2
     exit 1

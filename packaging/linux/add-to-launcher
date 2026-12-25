@@ -1,0 +1,45 @@
+#!/bin/sh
+# Puts the copy of Krave in this folder in your launcher, with its icon. For you only, so it
+# needs no password. Run it again if you move the folder.
+#
+#   ./add-to-launcher
+#   ./add-to-launcher --remove
+set -eu
+
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+entry=$data/applications/krave.desktop
+
+case ${1:-} in
+    '') ;;
+    --remove)
+        rm -f "$entry" "$data"/icons/hicolor/*/apps/krave.png
+        echo "Removed Krave from the launcher."
+        exit 0 ;;
+    *) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac
+
+# The characters that mean something in a launcher entry, even between quotes.
+case $here in *[\"\`\$\\%]*)
+    echo "A launcher cannot start a program from this folder, because of its name:" >&2
+    echo "  $here" >&2
+    exit 1 ;;
+esac
+
+for icon in "$here"/share/icons/hicolor/*/apps/krave.png; do
+    size=$(basename "$(dirname "$(dirname "$icon")")")
+    mkdir -p "$data/icons/hicolor/$size/apps"
+    cp "$icon" "$data/icons/hicolor/$size/apps/krave.png"
+done
+
+mkdir -p "$data/applications"
+while IFS= read -r line; do
+    case $line in Exec=*) line="Exec=\"$here/bin/krave\"" ;; esac
+    printf '%s\n' "$line"
+done < "$here/share/applications/krave.desktop" > "$entry"
+
+# Most desktops notice by themselves; these are for the ones that keep an index.
+update-desktop-database "$data/applications" 2>/dev/null || true
+gtk-update-icon-cache -qtf "$data/icons/hicolor" 2>/dev/null || true
+
+echo "Krave is in the launcher."

@@ -9,17 +9,57 @@
 #include <QStringList>
 #include <QUrl>
 
+#ifdef KRAVE_BUNDLE
+#include <QDBusConnection>
+#include <QDBusMessage>
+
+namespace {
+
+/// Whether the desktop will show its file dialogs for other programs, which is the job of
+/// its "portal". GNOME and KDE both have one; a bare window manager may not.
+bool desktopLendsFileDialogs()
+{
+    QDBusMessage question = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.portal.Desktop"),
+        QStringLiteral("/org/freedesktop/portal/desktop"),
+        QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+    question << QStringLiteral("org.freedesktop.portal.FileChooser")
+             << QStringLiteral("version");
+    constexpr int kTimeoutMs = 5000;
+    return QDBusConnection::sessionBus().call(question, QDBus::Block, kTimeoutMs).type()
+        == QDBusMessage::ReplyMessage;
+}
+
+} // namespace
+#endif
+
 int main(int argc, char *argv[])
 {
+#ifdef KRAVE_BUNDLE
+    // The AppImage and the tar bring their own Qt, which cannot load the plugin that gives
+    // the distribution's Qt the desktop's file dialogs. The portal is the way that is left.
+    // Unset again below, so that no program Krave starts inherits it.
+    qputenv("QT_QPA_PLATFORMTHEME", "xdgdesktopportal");
+#endif
+
     QGuiApplication app(argc, argv);
+
+#ifdef KRAVE_BUNDLE
+    qunsetenv("QT_QPA_PLATFORMTHEME");
+    // With no portal, Qt 6.12 reports every file dialog as cancelled without showing one.
+    // This makes it draw its own instead.
+    if (!desktopLendsFileDialogs())
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+#endif
+
     QGuiApplication::setApplicationName(QStringLiteral("Krave"));
     QGuiApplication::setOrganizationName(QStringLiteral("kroma"));
     QGuiApplication::setApplicationVersion(QStringLiteral(MV_VERSION));
 
     // Two ways to the same icon, because neither reaches every desktop. The first names
     // packaging/linux/krave.desktop, which a Wayland desktop looks the icon up from; it
-    // only helps once Krave is installed. The second is the picture itself, for X11,
-    // Windows, and a copy run straight from the build folder.
+    // only helps once Krave is in the launcher. The second is the picture itself, for X11,
+    // Windows, KDE, and a copy that is just run.
     QGuiApplication::setDesktopFileName(QStringLiteral("krave"));
     QIcon icon;
     icon.addFile(QStringLiteral(":/qt/qml/krave/assets/logo-64.png"));

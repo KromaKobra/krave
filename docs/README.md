@@ -27,8 +27,9 @@ descend only into the branch you need.
 | **Add or change a visual effect / shader** | [guides/add-a-shader-effect](guides/add-a-shader-effect.md) → [4 · shaders](4-code/shaders.md) |
 | **Change the save-file format** | [4 · project-format](4-code/project-format.md) → [ADR-0017](decisions/0017-no-audio-path-in-project.md) |
 | **Understand the draw order / layering** | [4 · render-list](4-code/render-list.md) → [ADR-0001](decisions/0001-graph-replaces-layer-stack.md) |
+| **Make a release** | [guides/release](guides/release.md) |
 | **Write or run tests** | [guides/testing-and-debugging](guides/testing-and-debugging.md) |
-| **Know why something is the way it is** | [decisions/](decisions/README.md) — 23 architecture decision records |
+| **Know why something is the way it is** | [decisions/](decisions/README.md) — 25 architecture decision records |
 | **Avoid the traps** | [4 · qt-quirks](4-code/qt-quirks.md) — read this before touching QML |
 
 ---
@@ -71,7 +72,7 @@ The reference tier. Exhaustive, and the place to look up an exact value.
 | [qt-quirks](4-code/qt-quirks.md) | The Qt/QML constraints this codebase is shaped by |
 
 ### [Decisions](decisions/README.md)
-Twenty-four architecture decision records, mined from the commit history and the source
+Twenty-five architecture decision records, mined from the commit history and the source
 comments. Each states the context, the decision, its consequences, what would have to
 change to revisit it — and **the test that pins it**, where one exists.
 

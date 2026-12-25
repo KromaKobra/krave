@@ -19,7 +19,8 @@ Do not read the whole tree. Enter at the scope matching your change:
 | Touch anything in QML | [`docs/4-code/qt-quirks.md`](docs/4-code/qt-quirks.md) **first**, then [`qml-kit.md`](docs/4-code/qml-kit.md) |
 | Change the save format | [`docs/4-code/project-format.md`](docs/4-code/project-format.md) |
 | Understand draw order | [`docs/4-code/render-list.md`](docs/4-code/render-list.md) |
-| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 24 ADRs |
+| Make a release, or change what is in one | [`docs/guides/release.md`](docs/guides/release.md) |
+| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 25 ADRs |
 
 ## Where things are
 
@@ -34,7 +35,7 @@ Do not read the whole tree. Enter at the scope matching your change:
 | `src/document/` | nodes, graph, render list, project, session. No Quick |
 | `src/engine/` | playback, live analysis, export, and `EditorContext`, what the QML binds to |
 | `src/app/` | `main.cpp` |
-| `packaging/` | `linux/` (launcher entry), `fedora/`, `arch/`, `nix/` |
+| `packaging/` | `linux/` (the AppImage and the tar, launcher entry), `nix/` |
 
 **Fedora and Arch are what has to work.** Windows and Nix files are kept in step, untested.
 
@@ -79,6 +80,9 @@ broken. The ones that fail *silently* are marked.
   tries an encoder rather than trusting `ffmpeg -encoders`.
 - **`krave` is the app's name to the desktop**: `setDesktopFileName()` in `main.cpp`,
   `krave.desktop` and `Icon=` have to agree, or Wayland shows a blank icon. *Silent.*
+- **Never set `LD_LIBRARY_PATH` in the AppImage or the tar.** They bring their own libraries,
+  and the system's ffmpeg, which Krave starts, would load those.
+  → [ADR-0025](docs/decisions/0025-appimage-and-tar.md)
 - **The editor can have several windows.** A modal dialog covers one of them; a shortcut
   belongs to one of them. New commands go in `gui/shell/Commands.qml`.
 
@@ -94,9 +98,10 @@ broken. The ones that fail *silently* are marked.
 | `src/engine/ExportController.cpp`, `src/core/H264Encoder.cpp` | `docs/4-code/export-pipeline.md` |
 | `gui/canvas/shaders/*` | `docs/4-code/shaders.md` |
 | any new `.qml` | its `CMakeLists.txt` **and** `docs/4-code/qml-kit.md` |
-| what a build needs | `packaging/fedora/krave.spec`, `packaging/arch/PKGBUILD`, the list in `scripts/build.sh`, `packaging/nix/package.nix` |
-| the version number | `CMakeLists.txt` and the same three package files |
+| what a build needs | the lists in `scripts/build.sh` and `docs/guides/build-and-run.md`, `packaging/linux/Containerfile`, `packaging/nix/package.nix` |
+| the version number | `CMakeLists.txt` and `packaging/nix/package.nix` |
 | the Quilt version | `cmake/Quilt.cmake` **and** `packaging/nix/package.nix` |
+| the Qt a release is built with | `packaging/linux/Containerfile` **and** `quilt_qt` in `cmake/Quilt.cmake` |
 | a decision spanning files | a new ADR in `docs/decisions/` |
 
 ## How the docs are written

@@ -10,11 +10,6 @@ CMakeUserPresets.json
 *.user.*
 compile_commands.json
 
-# makepkg, run in packaging/arch
-packaging/arch/src/
-packaging/arch/pkg/
-*.pkg.tar.*
-
 # Local media / render output used while testing
 media/
 *.mp4

@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Twenty-three decisions that shape Krave. Each record states the context, the decision, its
+Twenty-five decisions that shape Krave. Each record states the context, the decision, its
 consequences, what would have to change to revisit it — and **the test that pins it**.
 
 Most were recovered from commit messages, several of which carry measured before/after
@@ -11,11 +11,11 @@ to run `git log`.
 
 ## Why each ADR names a test
 
-The test suite is 74 cases whose **names are invariants**, not descriptions. So a decision
+The test suite is 80 cases whose **names are invariants**, not descriptions. So a decision
 here is not just prose: break it and `ctest` fails, and the failing name leads straight
 back to the record explaining why the rule exists.
 
-**Three decisions have no pinning test.** That is recorded honestly rather than hidden,
+**Three decisions about the picture have no pinning test.** That is recorded honestly rather than hidden,
 and it is the natural backlog:
 
 | Unpinned | What a test would have to do |
@@ -77,6 +77,12 @@ All three concern rendered pixels, which no test looks at — see
 |---|---|---|
 | [0023](0023-the-editor-is-built-on-quilt.md) | The editor is built on Quilt, and duplicates nothing it has | `tst_ui`: `loadsWithoutWarnings`, `everyPropertyHasARow` |
 | [0024](0024-cpp-in-src-qml-in-gui.md) | C++ in `src/`, QML in `gui/`, and the canvas a module of its own | `tst_canvas` |
+
+## Releasing
+
+| # | Decision | Pinned by |
+|---|---|---|
+| [0025](0025-appimage-and-tar.md) | Krave is released as an AppImage and a tar | `packaging/linux/test-release.sh` |
 
 ---
 
