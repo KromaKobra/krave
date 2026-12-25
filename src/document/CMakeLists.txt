@@ -7,6 +7,7 @@
 # No Quick and no Multimedia here: what needs those is in src/engine, so this library
 # builds and tests headless.
 add_library(krave_document STATIC
+    Drive.h            Drive.cpp
     Node.h             Node.cpp
     NodeGraph.h        NodeGraph.cpp
     NodePorts.h        NodePorts.cpp

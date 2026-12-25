@@ -69,6 +69,17 @@ private Q_SLOTS:
     void onlyThePictureCanBeDriven();
     void aLiveValueFollowsItsSettingUntilDriven();
     void aLiveValueIsNotAnEdit();
+
+    // ---- drives
+    void aNewDriveMovesNothing();
+    void audioSettingsCannotBeDriven();
+    void aSettingHasOneDrive();
+    void deletingEitherEndRemovesTheDrive();
+    void renamingASourceKeepsItsDrives();
+    void drivesAreNotTopology();
+    void driveLinesJoinPairsOfNodes();
+    void aVolumeRangeMapsToAnAmount();
+    void aRangeWithNoWidthIsASwitch();
 };
 
 // ------------------------------------------------------------- the port table
@@ -951,6 +962,213 @@ void TestGraph::aLiveValueIsNotAnEdit()
     t->clearDriven("scale");
     QCOMPARE(edits.count(), 0);
     QCOMPARE(driven.count(), 2);
+}
+
+// ------------------------------------------------------------------- drives
+
+namespace {
+
+/// The audio node, a separator wired to it, and a transform.
+struct DriveFixture
+{
+    NodeGraph graph;
+    int audio = 0;
+    int separator = 0;
+    int transform = 0;
+
+    DriveFixture()
+    {
+        minimalGraph(graph);
+        audio = graph.audioNode()->nodeId();
+        separator = graph.addNode(QStringLiteral("separator"), 0, 0);
+        transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+        graph.link(audio, separator, QStringLiteral("audio"));
+    }
+    Node *target() const { return graph.nodeById(transform); }
+    Drive *driveScale() { return graph.addDrive(separator, transform, QStringLiteral("scale")); }
+};
+
+} // namespace
+
+void TestGraph::aNewDriveMovesNothing()
+{
+    // Nothing is guessed. Until the creator says how far, both ends are the same place.
+    DriveFixture f;
+    f.target()->setProperty("scale", 1.2);
+    Drive *d = f.driveScale();
+    QVERIFY(d);
+    QCOMPARE(d->sourceId(), f.separator);
+    QCOMPARE(d->targetId(), f.transform);
+    QCOMPARE(d->setting(), QStringLiteral("scale"));
+    QCOMPARE(d->property("loudest").toReal(), 1.2);
+    QCOMPARE(d->property("quietAt").toReal(), 0.0);
+    QCOMPARE(d->property("loudAt").toReal(), 1.0);
+    QCOMPARE(d->property("riseMs").toReal(), 0.0);
+    QCOMPARE(d->property("fallMs").toReal(), 0.0);
+    QVERIFY(f.target()->isDriven("scale"));
+    QCOMPARE(f.graph.driveFor(f.transform, "scale"), d);
+}
+
+void TestGraph::audioSettingsCannotBeDriven()
+{
+    DriveFixture f;
+    const int text = f.graph.addNode(QStringLiteral("text"), 0, 0);
+    const struct
+    {
+        int from;
+        int to;
+        const char *setting;
+    } refused[] = {
+        {f.audio, f.separator, "minHz"},    // could end up reacting to itself
+        {text, f.transform, "scale"},       // a text has no volume
+        {f.audio, f.transform, "nonsense"}, // no such setting
+        {f.audio, f.transform, "graphX"},   // where the card sits, not the picture
+        {f.audio, 9999, "scale"},           // no such node
+        {9999, f.transform, "scale"},
+    };
+    for (const auto &r : refused) {
+        const QString setting = QString::fromLatin1(r.setting);
+        QVERIFY2(!f.graph.canDrive(r.from, r.to, setting), r.setting);
+        QVERIFY2(!f.graph.addDrive(r.from, r.to, setting), r.setting);
+    }
+    QVERIFY(f.graph.drives().isEmpty());
+    QVERIFY(f.graph.canDrive(f.audio, f.transform, "scale"));
+    QVERIFY(f.graph.isDrivable(f.transform, "scale"));
+    QVERIFY(!f.graph.isDrivable(f.separator, "minHz"));
+
+    QVERIFY(f.graph.hasAudio(f.separator));
+    f.graph.unlink(f.separator, QStringLiteral("audio"));
+    QVERIFY(!f.graph.hasAudio(f.separator));
+    QVERIFY(!f.graph.hasAudio(f.transform));
+}
+
+void TestGraph::aSettingHasOneDrive()
+{
+    // Picking another source is a change of mind about the source, not about the numbers.
+    DriveFixture f;
+    Drive *d = f.driveScale();
+    d->setProperty("loudest", 1.5);
+
+    QCOMPARE(f.graph.addDrive(f.audio, f.transform, "scale"), d);
+    QCOMPARE(d->sourceId(), f.audio);
+    QCOMPARE(d->property("loudest").toReal(), 1.5);
+    QCOMPARE(f.graph.drives().size(), 1);
+
+    // The source it already has is not an edit.
+    QSignalSpy document(&f.graph, &NodeGraph::graphChanged);
+    QCOMPARE(f.graph.addDrive(f.audio, f.transform, "scale"), d);
+    QCOMPARE(document.count(), 0);
+}
+
+void TestGraph::deletingEitherEndRemovesTheDrive()
+{
+    {
+        DriveFixture f;
+        QVERIFY(f.driveScale());
+        QSignalSpy drives(&f.graph, &NodeGraph::drivesChanged);
+        QVERIFY(f.graph.removeNode(f.separator));
+        QVERIFY(f.graph.drives().isEmpty());
+        QVERIFY(!f.target()->isDriven("scale"));
+        QCOMPARE(drives.count(), 1);
+    }
+    {
+        DriveFixture f;
+        QVERIFY(f.driveScale());
+        QVERIFY(f.graph.removeNode(f.transform));
+        QVERIFY(f.graph.drives().isEmpty());
+    }
+    {
+        // And another project takes all of them.
+        DriveFixture f;
+        QVERIFY(f.driveScale());
+        f.graph.loadDefaults();
+        QVERIFY(f.graph.drives().isEmpty());
+    }
+}
+
+void TestGraph::renamingASourceKeepsItsDrives()
+{
+    DriveFixture f;
+    Drive *d = f.driveScale();
+    f.graph.nodeById(f.separator)->setName(QStringLiteral("Kick"));
+    QCOMPARE(f.graph.driveFor(f.transform, "scale"), d);
+    QCOMPARE(d->sourceId(), f.separator);
+}
+
+void TestGraph::drivesAreNotTopology()
+{
+    // The draw order is the same with and without a drive, so re-flattening for one would
+    // be waste -- and rebuilding the dashed lines while `loudest` is dragged would flicker.
+    DriveFixture f;
+    QSignalSpy topology(&f.graph, &NodeGraph::topologyChanged);
+    QSignalSpy drives(&f.graph, &NodeGraph::drivesChanged);
+    QSignalSpy document(&f.graph, &NodeGraph::graphChanged);
+    const auto counts = [&] {
+        const QList<int> n{int(topology.count()), int(drives.count()), int(document.count())};
+        topology.clear();
+        drives.clear();
+        document.clear();
+        return n;
+    };
+
+    Drive *d = f.driveScale();
+    QCOMPARE(counts(), QList<int>({0, 1, 1}));
+    d->setProperty("loudest", 1.5);
+    QCOMPARE(counts(), QList<int>({0, 0, 1}));
+    QCOMPARE(f.target()->loudestOf("scale"), 1.5);
+    f.graph.removeDrive(f.transform, "scale");
+    QCOMPARE(counts(), QList<int>({0, 1, 1}));
+    QVERIFY(!f.target()->isDriven("scale"));
+
+    f.graph.removeDrive(f.transform, "scale"); // nothing there
+    QCOMPARE(counts(), QList<int>({0, 0, 0}));
+}
+
+void TestGraph::driveLinesJoinPairsOfNodes()
+{
+    DriveFixture f;
+    const int text = f.graph.addNode(QStringLiteral("text"), 0, 0);
+    QVERIFY(f.driveScale());
+    QVERIFY(f.graph.addDrive(f.separator, text, "posY"));
+    QVERIFY(f.graph.addDrive(f.separator, f.transform, "rotation"));
+
+    const QVariantList lines = f.graph.driveLines();
+    QCOMPARE(lines.size(), 2);
+    const QVariantMap first = lines.at(0).toMap();
+    QCOMPARE(first.value("fromId").toInt(), f.separator);
+    QCOMPARE(first.value("toId").toInt(), f.transform);
+    QCOMPARE(first.value("fromNode").value<Node *>(), f.graph.nodeById(f.separator));
+    QCOMPARE(first.value("toNode").value<Node *>(), f.target());
+    QCOMPARE(first.value("settings").toStringList(), QStringList({"scale", "rotation"}));
+    QCOMPARE(lines.at(1).toMap().value("settings").toStringList(), QStringList({"posY"}));
+}
+
+void TestGraph::aVolumeRangeMapsToAnAmount()
+{
+    DriveFixture f;
+    Drive *d = f.driveScale();
+    d->setProperty("quietAt", 0.30);
+    d->setProperty("loudAt", 0.80);
+    QCOMPARE(d->amountFor(0.10), 0.0);
+    QCOMPARE(d->amountFor(0.30), 0.0);
+    QCOMPARE(d->amountFor(0.55), 0.5);
+    QCOMPARE(d->amountFor(0.80), 1.0);
+    QCOMPARE(d->amountFor(0.95), 1.0);
+}
+
+void TestGraph::aRangeWithNoWidthIsASwitch()
+{
+    DriveFixture f;
+    Drive *d = f.driveScale();
+    d->setProperty("quietAt", 0.5);
+    d->setProperty("loudAt", 0.5);
+    QCOMPARE(d->amountFor(0.49), 0.0);
+    QCOMPARE(d->amountFor(0.50), 1.0);
+
+    // Back to front, as only a hand-edited file can say.
+    d->setProperty("quietAt", 0.9);
+    QCOMPARE(d->amountFor(0.49), 0.0);
+    QCOMPARE(d->amountFor(0.50), 1.0);
 }
 
 QTEST_MAIN(TestGraph)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Drive.h"
 #include "Node.h"
 #include "RenderList.h"
 
@@ -7,6 +8,7 @@
 #include <QQmlEngine>
 #include <QVariantList>
 #include <QVector>
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -37,6 +39,10 @@ class NodeGraph : public QAbstractListModel
     /// Every edge, for the editor's edge Repeater. Re-emits on topologyChanged
     /// only, so edges rebuild on a rewire and never on a drag.
     Q_PROPERTY(QVariantList connections READ connections NOTIFY topologyChanged)
+    /// The dashed lines: one per pair of nodes joined by any number of drives, as
+    /// [{ fromId, toId, fromNode, toNode, settings }]. Not on a drive's own numbers
+    /// changing, or the lines would be rebuilt sixty times a second under a drag.
+    Q_PROPERTY(QVariantList driveLines READ driveLines NOTIFY drivesChanged)
 
 public:
     enum Roles
@@ -74,6 +80,29 @@ public:
     /// way to lose an afternoon.
     Q_INVOKABLE bool link(int fromId, int toId, const QString &toPort);
     Q_INVOKABLE void unlink(int toId, const QString &toPort);
+
+    // ----------------------------------------------------------------- drives
+    //
+    // A drive makes one setting follow the volume of one audio source. It is not an
+    // edge: it takes up no port, and it says nothing about what is drawn over what.
+    //
+    // It always runs from an audio node to one that is not, so no chain of them can
+    // come back round and there is no cycle check to get wrong.
+
+    /// Is this a setting a drive could move at all? See Node::drivableSettings.
+    Q_INVOKABLE bool isDrivable(int nodeId, const QString &setting) const;
+    Q_INVOKABLE bool canDrive(int sourceId, int targetId, const QString &setting) const;
+    /// Is there a track at the far end of this source's wires? Without one it is silent.
+    Q_INVOKABLE bool hasAudio(int sourceId) const;
+    /// Make `setting` follow `sourceId`, or null if it cannot. A setting has one drive at
+    /// most, so on one that is driven already this changes the source and keeps the
+    /// numbers.
+    Q_INVOKABLE mv::Drive *addDrive(int sourceId, int targetId, const QString &setting);
+    Q_INVOKABLE void removeDrive(int targetId, const QString &setting);
+    Q_INVOKABLE mv::Drive *driveFor(int targetId, const QString &setting) const;
+
+    const QVector<Drive *> &drives() const { return m_drives; }
+    QVariantList driveLines() const;
 
     Q_INVOKABLE mv::Node *nodeById(int id) const;
     /// The node at model row `row`, or nullptr. For QML code that has to sweep
@@ -147,6 +176,10 @@ Q_SIGNALS:
     /// whether the editor feels good or broken.
     void topologyChanged();
 
+    /// A drive was added, removed or given another source. Not topologyChanged: what is
+    /// drawn, and in what order, is the same with it as without.
+    void drivesChanged();
+
     /// Anything at all, including a property edit. The document is dirty; Project
     /// listens to this. Moving a node IS an edit, so a drag belongs here.
     void graphChanged();
@@ -154,11 +187,15 @@ Q_SIGNALS:
 private:
     void adoptNode(Node *node);
     void clearNodes();
+    /// Removes the drives `doomed` picks out, without a signal, and says whether there
+    /// were any. Their settings go back to following themselves.
+    bool dropDrives(const std::function<bool(const Drive *)> &doomed);
     /// True if `target` can be reached by walking inputs upstream from `from`.
     static bool reachesUpstream(const Node *from, const Node *target,
                                 QSet<const Node *> &seen);
 
     QVector<Node *> m_nodes;
+    QVector<Drive *> m_drives;
     std::unique_ptr<RenderList> m_renderList;
     int m_selectedNodeId = 0;
 

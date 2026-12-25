@@ -1,6 +1,6 @@
 # 4 · Graph rules — ports, linking, cycles, deletion
 
-**Sources:** `src/document/NodePorts.h`, `src/document/NodePorts.cpp`, `src/document/NodeGraph.h`, `src/document/NodeGraph.cpp`, `src/document/Node.cpp`, `tests/tst_graph.cpp`
+**Sources:** `src/document/NodePorts.h`, `src/document/NodePorts.cpp`, `src/document/NodeGraph.h`, `src/document/NodeGraph.cpp`, `src/document/Node.cpp`, `src/document/Drive.h`, `src/document/Drive.cpp`, `tests/tst_graph.cpp`
 
 Everything that decides what may connect to what, and what happens when the graph
 changes.
@@ -159,20 +159,47 @@ rather than build one.
 
 ---
 
+## Drives
+
+A **drive** makes one setting follow the volume of one audio source. The screen calls it a
+*link*; the code cannot, because `NodeGraph::link()` plugs in a wire. It is not an edge: it
+takes no port, and it changes nothing about what is drawn over what.
+
+`canDrive(sourceId, targetId, setting)` asks two things:
+
+1. **The source is an `AudioSourceNode`.** Nothing else has a volume.
+2. **The target has that drivable setting** — `Node::drivableSettings()`, every decimal
+   property a non-audio type adds to `Node`. An audio node has none, by rule.
+
+**So a loop is impossible and there is no guard for one.** Every drive runs from an audio node
+to a node that is not one, and nothing runs back.
+
+| Situation | Result |
+|---|---|
+| A new drive | `loudest` starts at the setting's own value, so it moves nothing yet |
+| `addDrive` on a setting that is already driven | the same drive, with a new source and its numbers kept |
+| Either node is deleted | the drive goes with it, and the setting is handed back |
+| The source is renamed | nothing; drives hold ids, not names |
+| `loudAt` not above `quietAt` | a switch at `loudAt` |
+
+---
+
 ## The deletion cascade
 
 `NodeGraph.cpp:186-221`, in order:
 
 1. `canRemove` gate — the node exists **and** is not `essential`.
-2. **Break every incoming edge first** — a nested sweep over all nodes × all ports,
+2. **Drop its drives**, from either end, while both nodes are still there to be told.
+   `drivesChanged` if there were any.
+3. **Break every incoming edge first** — a nested sweep over all nodes × all ports,
    nulling any pointer equal to the victim, "so nothing downstream is left holding a
    pointer to a deleted node".
-3. `beginRemoveRows` / `removeAt` / `endRemoveRows`.
-4. `disconnect(victim, …)` **then** `victim->deleteLater()`. Order matters:
+4. `beginRemoveRows` / `removeAt` / `endRemoveRows`.
+5. `disconnect(victim, …)` **then** `victim->deleteLater()`. Order matters:
    `deleteLater` so a QML binding still evaluating this node survives the turn;
    disconnect first "or its dying property writes would re-dirty the document".
-5. Clear the selection if the victim was selected.
-6. Emit `countChanged`, `topologyChanged`, `graphChanged`.
+6. Clear the selection if the victim was selected.
+7. Emit `countChanged`, `topologyChanged`, `graphChanged`.
 
 The victim's id is **never recycled** — `m_nextNodeId` is monotone and is reset only by a
 document load, which re-derives it from the loaded maximum.
@@ -180,14 +207,18 @@ document load, which re-derives it from the loaded maximum.
 
 ---
 
-## The two signals
+## The signals
 
 This is the most load-bearing line of design in the class.
 
 | Signal | Emitted for | Listener |
 |---|---|---|
 | `topologyChanged` | nodes or edges added/removed | **`RenderList::rebuild` — and nothing else** |
+| `drivesChanged` | a drive added, removed or given another source | `driveLines`, and the inspector's rows |
 | `graphChanged` | anything at all, including a property edit or a drag | `Project::setModified(true)` |
+
+Editing a drive's numbers is `graphChanged` alone, so the dashed lines are not rebuilt under a
+drag. A **live value** is none of the three: it is not an edit, and it arrives every frame.
 
 From `NodeGraph.h:142-152`:
 
@@ -271,6 +302,7 @@ would land level with the separator".
 | `removeNode` / `canRemove` | `Delete` shortcut |
 | `canLink` / `link` / `unlink` | drag-to-connect |
 | `nodeById` / `nodeAt(row)` | card lookup, port hit test |
+| `canDrive` / `addDrive` / `removeDrive` / `driveFor` / `isDrivable` / `hasAudio` | the inspector's link button and rows |
 | `portsFor(typeId)` | `NodeCard` port layout |
 | `outputKindFor(typeId)` | `PortDot` |
 | `creatableTypes()` | add menu model (everything not `essential`) |
@@ -302,6 +334,11 @@ Model roles: `nodeObject`, `name`, `typeId`, `layerVisible`.
 | `unconnectedSeparatorsAreNotAnalyzed` | `audioRoot` is the liveness predicate |
 | `chainedSeparatorsBothResolveToTheSameAudioRoot` | chained separators do not cascade |
 | `renderListIgnoresPropertyChanges` | the topology/graph signal split |
+| `onlyThePictureCanBeDriven` | the exact settings a drive may move |
+| `audioSettingsCannotBeDriven` | `canDrive` and `addDrive` agree |
+| `aSettingHasOneDrive` | a second source replaces the first and keeps the numbers |
+| `deletingEitherEndRemovesTheDrive` | no drive outlives a node; the setting is handed back |
+| `drivesAreNotTopology` | which signal each kind of change sends |
 
 ---
 

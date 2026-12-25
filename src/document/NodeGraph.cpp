@@ -193,6 +193,14 @@ bool NodeGraph::removeNode(int nodeId)
     if (row < 0)
         return false;
 
+    // Its drives go while both of their nodes are still here, so that a setting it was
+    // driving is handed back.
+    const bool droppedDrives = dropDrives([nodeId](const Drive *drive) {
+        return drive->sourceId() == nodeId || drive->targetId() == nodeId;
+    });
+    if (droppedDrives)
+        Q_EMIT drivesChanged();
+
     // Break every edge into the victim first, so nothing downstream is left
     // holding a pointer to a deleted node.
     for (Node *node : m_nodes) {
@@ -304,6 +312,123 @@ void NodeGraph::unlink(int toId, const QString &toPort)
     to->setInput(port, nullptr);
     Q_EMIT topologyChanged();
     Q_EMIT graphChanged();
+}
+
+// ------------------------------------------------------------------- drives
+
+bool NodeGraph::isDrivable(int nodeId, const QString &setting) const
+{
+    const Node *node = nodeById(nodeId);
+    return node && node->drivableSettings().contains(setting);
+}
+
+bool NodeGraph::canDrive(int sourceId, int targetId, const QString &setting) const
+{
+    return qobject_cast<AudioSourceNode *>(nodeById(sourceId)) && isDrivable(targetId, setting);
+}
+
+bool NodeGraph::hasAudio(int sourceId) const
+{
+    const auto *source = qobject_cast<AudioSourceNode *>(nodeById(sourceId));
+    return source && source->audioRoot();
+}
+
+Drive *NodeGraph::driveFor(int targetId, const QString &setting) const
+{
+    for (Drive *drive : m_drives) {
+        if (drive->targetId() == targetId && drive->setting() == setting)
+            return drive;
+    }
+    return nullptr;
+}
+
+Drive *NodeGraph::addDrive(int sourceId, int targetId, const QString &setting)
+{
+    if (!canDrive(sourceId, targetId, setting))
+        return nullptr;
+
+    Drive *drive = driveFor(targetId, setting);
+    if (drive && drive->sourceId() == sourceId)
+        return drive;
+
+    if (drive) {
+        drive->setSourceId(sourceId);
+    } else {
+        // Loudest starts where quiet is, so linking alone moves nothing. How far it goes
+        // is the creator's to say, not ours to guess.
+        Node *target = nodeById(targetId);
+        const qreal value = target->loudestOf(setting);
+        drive = new Drive(sourceId, targetId, setting, value, this);
+        QQmlEngine::setObjectOwnership(drive, QQmlEngine::CppOwnership);
+        m_drives.append(drive);
+        target->setDriven(setting, value);
+
+        connect(drive, &Drive::changed, this, [this, drive] {
+            if (Node *node = nodeById(drive->targetId()))
+                node->setDriven(drive->setting(), drive->loudest());
+            Q_EMIT graphChanged();
+        });
+    }
+
+    Q_EMIT drivesChanged();
+    Q_EMIT graphChanged();
+    return drive;
+}
+
+void NodeGraph::removeDrive(int targetId, const QString &setting)
+{
+    const Drive *victim = driveFor(targetId, setting);
+    if (!dropDrives([victim](const Drive *drive) { return drive == victim; }))
+        return;
+    Q_EMIT drivesChanged();
+    Q_EMIT graphChanged();
+}
+
+bool NodeGraph::dropDrives(const std::function<bool(const Drive *)> &doomed)
+{
+    // Out of the list before anything hears of it, as in clearNodes: handing a setting back
+    // runs bindings, and those may go on to ask for the drives.
+    QVector<Drive *> kept;
+    QVector<Drive *> dropped;
+    for (Drive *drive : std::as_const(m_drives))
+        (doomed(drive) ? dropped : kept).append(drive);
+    m_drives = kept;
+
+    for (Drive *drive : std::as_const(dropped)) {
+        if (Node *target = nodeById(drive->targetId()))
+            target->clearDriven(drive->setting());
+        // Like a node: later, because a binding may be in the middle of reading it.
+        disconnect(drive, nullptr, this, nullptr);
+        drive->deleteLater();
+    }
+    return !dropped.isEmpty();
+}
+
+QVariantList NodeGraph::driveLines() const
+{
+    // In the order the drives were made, so that adding one does not reshuffle the rest.
+    QVector<std::pair<int, int>> pairs;
+    QHash<std::pair<int, int>, QStringList> settings;
+    for (const Drive *drive : m_drives) {
+        const std::pair<int, int> pair(drive->sourceId(), drive->targetId());
+        if (!settings.contains(pair))
+            pairs.append(pair);
+        settings[pair].append(drive->setting());
+    }
+
+    QVariantList result;
+    for (const auto &pair : std::as_const(pairs)) {
+        QVariantMap line;
+        line.insert(QStringLiteral("fromId"), pair.first);
+        line.insert(QStringLiteral("toId"), pair.second);
+        // The objects as well, for the same reason `connections` carries them: the line's
+        // geometry follows a drag through graphX and graphY.
+        line.insert(QStringLiteral("fromNode"), QVariant::fromValue(nodeById(pair.first)));
+        line.insert(QStringLiteral("toNode"), QVariant::fromValue(nodeById(pair.second)));
+        line.insert(QStringLiteral("settings"), settings.value(pair));
+        result.append(line);
+    }
+    return result;
 }
 
 // ------------------------------------------------------------------ querying
@@ -461,6 +586,8 @@ QVariant NodeGraph::defaultValue(const QString &typeId, const QString &property)
 
 void NodeGraph::clearNodes()
 {
+    dropDrives([](const Drive *) { return true; });
+
     // Out of the graph first, deleted second. A dying QObject has every QML binding that
     // read it run again there and then, and one that goes on to read `connections` would
     // otherwise walk a list of nodes that are half gone. Same reason for the inputs: the
@@ -537,6 +664,7 @@ void NodeGraph::resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge>
     Q_EMIT countChanged();
     Q_EMIT selectionChanged();
     Q_EMIT topologyChanged();
+    Q_EMIT drivesChanged();
     Q_EMIT graphChanged();
 }
 
