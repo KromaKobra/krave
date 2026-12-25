@@ -100,11 +100,14 @@ Item {
         // itself directly, and a Loader is the supported way to tie the knot.
         source: "BlurChain.qml"
         onLoaded: {
+            // The depth first. A level that has the list but not its depth takes
+            // itself for the outermost, finds a level still to load inside it and
+            // loads it on the spot -- and so does that one, until the stack is gone.
+            item.depth = chain.depth + 1
             // Qt.binding, not assignment: the enclosing list is handed to the
             // delegate after construction, so a plain copy taken here would be
             // whatever the list was at load time.
             item.effects = Qt.binding(() => chain.effects)
-            item.depth = chain.depth + 1
         }
     }
 

@@ -24,7 +24,7 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 | `tst_graph` | `krave_document` | `offscreen` | 46 |
 | `tst_project` | `krave_document` | `offscreen` | 21 |
 | `tst_session` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 6 |
-| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 7 |
+| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 8 |
 | `tst_ui` | `krave_gui` | `offscreen` | 25 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
@@ -130,7 +130,7 @@ Links: `drivesRoundTrip`, `savingMidBeatWritesTheQuietValue`, `version3FilesStil
 `roundTrip`, `missingFileLoadsDefaults`, `malformedFileLoadsDefaults`,
 `unknownVersionIsIgnored`, `loadIsNotAnEdit`, `volumeIsClamped`.
 
-### `tst_canvas` — 7 cases
+### `tst_canvas` — 8 cases
 
 `drawsEveryVisualNodeByItself` loads the canvas in a program with **no Quilt and no editor in
 it**. That is the test: a file in `gui/canvas/` that imports either cannot load there, though
@@ -142,8 +142,9 @@ value. **`everyDrivableSettingMovesThePicture`** draws each one, moves only its 
 expects the picture to change; it **skips without a display**, since the blurs are shaders.
 
 Beside them: `aLiveValueMovesThePicture`, `scaleMultipliesBothAxes`, `aDrivenImageDecodesOnce` (a
-pulsing image must not reload its file on every beat), and `aDeletedNodeIsNotRead` (what a
-binding sees between the nodes going and the layers following).
+pulsing image must not reload its file on every beat), `stackedBlursNestOneLevelEach` (`BlurChain`
+loads itself, and must know when to stop), and `aDeletedNodeIsNotRead` (what a binding sees
+between the nodes going and the layers following).
 
 ### `tst_ui` — 25 cases
 

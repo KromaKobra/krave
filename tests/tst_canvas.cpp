@@ -113,6 +113,7 @@ private Q_SLOTS:
 
     void drawsEveryVisualNodeByItself();
     void scaleMultipliesBothAxes();
+    void stackedBlursNestOneLevelEach();
     void everyDrivableSettingIsReadLive();
     void everyDrivableSettingMovesThePicture_data();
     void everyDrivableSettingMovesThePicture();
@@ -187,6 +188,41 @@ void TestCanvas::scaleMultipliesBothAxes()
     QCOMPARE(matrix.value<QMatrix4x4>()(0, 0), 3.0f);
     QCOMPARE(matrix.value<QMatrix4x4>()(1, 1), 1.5f);
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::stackedBlursNestOneLevelEach()
+{
+    // BlurChain loads itself, so a level that is unsure of its depth loads another, and that
+    // one another, until the engine runs out of stack. Three, so that a level which was itself
+    // loaded has one to load too.
+    NodeGraph graph;
+    graph.resetNodes({NodeGraph::createNode(QStringLiteral("output"), 1),
+                      NodeGraph::createNode(QStringLiteral("audio"), 2),
+                      NodeGraph::createNode(QStringLiteral("blur"), 3),
+                      NodeGraph::createNode(QStringLiteral("blur"), 4),
+                      NodeGraph::createNode(QStringLiteral("blur"), 5),
+                      NodeGraph::createNode(QStringLiteral("background"), 6)},
+                     {{6, 3, QStringLiteral("visual")},
+                      {3, 4, QStringLiteral("visual")},
+                      {4, 5, QStringLiteral("visual")},
+                      {5, 1, QStringLiteral("visual")}});
+
+    QQmlEngine engine;
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+
+    // Up from the layer itself, so what is found is what it is drawn through.
+    const auto *box = frameAt(canvas.get(), 0)->property("box").value<QQuickItem *>();
+    QVERIFY(box);
+    QList<int> passedThrough;
+    for (const QQuickItem *item = box->parentItem(); item; item = item->parentItem()) {
+        if (!item->property("effects").isValid())
+            continue; // not a BlurChain
+        const auto *node = item->property("node").value<Node *>();
+        passedThrough << (node ? node->nodeId() : 0);
+    }
+    QCOMPARE(passedThrough, (QList<int>{3, 4, 5})); // the first blur wired is the innermost
 }
 
 void TestCanvas::everyDrivableSettingIsReadLive()

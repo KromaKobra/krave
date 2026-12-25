@@ -80,7 +80,7 @@ reaching outward.
 
 ### 8 · A list handed to a delegate after construction must be captured with `Qt.binding`
 
-Copying it instead silently freezes the value (`BlurChain.qml:102-108`).
+Copying it instead silently freezes the value (`BlurChain.qml:107-110`).
 
 ---
 
