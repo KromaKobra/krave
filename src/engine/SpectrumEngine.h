@@ -1,6 +1,7 @@
 #pragma once
 
 #include <AudioBuffer.h>
+#include <DriveRunner.h>
 #include <SpectrumAnalyzer.h>
 
 #include <QElapsedTimer>
@@ -54,7 +55,9 @@ public Q_SLOTS:
     void resetState();
 
 Q_SIGNALS:
-    void analysed(const QVector<mv::AnalysisResult> &results);
+    /// `dt` comes back with the frame it was for, since the drives are smoothed on the
+    /// GUI thread and have to move by the same time the bands did.
+    void analysed(const QVector<mv::AnalysisResult> &results, double dt);
 
 private:
     AudioBuffer m_buffer;
@@ -90,7 +93,7 @@ public:
     /// Called each tick with the current playback position.
     void setTimeSource(std::function<double()> source) { m_timeSource = std::move(source); }
 
-    /// Clear all smoothing envelopes, e.g. after a seek.
+    /// Clear all smoothing envelopes, the drives' included, e.g. after a seek.
     void reset();
 
     /// Synchronous analysis for export, using a private analyzer set so it never
@@ -105,7 +108,10 @@ Q_SIGNALS:
 
 private:
     QVector<AnalysisRequest> collectRequests() const;
-    void applyResults(const QVector<AnalysisResult> &results);
+    /// Hands the frame to the nodes and then moves the drives on, with the smoothing of
+    /// whichever run this is.
+    void applyResults(const QVector<AnalysisResult> &results, DriveRunner &drives, double dt);
+    void resetPreviewDrives();
     void tick();
 
     NodeGraph *m_graph = nullptr;
@@ -114,11 +120,15 @@ private:
     QThread m_thread;
     SpectrumWorker *m_worker;          ///< lives on m_thread (preview)
     SpectrumWorker m_exportWorker;     ///< used synchronously on the caller's thread
+    DriveRunner m_previewDrives;
+    DriveRunner m_exportDrives;
 
     QTimer m_timer;
     QElapsedTimer m_clock;
     qint64 m_lastTickNs = 0;
     bool m_inFlight = false;
+    /// The frame in flight was asked for before a reset. There is never more than one.
+    bool m_inFlightIsStale = false;
 
     std::function<double()> m_timeSource;
 };

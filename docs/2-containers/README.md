@@ -128,8 +128,8 @@ sequenceDiagram
     T2-->>T1: progress() — queued
     T2-->>T1: QFutureWatcher::finished → decoded(buffer)
     T1->>T3: setBuffer / requestAnalysis — queued invokeMethod
-    T3-->>T1: analysed(results) — queued
-    T1->>T1: applyResults → writes bands into Node objects
+    T3-->>T1: analysed(results, dt) — queued
+    T1->>T1: applyResults → writes bands into Node objects, then moves the drives on
     T5->>T5: pulls PcmCursorDevice::readData()
     T5-->>T1: playbackFinished — explicitly QueuedConnection
 ```
@@ -173,7 +173,7 @@ and carries no comment. Flagged in
 `ExportController` calls `SpectrumEngine::renderFrameSync()`, which invokes a **separate**
 export worker synchronously on the calling thread. So the export analyzers are touched
 only by T1 while the preview analyzers are touched only by T3, and the two sets never
-meet. Nothing crosses a thread boundary in the export path.
+meet. The drives' smoothing is in two sets as well, though both of those live on T1. Nothing crosses a thread boundary in the export path.
 
 ---
 

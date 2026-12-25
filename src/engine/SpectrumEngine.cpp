@@ -2,6 +2,7 @@
 #include "NodeGraph.h"
 
 #include <QMetaObject>
+#include <utility>
 
 namespace mv {
 
@@ -48,7 +49,7 @@ void SpectrumWorker::setBuffer(const mv::AudioBuffer &buffer)
 void SpectrumWorker::requestAnalysis(double timeSeconds, double dt,
                                      const QVector<mv::AnalysisRequest> &requests)
 {
-    Q_EMIT analysed(analyze(m_buffer, timeSeconds, dt, requests));
+    Q_EMIT analysed(analyze(m_buffer, timeSeconds, dt, requests), dt);
 }
 
 void SpectrumWorker::resetState()
@@ -69,9 +70,12 @@ SpectrumEngine::SpectrumEngine(QObject *parent)
 
     m_worker->moveToThread(&m_thread);
     connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
-    connect(m_worker, &SpectrumWorker::analysed, this, [this](const QVector<AnalysisResult> &r) {
+    connect(m_worker, &SpectrumWorker::analysed, this,
+            [this](const QVector<AnalysisResult> &r, double dt) {
         m_inFlight = false;
-        applyResults(r);
+        if (std::exchange(m_inFlightIsStale, false))
+            return;
+        applyResults(r, m_previewDrives, dt);
         Q_EMIT frameApplied();
     });
     m_thread.start();
@@ -98,6 +102,7 @@ void SpectrumEngine::setBuffer(const AudioBuffer &buffer)
     QMetaObject::invokeMethod(m_worker, "setBuffer", Qt::QueuedConnection,
                               Q_ARG(mv::AudioBuffer, buffer));
     m_exportWorker.setBuffer(buffer);
+    resetPreviewDrives();
 }
 
 void SpectrumEngine::start()
@@ -120,11 +125,22 @@ void SpectrumEngine::stop()
 void SpectrumEngine::reset()
 {
     QMetaObject::invokeMethod(m_worker, "resetState", Qt::QueuedConnection);
+    resetPreviewDrives();
+}
+
+void SpectrumEngine::resetPreviewDrives()
+{
+    m_previewDrives.reset();
+    // The worker takes its reset in turn, after any frame it is already on. Out here that
+    // frame is still to come, and one loud frame from the old position is enough to start a
+    // link with a long fall all over again.
+    m_inFlightIsStale = m_inFlight;
 }
 
 void SpectrumEngine::resetExportState()
 {
     m_exportWorker.resetState();
+    m_exportDrives.reset();
 }
 
 QVector<AnalysisRequest> SpectrumEngine::collectRequests() const
@@ -149,7 +165,8 @@ QVector<AnalysisRequest> SpectrumEngine::collectRequests() const
     return requests;
 }
 
-void SpectrumEngine::applyResults(const QVector<AnalysisResult> &results)
+void SpectrumEngine::applyResults(const QVector<AnalysisResult> &results, DriveRunner &drives,
+                                  double dt)
 {
     if (!m_graph)
         return;
@@ -179,17 +196,25 @@ void SpectrumEngine::applyResults(const QVector<AnalysisResult> &results)
         else
             spectrum->clearFrame();
     }
+
+    // Last, once every source has this frame's volume.
+    drives.advance(*m_graph, dt);
 }
 
 void SpectrumEngine::tick()
 {
+    // Skip a tick rather than queueing up work the worker cannot keep up with.
+    //
+    // Before the clock is read, so that the time skipped is part of the next frame's dt.
+    // Read first, it was lost, and everything smoothed ran slow for as long as the worker
+    // was behind -- which an export never is, so the two would not match. No test pins the
+    // order: it takes a worker that stalls.
+    if (m_inFlight)
+        return;
+
     const qint64 nowNs = m_clock.nsecsElapsed();
     const double dt = double(nowNs - m_lastTickNs) / 1e9;
     m_lastTickNs = nowNs;
-
-    // Skip a tick rather than queueing up work the worker cannot keep up with.
-    if (m_inFlight)
-        return;
 
     const QVector<AnalysisRequest> requests = collectRequests();
     if (requests.isEmpty())
@@ -205,7 +230,8 @@ void SpectrumEngine::tick()
 
 void SpectrumEngine::renderFrameSync(double timeSeconds, double dt)
 {
-    applyResults(m_exportWorker.analyze(m_buffer, timeSeconds, dt, collectRequests()));
+    applyResults(m_exportWorker.analyze(m_buffer, timeSeconds, dt, collectRequests()),
+                 m_exportDrives, dt);
 }
 
 } // namespace mv

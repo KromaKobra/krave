@@ -219,6 +219,8 @@ class AudioSourceNode : public Node
     Q_OBJECT
 
     Q_PROPERTY(QList<qreal> bands READ bands NOTIFY bandsChanged)
+    /// How loud this source is, 0..1: the average of its bands. What a Drive follows.
+    Q_PROPERTY(qreal level READ level NOTIFY bandsChanged)
 
 public:
     explicit AudioSourceNode(QObject *parent = nullptr);
@@ -232,6 +234,10 @@ public:
 
     const SpectrumFrame &frame() const { return m_frame; }
     const QList<qreal> &bands() const { return m_bands; }
+
+    /// Bands below the lowest frequency the window can resolve are left out. They all
+    /// repeat the first real one, so on a narrow bass range they would outvote it.
+    qreal level() const;
 
     /// Walk the audio-input chain to the node that owns the PCM.
     ///
@@ -249,14 +255,12 @@ protected:
 
 /// The track itself, as a one-band analysis over the full frequency range.
 ///
-/// Deliberately exposes `level` and NOT bass/mid/treble: with a single band the
-/// centre frequency lands in exactly one of those three buckets and the other two
-/// read 0.0, which would be a trap rather than an API.
+/// Deliberately exposes only the `level` every source has and NOT bass/mid/treble: with
+/// a single band the centre frequency lands in exactly one of those three buckets and
+/// the other two read 0.0, which would be a trap rather than an API.
 class AudioNode : public AudioSourceNode
 {
     Q_OBJECT
-
-    Q_PROPERTY(qreal level READ level NOTIFY bandsChanged)
 
 public:
     explicit AudioNode(QObject *parent = nullptr);
@@ -264,13 +268,6 @@ public:
     QString typeId() const override { return QStringLiteral("audio"); }
 
     SpectrumParams analysisParams() const override;
-    void applyFrame(const SpectrumFrame &frame) override;
-
-    /// Overall loudness, 0..1.
-    qreal level() const { return m_level; }
-
-private:
-    qreal m_level = 0.0;
 };
 
 /// Conditions the audio into the numbers the spectrum nodes actually draw.

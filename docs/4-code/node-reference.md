@@ -111,6 +111,7 @@ All geometry is normalized 0..1 so a project renders identically at 1280×720 pr
 | Property | Type | Access | Notes |
 |---|---|---|---|
 | `bands` | `QList<qreal>` | read-only | Live analysis output. Not serialized. |
+| `level` | `qreal` | read-only | Volume 0..1: the average of the bands from `activeFrom` up. What a drive follows. |
 
 Key method: `audioRoot()` walks the `audio` input chain back to the `AudioNode` holding
 the PCM, with its own cycle guard. `nullptr` means "not plugged into anything", which is
@@ -124,15 +125,11 @@ how `SpectrumEngine` knows to skip the source entirely.
 `src/document/Node.h:200-219`. **Essential** — exactly one exists, cannot be created or
 deleted. The track itself, as a one-band analysis over the full range.
 
-| Property | Type | Access | Notes |
-|---|---|---|---|
-| `level` | `qreal` | read-only | Overall loudness 0..1 — literally band 0. |
-
 **It has no settable properties at all** beyond `name`/`graphX`/`graphY`. Its analysis
 parameters are fixed in `Node.cpp:144-157`: `bandCount 1`, `20 Hz … 20 kHz`, Decibel,
 `attackTau 0.01`, `decayTau 0.15`, `bandNormalization 0.0`.
 
-It deliberately exposes `level` and **not** `bass`/`mid`/`treble`: with a single band the
+With one band, its `level` is that band: the overall loudness. It deliberately exposes that and **not** `bass`/`mid`/`treble`: with a single band the
 centre frequency lands in exactly one of those three buckets and the other two read 0.0,
 "which would be a trap rather than an API".
 

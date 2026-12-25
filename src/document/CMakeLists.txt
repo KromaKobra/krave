@@ -8,6 +8,7 @@
 # builds and tests headless.
 add_library(krave_document STATIC
     Drive.h            Drive.cpp
+    DriveRunner.h      DriveRunner.cpp
     Node.h             Node.cpp
     NodeGraph.h        NodeGraph.cpp
     NodePorts.h        NodePorts.cpp

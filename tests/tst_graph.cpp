@@ -1,3 +1,4 @@
+#include "DriveRunner.h"
 #include "NodeGraph.h"
 #include "NodePorts.h"
 
@@ -80,6 +81,14 @@ private Q_SLOTS:
     void driveLinesJoinPairsOfNodes();
     void aVolumeRangeMapsToAnAmount();
     void aRangeWithNoWidthIsASwitch();
+
+    // ---- running them
+    void levelIsTheAverageOfTheBandsThatMeanSomething();
+    void aDriveMovesItsSettingBetweenItsEnds();
+    void anUnwiredSourceIsSilent();
+    void driveSmoothingIsFrameRateIndependent();
+    void aNegativeTimeIsInstant();
+    void resettingDropsWhatWasBuiltUp();
 };
 
 // ------------------------------------------------------------- the port table
@@ -986,7 +995,31 @@ struct DriveFixture
     }
     Node *target() const { return graph.nodeById(transform); }
     Drive *driveScale() { return graph.addDrive(separator, transform, QStringLiteral("scale")); }
+
+    /// One analysed frame from the separator, as the engine would hand it over.
+    void hear(const QVector<float> &bands, int activeFrom = 0)
+    {
+        SpectrumFrame frame;
+        frame.bands = bands;
+        frame.activeFrom = activeFrom;
+        source()->applyFrame(frame);
+    }
+    AudioSourceNode *source() const
+    {
+        return qobject_cast<AudioSourceNode *>(graph.nodeById(separator));
+    }
+    double liveScale() const
+    {
+        return target()->live()->value(QStringLiteral("scale")).toDouble();
+    }
 };
+
+/// Bands are floats and settings doubles, so a value that has been through a band is only
+/// good to seven digits.
+bool close(double a, double b)
+{
+    return qAbs(a - b) < 1e-6;
+}
 
 } // namespace
 
@@ -1169,6 +1202,131 @@ void TestGraph::aRangeWithNoWidthIsASwitch()
     d->setProperty("quietAt", 0.9);
     QCOMPARE(d->amountFor(0.49), 0.0);
     QCOMPARE(d->amountFor(0.50), 1.0);
+}
+
+// ------------------------------------------------------------- running drives
+
+void TestGraph::levelIsTheAverageOfTheBandsThatMeanSomething()
+{
+    DriveFixture f;
+    QCOMPARE(f.source()->level(), 0.0); // nothing heard yet
+
+    // Bands under the lowest frequency the window can resolve all repeat the first real
+    // bin. Counted, they would drown out the ones that mean something.
+    f.hear({1.0f, 1.0f, 0.5f, 0.3f}, 2);
+    QVERIFY2(close(f.source()->level(), 0.4), qPrintable(QString::number(f.source()->level())));
+    f.hear({1.0f, 1.0f, 0.5f, 0.3f}, 4);
+    QCOMPARE(f.source()->level(), 0.0);
+}
+
+void TestGraph::aDriveMovesItsSettingBetweenItsEnds()
+{
+    DriveFixture f;
+    Drive *d = f.driveScale();
+    d->setProperty("loudest", 1.12);
+    d->setProperty("quietAt", 0.30);
+    d->setProperty("loudAt", 0.80);
+
+    DriveRunner runner;
+    const struct
+    {
+        float volume;
+        double scale;
+    } steps[] = {{0.1f, 1.0}, {0.30f, 1.0}, {0.55f, 1.06}, {0.80f, 1.12}, {1.0f, 1.12}};
+    for (const auto &step : steps) {
+        f.hear({step.volume});
+        runner.advance(f.graph, 1.0 / 60.0);
+        QVERIFY2(close(f.liveScale(), step.scale), qPrintable(QString::number(f.liveScale())));
+    }
+    QCOMPARE(f.target()->property("scale").toReal(), 1.0);
+
+    // Loudest under quiet is a shrink, not a mistake.
+    d->setProperty("loudest", 0.8);
+    runner.advance(f.graph, 1.0 / 60.0);
+    QVERIFY2(close(f.liveScale(), 0.8), qPrintable(QString::number(f.liveScale())));
+}
+
+void TestGraph::anUnwiredSourceIsSilent()
+{
+    // Its last frame stays in the node when the wire goes, and nothing will replace it.
+    DriveFixture f;
+    f.driveScale()->setProperty("loudest", 2.0);
+    DriveRunner runner;
+    f.hear({1.0f});
+    runner.advance(f.graph, 1.0 / 60.0);
+    QCOMPARE(f.liveScale(), 2.0);
+
+    f.graph.unlink(f.separator, QStringLiteral("audio"));
+    runner.advance(f.graph, 1.0 / 60.0);
+    QCOMPARE(f.liveScale(), 1.0);
+}
+
+void TestGraph::driveSmoothingIsFrameRateIndependent()
+{
+    // One loud frame, then half a second of silence with a 200 ms fall. A factor per frame
+    // instead of a time constant would fall twice as fast in the 60 fps run.
+    const auto fallFor = [](int fps) {
+        DriveFixture f;
+        Drive *d = f.driveScale();
+        d->setProperty("loudest", 2.0);
+        d->setProperty("fallMs", 200.0);
+        DriveRunner runner;
+        f.hear({1.0f});
+        runner.advance(f.graph, 1.0 / fps);
+        f.hear({0.0f});
+        for (int i = 0; i < fps / 2; ++i)
+            runner.advance(f.graph, 1.0 / fps);
+        return f.liveScale();
+    };
+    const double at60 = fallFor(60);
+    const double at30 = fallFor(30);
+    QVERIFY2(qAbs(at60 - at30) < 0.02, qPrintable(QStringLiteral("%1 %2").arg(at60).arg(at30)));
+    // Still falling, so two runs that ignore the time entirely cannot pass.
+    QVERIFY2(at60 > 1.02 && at60 < 1.2, qPrintable(QString::number(at60)));
+
+    // And the way up is its own setting.
+    DriveFixture f;
+    Drive *d = f.driveScale();
+    d->setProperty("loudest", 2.0);
+    d->setProperty("riseMs", 200.0);
+    DriveRunner runner;
+    f.hear({1.0f});
+    runner.advance(f.graph, 0.2);
+    QVERIFY2(qAbs(f.liveScale() - 1.632) < 0.001, qPrintable(QString::number(f.liveScale())));
+    f.hear({0.0f});
+    runner.advance(f.graph, 0.001);
+    QCOMPARE(f.liveScale(), 1.0);
+}
+
+void TestGraph::aNegativeTimeIsInstant()
+{
+    DriveFixture f;
+    Drive *d = f.driveScale();
+    d->setProperty("loudest", 2.0);
+    d->setProperty("fallMs", -50.0);
+    DriveRunner runner;
+    f.hear({1.0f});
+    runner.advance(f.graph, 1.0 / 60.0);
+    f.hear({0.0f});
+    runner.advance(f.graph, 1.0 / 60.0);
+    QCOMPARE(f.liveScale(), 1.0);
+}
+
+void TestGraph::resettingDropsWhatWasBuiltUp()
+{
+    DriveFixture f;
+    Drive *d = f.driveScale();
+    d->setProperty("loudest", 2.0);
+    d->setProperty("fallMs", 10000.0);
+    DriveRunner runner;
+    f.hear({1.0f});
+    runner.advance(f.graph, 1.0 / 60.0);
+    QCOMPARE(f.liveScale(), 2.0);
+
+    runner.reset();
+    f.hear({0.0f});
+    runner.advance(f.graph, 1.0 / 60.0);
+    QCOMPARE(f.liveScale(), 1.0);
 }
 
 QTEST_MAIN(TestGraph)

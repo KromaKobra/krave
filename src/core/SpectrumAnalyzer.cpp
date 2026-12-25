@@ -16,16 +16,14 @@ int nextPowerOfTwo(int n)
     return p;
 }
 
-/// Exponential blend factor for a given time constant and frame interval.
-/// Deriving it from dt is what keeps a 30 fps export looking like a 60 Hz preview.
+} // namespace
+
 float blendFactor(double tau, double dt)
 {
     if (tau <= 0.0)
         return 1.0f;
     return 1.0f - float(std::exp(-dt / tau));
 }
-
-} // namespace
 
 SpectrumAnalyzer::SpectrumAnalyzer()
 {

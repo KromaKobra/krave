@@ -8,6 +8,12 @@
 
 namespace mv {
 
+/// Exponential blend factor for a given time constant and frame interval, both in
+/// seconds. Deriving it from dt is what keeps a 30 fps export looking like a 60 Hz
+/// preview, so everything that smooths over time goes through this one function.
+/// A time constant of zero or less means no smoothing: 1.
+float blendFactor(double tau, double dt);
+
 /// How band magnitudes are shaped before they reach the visualizer.
 enum class ScalingCurve
 {

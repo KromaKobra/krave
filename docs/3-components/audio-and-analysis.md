@@ -1,6 +1,6 @@
 # 3 · Audio and analysis
 
-**Sources:** `src/core/AudioBuffer.*`, `src/core/AudioDecoder.*`, `src/core/Fft.*`, `src/core/SpectrumAnalyzer.*`, `src/core/FfmpegLocator.*`, `src/engine/AudioEngine.*`, `src/engine/SpectrumEngine.*`
+**Sources:** `src/core/AudioBuffer.*`, `src/core/AudioDecoder.*`, `src/core/Fft.*`, `src/core/SpectrumAnalyzer.*`, `src/core/FfmpegLocator.*`, `src/engine/AudioEngine.*`, `src/engine/SpectrumEngine.*`, `src/document/DriveRunner.*`
 
 Everything between a file on disk and a number a bar can be drawn from.
 
@@ -132,18 +132,19 @@ sequenceDiagram
     participant Q as QML canvas
 
     T->>SE: tick()
-    Note over SE: dt from QElapsedTimer, clamped to 0.25 s
     SE->>SE: if (m_inFlight) return — DROP, don't queue
+    Note over SE: dt from QElapsedTimer, clamped to 0.25 s
     SE->>SE: collectRequests() over liveAudioSources()
     SE->>W: requestAnalysis(time, dt, requests) — queued
     Note over W: one SpectrumAnalyzer per nodeId<br/>GC analyzers whose node is gone
-    W->>SE: analysed(results) — queued
+    W->>SE: analysed(results, dt) — queued
     SE->>N: applyResults → source->applyFrame(frame)
     SE->>N: fan out to each SpectrumNode via its audio input
-    N->>Q: bandsChanged → bindings re-evaluate
+    SE->>N: DriveRunner::advance → target->setLive(setting, value)
+    N->>Q: bandsChanged, live → bindings re-evaluate
 ```
 
-### Four decisions visible in that diagram
+### Five decisions visible in that diagram
 
 **One analysis per source, not per consumer.** `collectRequests` walks
 `NodeGraph::liveAudioSources()` — every `AudioSourceNode` whose `audioRoot()` resolves —
@@ -152,7 +153,12 @@ spectrum nodes on one separator cost one FFT.
 
 **Ticks are dropped, never queued.** `m_inFlight` is a plain `bool`, touched only on the
 GUI thread. A heavy separator on a slow machine analyses below 60 Hz while the UI stays
-responsive, rather than building a backlog.
+responsive, rather than building a backlog. The clock is read *after* that check, so the
+time a dropped tick covered is part of the next frame's `dt`.
+
+**A frame asked for before a reset is thrown away.** The worker takes `resetState` in turn,
+after any frame it is already on. That frame reaches the GUI thread after a seek, and one
+loud frame from the old position would start a link with a long fall all over again.
 
 **`dt` is clamped to 0.25 s.** A stalled GUI thread — a dialog, a file load — would
 otherwise deliver a multi-second `dt` and snap every envelope straight to its target.

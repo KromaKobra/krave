@@ -194,6 +194,17 @@ void AudioSourceNode::applyFrame(const SpectrumFrame &frame)
     Q_EMIT bandsChanged();
 }
 
+qreal AudioSourceNode::level() const
+{
+    qreal sum = 0.0;
+    int counted = 0;
+    for (int i = std::max(0, m_frame.activeFrom); i < m_bands.size(); ++i) {
+        sum += m_bands.at(i);
+        ++counted;
+    }
+    return counted ? sum / counted : 0.0;
+}
+
 const Node *AudioSourceNode::audioRoot() const
 {
     // The chain cannot be cyclic if it was built through NodeGraph::link, but a
@@ -241,12 +252,6 @@ SpectrumParams AudioNode::analysisParams() const
     p.decayTau = 0.15;
     p.bandNormalization = 0.0;
     return p;
-}
-
-void AudioNode::applyFrame(const SpectrumFrame &frame)
-{
-    AudioSourceNode::applyFrame(frame);
-    m_level = m_bands.isEmpty() ? 0.0 : m_bands.first();
 }
 
 // ------------------------------------------------------------- SeparatorNode

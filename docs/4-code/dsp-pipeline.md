@@ -1,6 +1,6 @@
 # 4 · The DSP pipeline
 
-**Sources:** `src/core/SpectrumAnalyzer.h`, `src/core/SpectrumAnalyzer.cpp`, `src/core/Fft.cpp`, `src/core/AudioBuffer.cpp`, `src/document/Node.cpp`
+**Sources:** `src/core/SpectrumAnalyzer.h`, `src/core/SpectrumAnalyzer.cpp`, `src/core/Fft.cpp`, `src/core/AudioBuffer.cpp`, `src/document/Node.cpp`, `src/document/DriveRunner.*`
 
 The order of operations **is** the behaviour, and no reader can infer it from the
 property list. This page states it exactly as the code performs it.
@@ -194,6 +194,28 @@ Those two boundaries are hard-coded.
 
 ---
 
+## After the bands: drives
+
+A drive makes a setting follow a source's volume. It runs on the GUI thread, in
+`DriveRunner::advance`, once `applyResults` has given every source its frame:
+
+```
+volume = source->audioRoot() ? source->level() : 0      level: mean of the bands from activeFrom up
+goal   = clamp((volume - quietAt) / (loudAt - quietAt), 0, 1)
+amount += (goal - amount) × blendFactor(goal > amount ? riseMs : fallMs, dt)
+live   = setting + (loudest - setting) × amount
+```
+
+- **It smooths the amount, not the value**, so moving either end of a link takes effect at once.
+- **`dt` comes back from the worker with the frame it was for**, so the drives and the bands
+  move by the same time.
+- **The preview has one runner and the exporter another**, as they do analyzers. They are
+  cleared in the same places.
+
+→ [graph-rules § Drives](graph-rules.md#drives)
+
+---
+
 ## `SeparatorNode` property → `SpectrumParams` field
 
 `Node.cpp:174-218` is the only real producer of `SpectrumParams`.
@@ -287,6 +309,9 @@ envelope is *still falling*, so the comparison cannot pass on two equally-broken
 | `bandNormalizationFlattensWithoutCrushingDynamics` | auto-gain lifts quiet bands without pinning them |
 | `matchesNaiveDft`, `sineLandsInOneBin`, `impulseGivesFlatSpectrum` | the transform itself |
 | `bufferReadMonoPadsEdges` | out-of-range frames read as silence |
+| `tst_graph::driveSmoothingIsFrameRateIndependent` | a link falls alike at 30 and 60 fps |
+| `tst_ui::aLinkMovesThePictureWithoutTouchingTheProject` | two exports of one passage are the same, and neither is an edit |
+| `tst_ui::seekingDropsTheFrameOnItsWay` | a frame from before a seek does not reach a drive after it |
 
 ---
 

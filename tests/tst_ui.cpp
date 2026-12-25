@@ -135,6 +135,16 @@ void writeTone(const QString &path, int seconds)
     wav.writeRawData(samples.constData(), int(samples.size()));
 }
 
+/// `seconds` of a 100 Hz tone, then as long again of silence.
+AudioBuffer toneThenSilence(int seconds)
+{
+    constexpr int rate = 48000;
+    QVector<float> samples(rate * seconds * 2, 0.0f);
+    for (int i = 0; i < rate * seconds; ++i)
+        samples[i] = float(0.5 * std::sin(2 * M_PI * 100 * double(i) / rate));
+    return AudioBuffer(samples, rate, 1);
+}
+
 } // namespace
 
 #define NO_QML_WARNINGS()                                                                    \
@@ -174,6 +184,9 @@ private Q_SLOTS:
     void theCanvasSurvivesBeingPoppedOut();
     void poppedOutPanelsAreLockedDuringAnExport();
     void anExportEndsWhenFfmpegDies();
+
+    void aLinkMovesThePictureWithoutTouchingTheProject();
+    void seekingDropsTheFrameOnItsWay();
 
 private:
     void open();
@@ -714,6 +727,86 @@ void TestUi::anExportEndsWhenFfmpegDies()
     QVERIFY2(exporter.lastError().contains(QStringLiteral("No space left on device")),
              qPrintable(exporter.lastError()));
     NO_QML_WARNINGS();
+}
+
+// ---------------------------------------------------------------------- links
+
+void TestUi::aLinkMovesThePictureWithoutTouchingTheProject()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    SpectrumEngine &engine = m_editor->spectrumEngine;
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    Node *node = graph.nodeById(transform);
+    Drive *drive = graph.addDrive(graph.audioNode()->nodeId(), transform, QStringLiteral("scale"));
+    QVERIFY(drive);
+    drive->setProperty("loudest", 1.5);
+    drive->setProperty("fallMs", 300.0);
+
+    QTemporaryDir dir;
+    QVERIFY(m_editor->project.save(QUrl::fromLocalFile(dir.filePath(QStringLiteral("a.mvproj")))));
+    QVERIFY(!m_editor->project.property("modified").toBool());
+
+    engine.stop();
+    engine.setBuffer(toneThenSilence(1));
+    const auto render = [&] {
+        engine.resetExportState();
+        QList<qreal> seen;
+        for (int f = 0; f < 20; ++f) {
+            engine.renderFrameSync(0.7 + f / 30.0, 1.0 / 30.0); // across the end of the tone
+            seen << node->live()->value(QStringLiteral("scale")).toReal();
+        }
+        return seen;
+    };
+    const QList<qreal> first = render();
+    QVERIFY2(first.at(5) > 1.001, qPrintable(QString::number(first.at(5))));
+    QVERIFY(first.last() < first.at(5));
+    // From rest both times, whatever the last run left behind.
+    QCOMPARE(render(), first);
+
+    QCOMPARE(node->property("scale").toReal(), 1.0);
+    QVERIFY(!m_editor->project.property("modified").toBool());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::seekingDropsTheFrameOnItsWay()
+{
+    // The preview's analysis runs on a thread, so at the moment of a seek there may be a
+    // frame from the old position still to arrive. Taken in after the reset, it would swell
+    // a link with a long fall as if the seek had not happened.
+    NodeGraph &graph = m_editor->nodeGraph;
+    SpectrumEngine &engine = m_editor->spectrumEngine;
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    Node *node = graph.nodeById(transform);
+    Drive *drive = graph.addDrive(graph.audioNode()->nodeId(), transform, QStringLiteral("scale"));
+    QVERIFY(drive);
+    drive->setProperty("loudest", 2.0);
+    drive->setProperty("loudAt", 0.01); // one tone is quiet, measured over the whole range
+    drive->setProperty("fallMs", 100000.0);
+    const auto scale = [node] { return node->live()->value(QStringLiteral("scale")).toReal(); };
+
+    engine.stop();
+    engine.setBuffer(toneThenSilence(1));
+    double position = 0.5;
+    bool seek = false;
+    engine.setTimeSource([&] {
+        const double asked = position;
+        if (seek) {
+            // Queued from here it runs after this frame is sent off and before the result
+            // of it can be delivered.
+            seek = false;
+            position = 1.5;
+            QMetaObject::invokeMethod(&engine, [&engine] { engine.reset(); }, Qt::QueuedConnection);
+        }
+        return asked;
+    });
+    engine.start();
+    QTRY_VERIFY2(scale() > 1.9, qPrintable(QString::number(graph.audioNode()->level())));
+
+    seek = true;
+    QTRY_VERIFY(!seek);
+    QTest::qWait(100);
+    engine.stop();
+    QCOMPARE(scale(), 1.0);
 }
 
 int main(int argc, char *argv[])
