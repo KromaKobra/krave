@@ -77,6 +77,9 @@ time; `tst_ui::everyDrivableSettingOffersALink` keeps the two alike.
 | `inputPos(node, i, n)` | Inputs spread across the **top** edge at even fractions, so two ports sit at ⅓ and ⅔ rather than at the corners |
 | `outputPos(node)` | The single output, centred on the **bottom** edge; downstream is down |
 | `curveBow(p1, p2)` | `max(28, abs(Δy) × 0.4)` — with a floor, so a zero-length edge is still a curve |
+| `driveEnds(from, to)` | Where a dashed line meets two cards: the **sides** that face each other, or both right sides for cards one above the other |
+| `driveControl(ends, end)` / `driveMid(ends)` | Its control points, straight out sideways, and the point halfway along |
+| `driveLabel(from, to, w, h)` | Where its label goes: halfway, or under both cards when one of them would cover it |
 | `hitTestInput(graph, gx, gy, outKind, excludeId)` | The nearest **accepting** input within `snapRadius`, as `{nodeId, port, pos}` |
 
 ---

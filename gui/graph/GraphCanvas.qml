@@ -243,6 +243,17 @@ Item {
             }
         }
 
+        // The links to audio, dashed. Above the wires, because their labels are there to be
+        // clicked. Rebuilt when a link is made or removed, not while one is being edited.
+        Repeater {
+            model: nodeGraph.driveLines
+
+            delegate: DriveLine {
+                required property var modelData
+                line: modelData
+            }
+        }
+
         // The rubber band sits above the edges and below the cards, so it passes
         // behind the node it is about to land on rather than across its name.
         Shape {

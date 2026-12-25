@@ -56,6 +56,62 @@ QtObject {
         return Math.max(28, Math.abs(p2.y - p1.y) * 0.4)
     }
 
+    // ----------------------------------------------------------- dashed lines
+    //
+    // These join a node to a setting of another, not to a port, so they keep to the sides
+    // of the cards and leave the top and bottom to the wires.
+
+    /// Where a dashed line meets two cards: { p1, p2, d1, d2 }. `d` is which way it sets
+    /// off from that card, +1 for right and -1 for left.
+    ///
+    /// Between the sides that face each other. Cards one above the other have none, so
+    /// there it leaves and enters on the right and bows out round them.
+    function driveEnds(from, to) {
+        const dx = from && to ? to.graphX - from.graphX : 0
+        const stacked = Math.abs(dx) < nodeWidth
+        const d1 = stacked || dx > 0 ? 1 : -1
+        const d2 = stacked || dx < 0 ? 1 : -1
+        return { p1: sidePos(from, d1), p2: sidePos(to, d2), d1: d1, d2: d2 }
+    }
+
+    /// Halfway down one side of a card.
+    function sidePos(node, side) {
+        if (!node)
+            return Qt.point(0, 0)
+        return Qt.point(node.graphX + (side > 0 ? nodeWidth : 0), node.graphY + nodeHeight / 2)
+    }
+
+    /// The curve's control point beside end 1 or end 2. Straight out sideways, where
+    /// curveBow's are straight down.
+    function driveControl(ends, end) {
+        const reach = Math.max(28, Math.abs(ends.p2.x - ends.p1.x) * 0.4)
+        return end === 1 ? Qt.point(ends.p1.x + ends.d1 * reach, ends.p1.y)
+                         : Qt.point(ends.p2.x + ends.d2 * reach, ends.p2.y)
+    }
+
+    /// The point halfway along the curve.
+    function driveMid(ends) {
+        const c1 = driveControl(ends, 1)
+        const c2 = driveControl(ends, 2)
+        return Qt.point((ends.p1.x + 3 * c1.x + 3 * c2.x + ends.p2.x) / 8,
+                        (ends.p1.y + 3 * c1.y + 3 * c2.y + ends.p2.y) / 8)
+    }
+
+    /// Where the middle of a dashed line's label goes, for a label of this size.
+    ///
+    /// Halfway along the line -- unless one of its own two cards is there. Cards are drawn
+    /// over the lines, and two side by side leave less of a gap than a couple of words
+    /// need, so then it goes underneath them both.
+    function driveLabel(from, to, width, height) {
+        const mid = driveMid(driveEnds(from, to))
+        const hidden = node => node
+            && mid.x + width / 2 > node.graphX && mid.x - width / 2 < node.graphX + nodeWidth
+            && mid.y + height / 2 > node.graphY && mid.y - height / 2 < node.graphY + nodeHeight
+        if (!hidden(from) && !hidden(to))
+            return mid
+        return Qt.point(mid.x, Math.max(from.graphY, to.graphY) + nodeHeight + height)
+    }
+
     /// The nearest input port that would accept an output of `outKind`, or null.
     ///
     /// Returns { nodeId, port, pos }. `excludeId` is the node being dragged FROM:

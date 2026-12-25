@@ -195,6 +195,7 @@ private Q_SLOTS:
     void editingALinkReachesTheDrive();
     void theHandlesOfAVolumeRangeCannotCross();
     void sourcesWithOneNameCanBeToldApart();
+    void dashedLinesFollowTheirNodes();
 
 private:
     void open();
@@ -1048,6 +1049,65 @@ void TestUi::sourcesWithOneNameCanBeToldApart()
     QCOMPARE(texts, QStringList({QStringLiteral("Audio · whole track"),
                                  QStringLiteral("Bass · 0–150 Hz"),
                                  QStringLiteral("Bass · 200–900 Hz")}));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::dashedLinesFollowTheirNodes()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    // Well below the nodes a new project has, so that only these two are in play.
+    const int separator = graph.addNode(QStringLiteral("separator"), 0, 2000);
+    const int transform = graph.addNode(QStringLiteral("transform"), 320, 2080);
+    Drive *scale = graph.addDrive(separator, transform, QStringLiteral("scale"));
+    QVERIFY(scale);
+    QVERIFY(graph.addDrive(separator, transform, QStringLiteral("rotation")));
+    QVERIFY(graph.addDrive(separator, transform, QStringLiteral("offsetY")));
+    QTest::qWait(60);
+
+    QQuickItem *canvas = item(QStringLiteral("GraphCanvas"));
+    const auto lines = [canvas] { return itemsOf(canvas, QStringLiteral("DriveLine")); };
+    QCOMPARE(lines().size(), 1);
+    QQuickItem *line = lines().constFirst();
+    QCOMPARE(line->property("text").toString(), QStringLiteral("scale, rotation +1"));
+
+    // The line follows a node being dragged. Halfway along, it moves half as far.
+    QQuickItem *label = itemsOf(line, QStringLiteral("Tag")).value(0);
+    QVERIFY(label);
+    const auto centre = [&] { return label->mapToItem(canvas, label->boundingRect().center()); };
+    const QPointF before = centre();
+    graph.nodeById(transform)->setProperty("graphX", 400.0);
+    QCOMPARE(centre().x() - before.x(), 40.0);
+    QCOMPARE(centre().y(), before.y());
+
+    // Editing a link does not rebuild its line, or it would flicker under a slider.
+    scale->setProperty("loudest", 1.5);
+    QTest::qWait(30);
+    QCOMPARE(lines().value(0), line);
+
+    // Clicking the label shows the node that is being moved.
+    graph.setSelectedNodeId(separator);
+    auto *content = canvas->property("content").value<QQuickItem *>(); // into view
+    content->setPosition(QPointF(-150, -1900));
+    QTest::qWait(30);
+    click(label);
+    QCOMPARE(graph.selectedNodeId(), transform);
+
+    // Side by side there is no room for a label between two cards, and they are drawn over
+    // it. It has to be somewhere it can be read and clicked.
+    graph.nodeById(transform)->setProperty("graphX", 224.0);
+    graph.nodeById(transform)->setProperty("graphY", 2000.0);
+    const QRectF labelBox = label->mapRectToItem(canvas, label->boundingRect());
+    for (QQuickItem *card : itemsOf(canvas, QStringLiteral("NodeCard"))) {
+        const QRectF cardBox = card->mapRectToItem(canvas, card->boundingRect());
+        QVERIFY2(!cardBox.intersects(labelBox),
+                 qPrintable(card->property("node").value<Node *>()->name()));
+    }
+
+    // Gone with the last of its drives.
+    for (const char *setting : {"scale", "rotation", "offsetY"})
+        graph.removeDrive(transform, QString::fromLatin1(setting));
+    QTest::qWait(30);
+    QCOMPARE(lines().size(), 0);
     NO_QML_WARNINGS();
 }
 

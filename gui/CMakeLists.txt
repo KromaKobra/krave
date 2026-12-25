@@ -40,6 +40,7 @@ qt_add_qml_module(krave_gui
         controls/Tag.qml
         controls/VolumeRange.qml
         controls/WaveformStrip.qml
+        graph/DriveLine.qml
         graph/EdgeLink.qml
         graph/GraphCanvas.qml
         graph/NodeCard.qml

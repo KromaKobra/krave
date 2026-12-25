@@ -17,7 +17,7 @@ ApplicationWindow (Main.qml, frameless)
 ├── NoticeBar                 sessionWarning — a moved track, reported quietly
 ├── DockArea                  four DockPanels; layout saved between launches
 │   ├── graph       NodeGraphPanel   GraphCanvas + bar (add · arrange · reset view)
-│   │                 └── GraphCanvas   grid · edges · rubber band · NodeCard × n
+│   │                 └── GraphCanvas   grid · edges · dashed lines · rubber band · NodeCard × n
 │   ├── canvas      CanvasStage      zoom control · Flickable → letterboxed frame
 │   │                 ├── VisualizerCanvas  ← the render list
 │   │                 ├── guides            thirds + title-safe box (editor overlay only)
@@ -187,6 +187,17 @@ afterwards. That constraint is the entire reason `GraphLayout.qml` exists.
 
 The edge `Repeater` binds to `nodeGraph.connections`, whose `NOTIFY` is
 `topologyChanged` **only** — so delegates rebuild on a rewire and never on a drag.
+
+### Dashed lines
+
+A `DriveLine` joins an audio source to a node whose settings it moves. One line per pair of
+nodes, from `nodeGraph.driveLines`, whatever the number of settings; its label names the first
+two and counts the rest, and clicking it selects the node being moved.
+
+It runs between the **sides** of the cards, because it ends at a setting and not at a port.
+Same rule as above: arithmetic over `graphX`/`graphY`, in `GraphLayout`. The `NOTIFY` is
+`drivesChanged`, which editing a link does not send, so a line is not rebuilt under a slider.
+→ [4 · graph-rules § Drives](../4-code/graph-rules.md#drives)
 
 ---
 
