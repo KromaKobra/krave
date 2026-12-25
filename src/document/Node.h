@@ -580,6 +580,9 @@ class TransformNode : public Node
     /// change of export resolution like every other geometry property here.
     Q_PROPERTY(qreal offsetX MEMBER m_offsetX NOTIFY changed)
     Q_PROPERTY(qreal offsetY MEMBER m_offsetY NOTIFY changed)
+    /// Both axes at once, on top of scaleX and scaleY. Its own property so that an even
+    /// pulse is one link to the music and not two that have to be kept matching.
+    Q_PROPERTY(qreal scale MEMBER m_scale NOTIFY changed)
     Q_PROPERTY(qreal scaleX MEMBER m_scaleX NOTIFY changed)
     Q_PROPERTY(qreal scaleY MEMBER m_scaleY NOTIFY changed)
     /// Degrees about the pivot, clockwise.
@@ -596,6 +599,7 @@ public:
 private:
     qreal m_offsetX = 0.0;
     qreal m_offsetY = 0.0;
+    qreal m_scale = 1.0;
     qreal m_scaleX = 1.0;
     qreal m_scaleY = 1.0;
     qreal m_rotation = 0.0;

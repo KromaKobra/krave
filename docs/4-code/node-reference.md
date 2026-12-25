@@ -324,6 +324,7 @@ one unit. Draws nothing, has no box of its own.
 |---|---|---|---|---|---|
 | `offsetX` | `qreal` | `0.0` | -1 … 1 | Offset X | Translation as a fraction of canvas **width**. |
 | `offsetY` | `qreal` | `0.0` | -1 … 1 | Offset Y | Fraction of canvas **height**. |
+| `scale` | `qreal` | `1.0` | 0 … 4 | Scale | Both axes at once; multiplies `scaleX` and `scaleY`. |
 | `scaleX` | `qreal` | `1.0` | 0 … 4 | Scale X | |
 | `scaleY` | `qreal` | `1.0` | 0 … 4 | Scale Y | |
 | `rotation` | `qreal` | `0.0` | -180 … 180 | Rotation | Degrees about the pivot, clockwise. |

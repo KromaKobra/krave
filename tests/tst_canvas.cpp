@@ -3,6 +3,7 @@
 #include "RenderList.h"
 
 #include <QImage>
+#include <QMatrix4x4>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -21,6 +22,36 @@ void collect(QtMsgType type, const QMessageLogContext &context, const QString &m
     if (type != QtDebugMsg && type != QtInfoMsg && message.contains(QLatin1String(".qml")))
         warnings << message;
     previousHandler(type, context, message);
+}
+
+/// The canvas at preview size, drawing `graph`. Null if it did not load; `warnings` says why.
+std::unique_ptr<QQuickItem> makeCanvas(QQmlEngine &engine, NodeGraph &graph)
+{
+    QQmlComponent component(&engine);
+    component.loadFromModule("krave.canvas", "VisualizerCanvas");
+    std::unique_ptr<QObject> object(component.create());
+    auto *canvas = qobject_cast<QQuickItem *>(object.get());
+    if (!canvas) {
+        warnings << component.errorString();
+        return nullptr;
+    }
+    object.release();
+    canvas->setSize(QSizeF(320, 180));
+    canvas->setProperty("layers", QVariant::fromValue(graph.renderList()));
+    return std::unique_ptr<QQuickItem>(canvas);
+}
+
+/// The LayerFrame drawing entry `layer` of the render list, or null. Each sits in a Loader
+/// whose z is its place in the list; a layer that failed to load is an empty Loader, not an
+/// error from the canvas.
+QQuickItem *frameAt(QQuickItem *canvas, int layer)
+{
+    const auto children = canvas->childItems();
+    for (QQuickItem *child : children) {
+        if (child->inherits("QQuickLoader") && int(child->z()) == layer)
+            return qobject_cast<QQuickItem *>(qvariant_cast<QObject *>(child->property("item")));
+    }
+    return nullptr;
 }
 
 } // namespace
@@ -45,6 +76,7 @@ private Q_SLOTS:
     void cleanup() { qInstallMessageHandler(previousHandler); }
 
     void drawsEveryVisualNodeByItself();
+    void scaleMultipliesBothAxes();
 };
 
 void TestCanvas::drawsEveryVisualNodeByItself()
@@ -86,25 +118,33 @@ void TestCanvas::drawsEveryVisualNodeByItself()
     QCOMPARE(graph.renderList()->rowCount(), visualTypes);
 
     QQmlEngine engine;
-    QQmlComponent component(&engine);
-    component.loadFromModule("krave.canvas", "VisualizerCanvas");
-    std::unique_ptr<QObject> object(component.create());
-    QVERIFY2(object, qPrintable(component.errorString()));
-    auto *canvas = qobject_cast<QQuickItem *>(object.get());
-    QVERIFY(canvas);
-    canvas->setSize(QSizeF(320, 180));
-    canvas->setProperty("layers", QVariant::fromValue(graph.renderList()));
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY2(canvas, qPrintable(warnings.join(QLatin1Char('\n'))));
+    for (int layer = 0; layer < visualTypes; ++layer)
+        QVERIFY(frameAt(canvas.get(), layer));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
 
-    // A layer that failed to load is an empty Loader, not an error from the canvas.
-    int loaded = 0;
-    const auto children = canvas->childItems();
-    for (QQuickItem *child : children) {
-        if (child->inherits("QQuickLoader")) {
-            QVERIFY(qvariant_cast<QObject *>(child->property("item")));
-            ++loaded;
-        }
-    }
-    QCOMPARE(loaded, visualTypes);
+void TestCanvas::scaleMultipliesBothAxes()
+{
+    NodeGraph graph;
+    graph.resetNodes({NodeGraph::createNode(QStringLiteral("output"), 1),
+                      NodeGraph::createNode(QStringLiteral("background"), 2),
+                      NodeGraph::createNode(QStringLiteral("transform"), 3),
+                      NodeGraph::createNode(QStringLiteral("audio"), 4)},
+                     {{2, 3, QStringLiteral("visual")}, {3, 1, QStringLiteral("visual")}});
+    Node *transform = graph.nodeById(3);
+    transform->setProperty("scale", 1.5);
+    transform->setProperty("scaleX", 2.0);
+
+    QQmlEngine engine;
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    QVariant matrix;
+    QVERIFY(QMetaObject::invokeMethod(frameAt(canvas.get(), 0), "composedMatrix",
+                                      Q_RETURN_ARG(QVariant, matrix)));
+    QCOMPARE(matrix.value<QMatrix4x4>()(0, 0), 3.0f);
+    QCOMPARE(matrix.value<QMatrix4x4>()(1, 1), 1.5f);
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 

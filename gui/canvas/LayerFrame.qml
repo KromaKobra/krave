@@ -93,7 +93,7 @@ Item {
                                     t.offsetY * frame.height, 0))
             m.translate(Qt.vector3d(px, py, 0))
             m.rotate(t.rotation, Qt.vector3d(0, 0, 1))
-            m.scale(t.scaleX, t.scaleY, 1)
+            m.scale(t.scale * t.scaleX, t.scale * t.scaleY, 1)
             m.translate(Qt.vector3d(-px, -py, 0))
         }
         return m

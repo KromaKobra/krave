@@ -27,6 +27,13 @@ NodeInspector {
             from: -1; to: 1
         }
         NumberRow {
+            node: root.node; name: "scale"
+            label: qsTr("Scale")
+            info: qsTr("Grows or shrinks the group evenly about the pivot. Scale X "
+                       + "and Scale Y stretch it on top of this.")
+            from: 0; to: 4
+        }
+        NumberRow {
             node: root.node; name: "scaleX"
             label: qsTr("Scale X")
             info: qsTr("Stretches the group horizontally about the pivot. 1 leaves "

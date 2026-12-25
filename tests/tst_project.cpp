@@ -579,6 +579,7 @@ void TestProject::transformNodesRoundTripTheirPlacement()
 
     transform->setProperty("offsetX", -0.25);
     transform->setProperty("offsetY", 0.4);
+    transform->setProperty("scale", 1.3);
     transform->setProperty("scaleX", 1.75);
     transform->setProperty("scaleY", 0.6);
     transform->setProperty("rotation", -33.0);
