@@ -578,11 +578,26 @@ class ImageNode : public VisualNode
     Q_PROPERTY(qreal cropW MEMBER m_cropW NOTIFY changed)
     Q_PROPERTY(qreal cropH MEMBER m_cropH NOTIFY changed)
 
+    /// The largest the whole source gets on screen, as a fraction of the canvas: what to
+    /// decode it at. Equal to size over crop until one of those is driven, and then taken
+    /// at whichever end of the drive is bigger, so that the file is read once and not once
+    /// a frame.
+    Q_PROPERTY(qreal decodeW READ decodeW NOTIFY decodeChanged)
+    Q_PROPERTY(qreal decodeH READ decodeH NOTIFY decodeChanged)
+
 public:
     explicit ImageNode(QObject *parent = nullptr);
     QString typeId() const override { return QStringLiteral("image"); }
 
+    qreal decodeW() const { return decodeSize("sizeW", "cropW"); }
+    qreal decodeH() const { return decodeSize("sizeH", "cropH"); }
+
+Q_SIGNALS:
+    void decodeChanged();
+
 private:
+    qreal decodeSize(const char *size, const char *crop) const;
+
     QString m_source;
     QString m_fillMode = QStringLiteral("crop");
     qreal m_cropX = 0.0;

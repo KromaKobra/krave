@@ -39,6 +39,9 @@ add_test(NAME tst_session COMMAND tst_session)
 qt_add_executable(tst_canvas tst_canvas.cpp)
 target_link_libraries(tst_canvas PRIVATE
     krave_document krave_canvas krave_canvasplugin Qt6::Test)
+# One test reads the QML itself: that every linkable setting is drawn from its live value.
+target_compile_definitions(tst_canvas PRIVATE
+    MV_CANVAS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../gui/canvas")
 set_target_properties(tst_canvas PROPERTIES WIN32_EXECUTABLE FALSE)
 add_test(NAME tst_canvas COMMAND tst_canvas)
 

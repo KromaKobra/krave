@@ -29,17 +29,17 @@ ShaderEffect {
     // Names match blur_separable.frag exactly; ShaderEffect binds them by name.
 
     property real gaussPx: pass.node && pass.node.gaussianEnabled
-                           ? pass.node.gaussianAmount * pass.canvasH : 0
-    property real chromaPx: pass.node ? pass.node.chromaBlurAmount * pass.canvasH : 0
+                           ? pass.node.live.gaussianAmount * pass.canvasH : 0
+    property real chromaPx: pass.node ? pass.node.live.chromaBlurAmount * pass.canvasH : 0
     property real chromaOn: pass.node && pass.node.chromaBlurEnabled ? 1 : 0
 
     property vector2d texSize: Qt.vector2d(Math.max(pass.canvasW, 1),
                                            Math.max(pass.canvasH, 1))
     property vector2d maskCentre: pass.node
-                                  ? Qt.vector2d(pass.node.maskX, pass.node.maskY)
+                                  ? Qt.vector2d(pass.node.live.maskX, pass.node.live.maskY)
                                   : Qt.vector2d(0.5, 0.5)
-    property real maskRadius: pass.node ? pass.node.maskRadius : 0.3
-    property real maskSoft: pass.node ? pass.node.maskSoftness : 0.5
+    property real maskRadius: pass.node ? pass.node.live.maskRadius : 0.3
+    property real maskSoft: pass.node ? pass.node.live.maskSoftness : 0.5
     property real maskInvert: pass.node && pass.node.maskInvert ? 1 : 0
     property real maskOn: pass.node && pass.node.maskEnabled ? 1 : 0
 

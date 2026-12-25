@@ -10,7 +10,7 @@ LayerFrame {
         // Size is a fraction of the CANVAS height, not this layer's height, so
         // text scales with output resolution instead of with the layer box.
         // frame.height is the canvas; the enclosing box is the layer.
-        font.pixelSize: Math.max(1, (frame.layerData ? frame.layerData.fontScale : 0.06)
+        font.pixelSize: Math.max(1, (frame.layerData ? frame.layerData.live.fontScale : 0.06)
                                  * frame.height)
         font.family: frame.layerData ? frame.layerData.fontFamily : "Segoe UI"
         font.bold: frame.layerData ? frame.layerData.bold : false

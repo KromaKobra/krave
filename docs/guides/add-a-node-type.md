@@ -87,6 +87,9 @@ Build on `LayerFrame`. Remember **`frame.width`/`frame.height` are the canvas**,
 layer box, and all geometry arrives normalized 0..1 —
 [ADR-0019](../decisions/0019-normalized-geometry.md).
 
+**Read every decimal setting as `layerData.live.x`**, not `layerData.x`, so that it moves
+when it is linked to the music. `everyDrivableSettingIsReadLive` in `tst_canvas` checks.
+
 **Do not import `krave` or touch a context property here.** `gui/canvas/` is
 deliberately self-contained so `ExportController` can instantiate `VisualizerCanvas.qml`
 standalone.

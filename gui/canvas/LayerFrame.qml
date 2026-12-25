@@ -70,7 +70,7 @@ Item {
     /// Compose the enclosing transforms into one matrix, outermost first.
     ///
     /// Plain arithmetic over the node properties and frame.width/frame.height on
-    /// purpose: reading `t.offsetX` here registers a real QML dependency, so the
+    /// purpose: reading `t.live.offsetX` here registers a real QML dependency, so the
     /// binding re-evaluates when a slider moves. Anything routed through
     /// mapToItem would NOT -- see GraphLayout.qml's header for the same trap.
     function composedMatrix() {
@@ -84,16 +84,16 @@ Item {
             if (!t)
                 continue
 
-            const px = t.pivotX * frame.width
-            const py = t.pivotY * frame.height
+            const px = t.live.pivotX * frame.width
+            const py = t.live.pivotY * frame.height
 
             // Offset last so it reads as a plain screen-space nudge rather than
             // as something the scale and rotation also act on.
-            m.translate(Qt.vector3d(t.offsetX * frame.width,
-                                    t.offsetY * frame.height, 0))
+            m.translate(Qt.vector3d(t.live.offsetX * frame.width,
+                                    t.live.offsetY * frame.height, 0))
             m.translate(Qt.vector3d(px, py, 0))
-            m.rotate(t.rotation, Qt.vector3d(0, 0, 1))
-            m.scale(t.scale * t.scaleX, t.scale * t.scaleY, 1)
+            m.rotate(t.live.rotation, Qt.vector3d(0, 0, 1))
+            m.scale(t.live.scale * t.live.scaleX, t.live.scale * t.live.scaleY, 1)
             m.translate(Qt.vector3d(-px, -py, 0))
         }
         return m
@@ -106,7 +106,7 @@ Item {
 
         anchors.fill: parent
         visible: frame.layerData ? frame.layerData.layerVisible : false
-        opacity: frame.layerData ? frame.layerData.layerOpacity : 1.0
+        opacity: frame.layerData ? frame.layerData.live.layerOpacity : 1.0
 
         // Qt Quick has no per-item blend mode, so anything other than "normal"
         // routes through an offscreen texture and a ShaderEffect that exploits
@@ -144,13 +144,13 @@ Item {
 
             parent: frame.contentHost
             z: 1
-            rotation: frame.layerData ? frame.layerData.layerRotation : 0
-            width: frame.layerData ? frame.layerData.sizeW * frame.width : 0
-            height: frame.layerData ? frame.layerData.sizeH * frame.height : 0
+            rotation: frame.layerData ? frame.layerData.live.layerRotation : 0
+            width: frame.layerData ? frame.layerData.live.sizeW * frame.width : 0
+            height: frame.layerData ? frame.layerData.live.sizeH * frame.height : 0
             x: frame.layerData
-               ? (frame.layerData.posX - frame.layerData.sizeW / 2) * frame.width : 0
+               ? (frame.layerData.live.posX - frame.layerData.live.sizeW / 2) * frame.width : 0
             y: frame.layerData
-               ? (frame.layerData.posY - frame.layerData.sizeH / 2) * frame.height : 0
+               ? (frame.layerData.live.posY - frame.layerData.live.sizeH / 2) * frame.height : 0
         }
     }
 

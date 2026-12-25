@@ -399,6 +399,18 @@ ImageNode::ImageNode(QObject *parent)
     : VisualNode(parent)
 {
     m_name = tr("Image");
+    connect(this, &Node::changed, this, &ImageNode::decodeChanged);
+    connect(this, &Node::drivenChanged, this, &ImageNode::decodeChanged);
+}
+
+qreal ImageNode::decodeSize(const char *size, const char *crop) const
+{
+    const qreal largest = std::max(property(size).toReal(),
+                                   loudestOf(QString::fromLatin1(size)));
+    const qreal tightest = std::min(property(crop).toReal(),
+                                    loudestOf(QString::fromLatin1(crop)));
+    // The same floor ImageLayerView puts under the crop it draws.
+    return largest / std::max(tightest, 0.01);
 }
 
 // ----------------------------------------------------------------- MergeNode

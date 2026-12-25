@@ -140,15 +140,15 @@ Item {
         id: chromaSplit
         ShaderEffect {
             property real splitPx: chain.node
-                                   ? chain.node.chromaSplitAmount * chain.height : 0
+                                   ? chain.node.live.chromaSplitAmount * chain.height : 0
 
             property vector2d texSize: Qt.vector2d(Math.max(chain.width, 1),
                                                    Math.max(chain.height, 1))
             property vector2d maskCentre: chain.node
-                                          ? Qt.vector2d(chain.node.maskX, chain.node.maskY)
+                                          ? Qt.vector2d(chain.node.live.maskX, chain.node.live.maskY)
                                           : Qt.vector2d(0.5, 0.5)
-            property real maskRadius: chain.node ? chain.node.maskRadius : 0.3
-            property real maskSoft: chain.node ? chain.node.maskSoftness : 0.5
+            property real maskRadius: chain.node ? chain.node.live.maskRadius : 0.3
+            property real maskSoft: chain.node ? chain.node.live.maskSoftness : 0.5
             property real maskInvert: chain.node && chain.node.maskInvert ? 1 : 0
             property real maskOn: chain.node && chain.node.maskEnabled ? 1 : 0
 

@@ -32,7 +32,7 @@ LayerFrame {
     readonly property int barCount: Math.max(1, bandCount)
     readonly property string orientation: layerData ? layerData.orientation : "linear"
     readonly property bool mirrorBars: layerData ? layerData.mirrorBars : false
-    readonly property real arc: layerData ? layerData.arc : 0
+    readonly property real arc: layerData ? layerData.live.arc : 0
     /// Below this the radius of curvature runs away to infinity and the fan is
     /// indistinguishable from a straight line, so draw the straight one.
     readonly property bool curved: orientation !== "radial" && Math.abs(arc) >= 0.005
@@ -85,15 +85,15 @@ LayerFrame {
             base = mixColor(layerData.colorA, layerData.colorB, t)
             break
         }
-        if (layerData.reactiveBrightness > 0)
-            base = Qt.lighter(base, 1.0 + level * layerData.reactiveBrightness)
+        if (layerData.live.reactiveBrightness > 0)
+            base = Qt.lighter(base, 1.0 + level * layerData.live.reactiveBrightness)
         return base
     }
 
     /// Bar length in pixels for the given level, as a fraction of `extent`.
     function barLength(level, extent) {
-        const lo = layerData ? layerData.minHeight : 0
-        const hi = layerData ? layerData.maxHeight : 1
+        const lo = layerData ? layerData.live.minHeight : 0
+        const hi = layerData ? layerData.live.maxHeight : 1
         return Math.max(1, (lo + (hi - lo) * level) * extent)
     }
 
@@ -181,8 +181,8 @@ LayerFrame {
         property int side: -1
 
         readonly property int count: view ? view.barCount : 1
-        readonly property real cornerRadius: view && view.layerData ? view.layerData.cornerRadius : 0
-        readonly property real widthRatio: view && view.layerData ? view.layerData.barWidthRatio : 1
+        readonly property real cornerRadius: view && view.layerData ? view.layerData.live.cornerRadius : 0
+        readonly property real widthRatio: view && view.layerData ? view.layerData.live.barWidthRatio : 1
         /// The bar's angular slot, in radians.
         readonly property real slot: Math.abs(angleStep) * Math.PI / 180
         /// Arc length of one slot at the base line -- for a straight spectrum
@@ -290,7 +290,7 @@ LayerFrame {
         visible: frame.hasBands && frame.orientation !== "radial" && !frame.curved
 
         readonly property real slot: width / frame.barCount
-        readonly property real barW: Math.max(1, slot * (frame.layerData ? frame.layerData.barWidthRatio : 1))
+        readonly property real barW: Math.max(1, slot * (frame.layerData ? frame.layerData.live.barWidthRatio : 1))
         readonly property bool mirrored: frame.mirrorBars
         readonly property bool up: frame.layerData ? frame.layerData.growUpward : true
 
@@ -312,7 +312,7 @@ LayerFrame {
                 Rectangle {
                     width: parent.width
                     height: parent.len
-                    radius: frame.layerData ? frame.layerData.cornerRadius : 0
+                    radius: frame.layerData ? frame.layerData.live.cornerRadius : 0
                     color: frame.barColor(parent.index, parent.level)
                     y: parent.parent.mirrored
                        ? parent.height / 2 - height
@@ -324,7 +324,7 @@ LayerFrame {
                     visible: parent.parent.mirrored
                     width: parent.width
                     height: parent.len
-                    radius: frame.layerData ? frame.layerData.cornerRadius : 0
+                    radius: frame.layerData ? frame.layerData.live.cornerRadius : 0
                     color: frame.barColor(parent.index, parent.level)
                     y: parent.height / 2
                 }
@@ -378,7 +378,7 @@ LayerFrame {
         visible: frame.hasBands && frame.orientation === "radial"
 
         readonly property real minSide: Math.min(width, height)
-        readonly property real inner: minSide * 0.5 * (frame.layerData ? frame.layerData.innerRadius : 0.35)
+        readonly property real inner: minSide * 0.5 * (frame.layerData ? frame.layerData.live.innerRadius : 0.35)
         readonly property real available: minSide * 0.5 - inner
 
         FanBars {
