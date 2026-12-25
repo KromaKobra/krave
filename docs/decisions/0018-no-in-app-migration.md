@@ -1,6 +1,13 @@
 # ADR-0018 — No in-app migration; a one-shot script instead
 
-**Status:** Accepted; the script has since done its job and been deleted · **Source:** `src/document/Project.h:36-43` · **Pinned by:** `rejectsNewerFormatVersion`, `everyExampleProjectLoads`
+**Status:** Accepted, amended for format 4 below; the script has since done its job and been deleted · **Source:** `src/document/Project.h:36-43` · **Pinned by:** `rejectsNewerFormatVersion`, `rejectsV2Files`, `version3FilesStillOpen`, `everyExampleProjectLoads`
+
+> **Amended 2026-12-24, format 4.** `load()` now accepts **3 and 4**
+> (`kOldestReadableVersion` to `kFormatVersion`). Format 4 added a `drives` list and changed
+> the meaning of nothing that was there, so a version 3 file is a version 4 file with no
+> drives in it. Reading it takes no migration code, which is all this decision was ever
+> against. The rule from here: **a bump that only adds keeps the old number readable; one that
+> changes what is there does not, and needs a script.**
 
 ## Context
 

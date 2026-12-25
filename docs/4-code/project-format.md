@@ -19,7 +19,7 @@ library. → [ADR-0017](../decisions/0017-no-audio-path-in-project.md)
 
 ---
 
-## `.mvproj` — format version 3
+## `.mvproj` — format version 4
 
 Written with `QJsonDocument::Indented` through a **`QSaveFile`**, so a failed write
 cannot destroy the previous file.
@@ -27,7 +27,7 @@ cannot destroy the previous file.
 ```jsonc
 {
   "format":  "music-visualizer-project",   // constant; written but NEVER validated on load
-  "version": 3,                            // == Project::kFormatVersion
+  "version": 4,                            // == Project::kFormatVersion
 
   "canvas": {
     "width":  1920,                        // default on read
@@ -52,6 +52,13 @@ cannot destroy the previous file.
 
   "connections": [
     { "from": 3, "to": 5, "port": "audio" }   // port NAME, never an index
+  ],
+
+  "drives": [                              // absent in a version 3 file
+    { "from": 3, "to": 9, "property": "scale",
+      "loudest": 1.12,                     // absent: the setting's own value
+      "quietAt": 0.3, "loudAt": 0.8,       // absent: 0 and 1
+      "riseMs": 0, "fallMs": 200 }         // absent: 0
   ]
 }
 ```
@@ -93,6 +100,13 @@ A flat list keyed by port **name** rather than a nested `inputs` object per node
 "readable, diffable, and survives the port table being reordered".
 → [ADR-0004](../decisions/0004-connections-keyed-by-port-name.md)
 
+### Drives
+
+Beside `connections` and not among them: a drive joins a node to a *setting*, not to a port.
+They are resolved after the edges, through `NodeGraph::addDrive`. One that names a missing node
+or setting is dropped alone, with a warning. So is a second drive on one setting — the first
+stands. → [graph-rules § Drives](graph-rules.md#drives)
+
 ---
 
 ## What is deliberately not saved
@@ -103,6 +117,7 @@ A flat list keyed by port **name** rather than a nested `inputs` object per node
 | `typeId` inside `props` | CONSTANT ⇒ not writable ⇒ skipped; emitted as the `type` sibling |
 | `nodeId` inside `props` | read-only ⇒ skipped; emitted as the `id` sibling |
 | `bands`, `barCount`, `inactiveEdgeBars`, `level`, `bass`, `mid`, `treble` | Read-only live data |
+| `live`, and so whatever a drive is doing at the moment of saving | Not writable and not stored. The setting under it is what is saved |
 | `objectName` | Below `Node`'s property offset |
 | **The draw order** | Derived from topology by `RenderList`. Nothing persists it |
 | Selection, dirty flag, window/editor state | Not modelled |
@@ -118,12 +133,16 @@ half-done migration".
 ```
 version = root["version"].toInt()        // a missing key reads as 0
 
-version > 3  → "This project was made with a newer version of the app
-                (format N, this build understands 3)."
-version < 3  → "…is an older project format (N); this build reads format 3 only.
+version > 4  → "This project was made with a newer version of the app
+                (format N, this build understands 4)."
+version < 3  → "…is an older project format (N); this build reads formats 3 to 4.
                 An older copy of Krave's source has a converter for it,
                 tools/migrate_v2_to_v3.py."
 ```
+
+**Version 3 opens with no code of its own**: v4 only added `drives`, so a v3 file is a v4 file
+without any. The number still went up, because a build that reads 3 would otherwise open a v4
+file, ignore the links, and lose them on the next save.
 
 **There is no in-app migration at all**, and the error text names the way out — "or the
 user is simply stuck". v3 replaced the ordered layer stack with a node graph: `layers`
@@ -258,6 +277,10 @@ What it does:
 | `aMergesTwoEdgesSurviveAsDistinctPorts` | two edges into one node keep their own ports and compositing order |
 | `nodeIdsAreStableAcrossSaveAndLoad` | a deletion first, so surviving ids are *not* 1..n in array order |
 | `graphPositionsRoundTrip` | `autoLayout` actually moves something, then positions survive |
+| `drivesRoundTrip` | all five numbers of two drives on one node |
+| `savingMidBeatWritesTheQuietValue` | the moving value never reaches the file, and is not an edit |
+| `version3FilesStillOpen` | v3 loads with no drives, and is saved as v4 |
+| `aBadDriveIsDroppedAlone` | exactly three warnings; the good drive keeps its numbers |
 | `rejectsNewerFormatVersion` | forward-version refusal |
 | `loadingAFileWithoutAnOutputSynthesizesOne` | synthesized ids do not steal one the file already used |
 | `loadingAFileWithAnInvalidConnectionDropsOnlyThatEdge` | exactly three warnings, one good edge survives |

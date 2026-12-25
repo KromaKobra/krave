@@ -31,14 +31,33 @@ QJsonObject jsonEdge(int from, int to, const QString &port)
     return obj;
 }
 
+QJsonObject jsonDrive(int from, int to, const QString &setting)
+{
+    QJsonObject obj;
+    obj.insert(QStringLiteral("from"), from);
+    obj.insert(QStringLiteral("to"), to);
+    obj.insert(QStringLiteral("property"), setting);
+    return obj;
+}
+
+QJsonObject readJson(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.readAll()).object();
+}
+
 bool writeProject(const QString &path, int version, const QJsonArray &nodes,
-                  const QJsonArray &connections)
+                  const QJsonArray &connections, const QJsonArray &drives = {})
 {
     QJsonObject root;
     root.insert(QStringLiteral("format"), QStringLiteral("music-visualizer-project"));
     root.insert(QStringLiteral("version"), version);
     root.insert(QStringLiteral("nodes"), nodes);
     root.insert(QStringLiteral("connections"), connections);
+    if (!drives.isEmpty())
+        root.insert(QStringLiteral("drives"), drives);
 
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly))
@@ -101,6 +120,10 @@ private Q_SLOTS:
     void loadingAFileWithoutAnOutputSynthesizesOne();
     void loadingAFileWithAnInvalidConnectionDropsOnlyThatEdge();
     void everyExampleProjectLoads();
+    void drivesRoundTrip();
+    void savingMidBeatWritesTheQuietValue();
+    void version3FilesStillOpen();
+    void aBadDriveIsDroppedAlone();
 };
 
 void TestProject::roundTripPreservesEveryProperty()
@@ -807,6 +830,153 @@ void TestProject::everyExampleProjectLoads()
         QVERIFY2(graph.outputNode(), qPrintable(name));
         QVERIFY2(graph.audioNode(), qPrintable(name));
     }
+}
+
+void TestProject::drivesRoundTrip()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QUrl url = QUrl::fromLocalFile(dir.filePath(QStringLiteral("drives.mvproj")));
+
+    NodeGraph saveGraph;
+    Project saveProject;
+    saveProject.setGraph(&saveGraph);
+    saveProject.newProject();
+    const int audio = saveGraph.audioNode()->nodeId();
+    const int separator = saveGraph.liveAudioSources().last()->nodeId();
+    QVERIFY(separator != audio);
+    const int transform = saveGraph.addNode(QStringLiteral("transform"), 0, 0);
+
+    // Two settings of one node, on different sources and with every number different, so
+    // that no field can stand in for another.
+    Drive *scale = saveGraph.addDrive(separator, transform, QStringLiteral("scale"));
+    Drive *rotation = saveGraph.addDrive(audio, transform, QStringLiteral("rotation"));
+    QVERIFY(scale && rotation);
+    const char *numbers[] = {"loudest", "quietAt", "loudAt", "riseMs", "fallMs"};
+    const double values[2][5] = {{1.12, 0.3, 0.8, 15.0, 200.0}, {-7.5, 0.1, 0.45, 60.0, 1250.0}};
+    for (int i = 0; i < 5; ++i) {
+        scale->setProperty(numbers[i], values[0][i]);
+        rotation->setProperty(numbers[i], values[1][i]);
+    }
+    QVERIFY(saveProject.save(url));
+
+    NodeGraph loadGraph;
+    Project loadProject;
+    loadProject.setGraph(&loadGraph);
+    QVERIFY2(loadProject.load(url), qPrintable(loadProject.lastError()));
+    QVERIFY(!loadProject.isModified());
+    QCOMPARE(loadGraph.drives().size(), 2);
+
+    const Drive *scaleBack = loadGraph.driveFor(transform, QStringLiteral("scale"));
+    const Drive *rotationBack = loadGraph.driveFor(transform, QStringLiteral("rotation"));
+    QVERIFY(scaleBack && rotationBack);
+    QCOMPARE(scaleBack->sourceId(), separator);
+    QCOMPARE(rotationBack->sourceId(), audio);
+    for (int i = 0; i < 5; ++i) {
+        QCOMPARE(scaleBack->property(numbers[i]).toDouble(), values[0][i]);
+        QCOMPARE(rotationBack->property(numbers[i]).toDouble(), values[1][i]);
+    }
+    // The node knows as well, which is what sizes a driven image.
+    QCOMPARE(loadGraph.nodeById(transform)->loudestOf(QStringLiteral("scale")), 1.12);
+}
+
+void TestProject::savingMidBeatWritesTheQuietValue()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("mid-beat.mvproj"));
+
+    NodeGraph graph;
+    Project project;
+    project.setGraph(&graph);
+    project.newProject();
+    const int id = graph.addNode(QStringLiteral("transform"), 0, 0);
+    QVERIFY(graph.addDrive(graph.audioNode()->nodeId(), id, QStringLiteral("scale")));
+    graph.nodeById(id)->setLive(QStringLiteral("scale"), 1.4);
+    QVERIFY(project.save(QUrl::fromLocalFile(path)));
+
+    bool found = false;
+    const QJsonArray nodes = readJson(path).value(QStringLiteral("nodes")).toArray();
+    for (const QJsonValue &node : nodes) {
+        const QJsonObject props = node[QStringLiteral("props")].toObject();
+        QVERIFY(!props.contains(QStringLiteral("live")));
+        if (node[QStringLiteral("id")].toInt() == id) {
+            QCOMPARE(props.value(QStringLiteral("scale")).toDouble(), 1.0);
+            found = true;
+        }
+    }
+    QVERIFY(found);
+
+    // A beat is not an edit, either.
+    graph.nodeById(id)->setLive(QStringLiteral("scale"), 1.2);
+    QVERIFY(!project.isModified());
+}
+
+void TestProject::version3FilesStillOpen()
+{
+    // Everything saved before there were drives. Nothing in the format changed meaning.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("v3.mvproj"));
+    QVERIFY(writeProject(path, 3,
+                         {jsonNode(1, QStringLiteral("output")), jsonNode(2, QStringLiteral("audio")),
+                          jsonNode(3, QStringLiteral("background"))},
+                         {jsonEdge(3, 1, QStringLiteral("visual"))}));
+
+    NodeGraph graph;
+    Project project;
+    project.setGraph(&graph);
+    QVERIFY2(project.load(QUrl::fromLocalFile(path)), qPrintable(project.lastError()));
+    QVERIFY(graph.drives().isEmpty());
+    QCOMPARE(edgeSet(graph), QSet<QString>{QStringLiteral("3>1.visual")});
+
+    // Saved again it is a version 4, so that an older Krave refuses it out loud instead of
+    // opening it and dropping the links.
+    QVERIFY(project.saveCurrent());
+    QCOMPARE(readJson(path).value(QStringLiteral("version")).toInt(), 4);
+    QVERIFY(readJson(path).contains(QStringLiteral("drives")));
+}
+
+void TestProject::aBadDriveIsDroppedAlone()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("bad-drive.mvproj"));
+
+    QJsonObject good = jsonDrive(2, 3, QStringLiteral("scale"));
+    good.insert(QStringLiteral("loudest"), 1.5);
+    good.insert(QStringLiteral("quietAt"), 0.25);
+    QJsonObject second = jsonDrive(2, 3, QStringLiteral("scale"));
+    second.insert(QStringLiteral("loudest"), 9.0);
+
+    QVERIFY(writeProject(path, 4,
+                         {jsonNode(1, QStringLiteral("output")), jsonNode(2, QStringLiteral("audio")),
+                          jsonNode(3, QStringLiteral("transform"),
+                                   {{QStringLiteral("rotation"), 12.0}})},
+                         {},
+                         {good, jsonDrive(99, 3, QStringLiteral("scaleX")),
+                          jsonDrive(2, 3, QStringLiteral("nonsense")), second,
+                          jsonDrive(2, 3, QStringLiteral("rotation"))}));
+
+    NodeGraph graph;
+    Project project;
+    project.setGraph(&graph);
+    QTest::ignoreMessage(QtWarningMsg, "mv: dropping invalid drive 99 -> 3.scaleX");
+    QTest::ignoreMessage(QtWarningMsg, "mv: dropping invalid drive 2 -> 3.nonsense");
+    QTest::ignoreMessage(QtWarningMsg, "mv: dropping invalid drive 2 -> 3.scale");
+    QVERIFY2(project.load(QUrl::fromLocalFile(path)), qPrintable(project.lastError()));
+
+    QCOMPARE(graph.drives().size(), 2);
+    const Drive *kept = graph.driveFor(3, QStringLiteral("scale"));
+    QVERIFY(kept);
+    QCOMPARE(kept->property("loudest").toDouble(), 1.5);
+    QCOMPARE(kept->property("quietAt").toDouble(), 0.25);
+    QCOMPARE(kept->property("loudAt").toDouble(), 1.0);
+
+    // One that leaves its numbers out is a new link: at the setting's own value, not at 0.
+    const Drive *bare = graph.driveFor(3, QStringLiteral("rotation"));
+    QVERIFY(bare);
+    QCOMPARE(bare->property("loudest").toDouble(), 12.0);
 }
 
 QTEST_MAIN(TestProject)

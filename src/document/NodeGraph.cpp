@@ -601,7 +601,8 @@ void NodeGraph::clearNodes()
     qDeleteAll(doomed);
 }
 
-void NodeGraph::resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge> &edges)
+void NodeGraph::resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge> &edges,
+                           const QVector<DriveRecord> &drives)
 {
     beginResetModel();
     clearNodes();
@@ -653,6 +654,25 @@ void NodeGraph::resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge>
             qWarning("mv: dropping invalid connection %d -> %d.%s", edge.fromId, edge.toId,
                      qUtf8Printable(edge.port));
         }
+    }
+
+    // The drives likewise. addDrive would take a second one on the same setting for a
+    // change of source, which is right for a click and wrong here: the file says two things
+    // and there is no telling which was meant, so the first stands.
+    for (const DriveRecord &record : drives) {
+        Drive *drive = driveFor(record.toId, record.setting)
+                           ? nullptr
+                           : addDrive(record.fromId, record.toId, record.setting);
+        if (!drive) {
+            qWarning("mv: dropping invalid drive %d -> %d.%s", record.fromId, record.toId,
+                     qUtf8Printable(record.setting));
+            continue;
+        }
+        drive->setProperty("loudest", record.loudest.value_or(drive->loudest()));
+        drive->setProperty("quietAt", record.quietAt);
+        drive->setProperty("loudAt", record.loudAt);
+        drive->setProperty("riseMs", record.riseMs);
+        drive->setProperty("fallMs", record.fallMs);
     }
 
     m_selectedNodeId = 0;

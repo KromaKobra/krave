@@ -35,13 +35,19 @@ class Project : public QObject
 public:
     /// Bumped when the on-disk shape changes incompatibly.
     ///
+    /// v4 added "drives". Everything else is as it was in v3, so v3 still opens and
+    /// needs no code of its own to: it is a v4 file with no drives in it. The number
+    /// went up all the same, because an older Krave would have opened a v4 file, left
+    /// the links out without a word, and lost them for good on the next save.
+    ///
     /// v3 replaced the ordered layer stack with a node graph: "layers" became
     /// "nodes" plus an explicit "connections" edge list. Nothing older loads --
     /// load() rejects it and names the conversion script, which did its job and is no
     /// longer in the tree (last in 97347dc). Keeping an in-app migration would have
     /// meant carrying migrateFromV1, migrateLegacyValues and a new migrateFromV2
     /// forever, and pinning the typeId strings they read.
-    static constexpr int kFormatVersion = 3;
+    static constexpr int kFormatVersion = 4;
+    static constexpr int kOldestReadableVersion = 3;
 
     explicit Project(QObject *parent = nullptr);
 

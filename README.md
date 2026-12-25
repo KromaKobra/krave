@@ -118,7 +118,7 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
   **View → Reset the panel layout** puts it back.
 - The **canvas** letterboxes the project's aspect ratio and toggles between Fit and 100%.
   Composition guides are an editor overlay only — they never reach an exported frame.
-- **Save / Save as…** writes a `.mvproj` (format version 3). It stores the nodes, their
+- **Save / Save as…** writes a `.mvproj` (format version 4). It stores the nodes, their
   properties, their positions and their connections, plus the canvas settings — and
   deliberately **no audio path**, so projects stay portable as reusable templates. Older
   files are rejected.

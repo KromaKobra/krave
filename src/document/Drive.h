@@ -49,6 +49,8 @@ public:
     int targetId() const { return m_targetId; }
     QString setting() const { return m_setting; }
     qreal loudest() const { return m_loudest; }
+    qreal quietAt() const { return m_quietAt; }
+    qreal loudAt() const { return m_loudAt; }
     qreal riseMs() const { return m_riseMs; }
     qreal fallMs() const { return m_fallMs; }
 

@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 
 namespace mv {
 
@@ -20,6 +21,21 @@ struct NodeEdge
     int fromId = 0;
     int toId = 0;
     QString port;
+};
+
+/// One drive, as it appears on disk and when loading.
+struct DriveRecord
+{
+    int fromId = 0;
+    int toId = 0;
+    QString setting;
+    /// Absent means wherever the setting itself is, as on a new drive. Not 0, which for a
+    /// scale is a picture that vanishes on every beat.
+    std::optional<qreal> loudest;
+    qreal quietAt = 0.0;
+    qreal loudAt = 1.0;
+    qreal riseMs = 0.0;
+    qreal fallMs = 0.0;
 };
 
 /// The node graph: the document.
@@ -154,12 +170,14 @@ public:
     /// which passes the id read from the file.
     static Node *createNode(const QString &typeId, int nodeId = 0, QObject *parent = nullptr);
 
-    /// Replace the whole graph, taking ownership of `nodes` and resolving `edges`.
+    /// Replace the whole graph, taking ownership of `nodes` and resolving `edges` and
+    /// then `drives`.
     ///
     /// Defensive on purpose: a missing Output or Audio is synthesized and a
     /// duplicate Output is dropped, because a project file that is slightly wrong
     /// should open and be fixable rather than refuse.
-    void resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge> &edges);
+    void resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge> &edges,
+                    const QVector<DriveRecord> &drives = {});
 
     /// Set up a reasonable starting project so a new user sees something.
     void loadDefaults();

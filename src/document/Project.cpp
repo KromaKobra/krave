@@ -145,12 +145,27 @@ bool Project::save(const QUrl &url)
         }
     }
 
+    QJsonArray drives;
+    for (const Drive *drive : m_graph->drives()) {
+        QJsonObject entry;
+        entry.insert(QStringLiteral("from"), drive->sourceId());
+        entry.insert(QStringLiteral("to"), drive->targetId());
+        entry.insert(QStringLiteral("property"), drive->setting());
+        entry.insert(QStringLiteral("loudest"), drive->loudest());
+        entry.insert(QStringLiteral("quietAt"), drive->quietAt());
+        entry.insert(QStringLiteral("loudAt"), drive->loudAt());
+        entry.insert(QStringLiteral("riseMs"), drive->riseMs());
+        entry.insert(QStringLiteral("fallMs"), drive->fallMs());
+        drives.append(entry);
+    }
+
     QJsonObject root;
     root.insert(QStringLiteral("format"), QStringLiteral("music-visualizer-project"));
     root.insert(QStringLiteral("version"), kFormatVersion);
     root.insert(QStringLiteral("canvas"), canvas);
     root.insert(QStringLiteral("nodes"), nodes);
     root.insert(QStringLiteral("connections"), connections);
+    root.insert(QStringLiteral("drives"), drives);
 
     // QSaveFile so a failed write cannot destroy the previous project file.
     QSaveFile file(path);
@@ -208,12 +223,13 @@ bool Project::load(const QUrl &url)
                      .arg(kFormatVersion));
         return false;
     }
-    if (version < kFormatVersion) {
-        setError(tr("%1 is an older project format (%2); this build reads format %3 "
-                    "only. An older copy of Krave's source has a converter for it, "
+    if (version < kOldestReadableVersion) {
+        setError(tr("%1 is an older project format (%2); this build reads formats %3 to "
+                    "%4. An older copy of Krave's source has a converter for it, "
                     "tools/migrate_v2_to_v3.py.")
                      .arg(QFileInfo(path).fileName())
                      .arg(version)
+                     .arg(kOldestReadableVersion)
                      .arg(kFormatVersion));
         return false;
     }
@@ -242,7 +258,23 @@ bool Project::load(const QUrl &url)
         edges.append(edge);
     }
 
-    m_graph->resetNodes(nodes, edges);
+    QVector<DriveRecord> drives;
+    for (const QJsonValue &value : root.value(QStringLiteral("drives")).toArray()) {
+        const QJsonObject obj = value.toObject();
+        DriveRecord drive;
+        drive.fromId = obj.value(QStringLiteral("from")).toInt();
+        drive.toId = obj.value(QStringLiteral("to")).toInt();
+        drive.setting = obj.value(QStringLiteral("property")).toString();
+        if (const QJsonValue loudest = obj.value(QStringLiteral("loudest")); loudest.isDouble())
+            drive.loudest = loudest.toDouble();
+        drive.quietAt = obj.value(QStringLiteral("quietAt")).toDouble(drive.quietAt);
+        drive.loudAt = obj.value(QStringLiteral("loudAt")).toDouble(drive.loudAt);
+        drive.riseMs = obj.value(QStringLiteral("riseMs")).toDouble(drive.riseMs);
+        drive.fallMs = obj.value(QStringLiteral("fallMs")).toDouble(drive.fallMs);
+        drives.append(drive);
+    }
+
+    m_graph->resetNodes(nodes, edges, drives);
 
     setError({});
     setFilePath(path);
