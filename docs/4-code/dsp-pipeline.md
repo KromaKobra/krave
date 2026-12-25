@@ -211,6 +211,8 @@ live   = setting + (loudest - setting) × amount
   move by the same time.
 - **The preview has one runner and the exporter another**, as they do analyzers. They are
   cleared in the same places.
+- **While playback is paused the preview calls `DriveRunner::hold` instead.** The source's
+  decay and auto-gain go on running; the volume used is the one from when the music stopped.
 
 → [graph-rules § Drives](graph-rules.md#drives)
 
@@ -311,7 +313,8 @@ envelope is *still falling*, so the comparison cannot pass on two equally-broken
 | `bufferReadMonoPadsEdges` | out-of-range frames read as silence |
 | `tst_graph::driveSmoothingIsFrameRateIndependent` | a link falls alike at 30 and 60 fps |
 | `tst_ui::aLinkMovesThePictureWithoutTouchingTheProject` | two exports of one passage are the same, and neither is an edit |
-| `tst_ui::seekingDropsTheFrameOnItsWay` | a frame from before a seek does not reach a drive after it |
+| `tst_ui::aFrameFromBeforeASeekLeavesNothingBehind` | a frame from before a seek does not reach a drive after it |
+| `tst_ui::aPausedLinkHolds` | a link stays where the music stopped, while its source goes on settling |
 
 ---
 

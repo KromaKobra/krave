@@ -11,7 +11,7 @@ to run `git log`.
 
 ## Why each ADR names a test
 
-The test suite is 114 cases whose **names are invariants**, not descriptions. So a decision
+The test suite is 121 cases whose **names are invariants**, not descriptions. So a decision
 here is not just prose: break it and `ctest` fails, and the failing name leads straight
 back to the record explaining why the rule exists.
 
@@ -24,7 +24,8 @@ and it is the natural backlog:
 | [ADR-0012](0012-blend-via-premultiplied-alpha.md) — blend via premultiplied alpha | Assert composited output for `add` and `screen` against known values |
 | [ADR-0019](0019-normalized-geometry.md) — normalized geometry | Render one project at two resolutions and compare normalized layer boxes |
 
-All three concern rendered pixels, which no test looks at — see
+All three concern rendered pixels. The one test that looks at any,
+`everyDrivableSettingMovesThePicture`, asks only whether they change — see
 [Known discrepancies](../README.md#known-discrepancies).
 
 ---

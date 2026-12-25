@@ -48,7 +48,9 @@ Wherever the property is consumed:
 - **If it is a `qreal`, the view reads `frame.layerData.live.myThing` instead.** Any decimal
   setting on a node that is not an audio source can be linked to the music, and `live` is
   where the moving value is. Reading the setting itself looks right until somebody links it.
-  `everyDrivableSettingIsReadLive` in `tst_canvas` fails, naming the property.
+  `everyDrivableSettingIsReadLive` in `tst_canvas` fails, naming the property. Beside it,
+  `everyDrivableSettingMovesThePicture` draws the new setting on a display; if something has to
+  be switched on before it shows, switch it on there.
 - A **separator** property also needs a line in `SeparatorNode::analysisParams()`
   (`Node.cpp:266-310`) mapping it into `SpectrumParams`, and then real use in
   `SpectrumAnalyzer`.

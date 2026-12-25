@@ -73,9 +73,8 @@ SpectrumEngine::SpectrumEngine(QObject *parent)
     connect(m_worker, &SpectrumWorker::analysed, this,
             [this](const QVector<AnalysisResult> &r, double dt) {
         m_inFlight = false;
-        if (std::exchange(m_inFlightIsStale, false))
-            return;
-        applyResults(r, m_previewDrives, dt);
+        applyResults(r);
+        advancePreviewDrives(dt);
         Q_EMIT frameApplied();
     });
     m_thread.start();
@@ -131,10 +130,28 @@ void SpectrumEngine::reset()
 void SpectrumEngine::resetPreviewDrives()
 {
     m_previewDrives.reset();
+    m_inFlightIsStale = m_inFlight;
+    m_settling = true;
+    m_lastTime.reset();
+}
+
+void SpectrumEngine::advancePreviewDrives(double dt)
+{
+    if (!m_graph)
+        return;
+
     // The worker takes its reset in turn, after any frame it is already on. Out here that
     // frame is still to come, and one loud frame from the old position is enough to start a
-    // link with a long fall all over again.
-    m_inFlightIsStale = m_inFlight;
+    // link with a long fall all over again. So it is shown, and nothing is kept of it.
+    //
+    // Shown, not skipped: a drag along the timeline seeks on every mouse move, and then
+    // there may be no frame that is not stale until it is over.
+    if (std::exchange(m_inFlightIsStale, false))
+        DriveRunner().advance(*m_graph, dt);
+    else if (m_inFlightIsPaused)
+        m_previewDrives.hold(*m_graph);
+    else
+        m_previewDrives.advance(*m_graph, dt);
 }
 
 void SpectrumEngine::resetExportState()
@@ -165,8 +182,7 @@ QVector<AnalysisRequest> SpectrumEngine::collectRequests() const
     return requests;
 }
 
-void SpectrumEngine::applyResults(const QVector<AnalysisResult> &results, DriveRunner &drives,
-                                  double dt)
+void SpectrumEngine::applyResults(const QVector<AnalysisResult> &results)
 {
     if (!m_graph)
         return;
@@ -196,9 +212,6 @@ void SpectrumEngine::applyResults(const QVector<AnalysisResult> &results, DriveR
         else
             spectrum->clearFrame();
     }
-
-    // Last, once every source has this frame's volume.
-    drives.advance(*m_graph, dt);
 }
 
 void SpectrumEngine::tick()
@@ -222,6 +235,14 @@ void SpectrumEngine::tick()
 
     const double time = m_timeSource ? m_timeSource() : 0.0;
 
+    // Paused is when the music stands still where it got to by playing. After a jump to
+    // somewhere it also stands still, but there the links have yet to arrive.
+    const bool moved = m_lastTime && *m_lastTime != time;
+    if (moved)
+        m_settling = false;
+    m_inFlightIsPaused = !moved && !m_settling;
+    m_lastTime = time;
+
     m_inFlight = true;
     QMetaObject::invokeMethod(m_worker, "requestAnalysis", Qt::QueuedConnection,
                               Q_ARG(double, time), Q_ARG(double, qBound(0.0, dt, 0.25)),
@@ -230,8 +251,10 @@ void SpectrumEngine::tick()
 
 void SpectrumEngine::renderFrameSync(double timeSeconds, double dt)
 {
-    applyResults(m_exportWorker.analyze(m_buffer, timeSeconds, dt, collectRequests()),
-                 m_exportDrives, dt);
+    if (!m_graph)
+        return;
+    applyResults(m_exportWorker.analyze(m_buffer, timeSeconds, dt, collectRequests()));
+    m_exportDrives.advance(*m_graph, dt);
 }
 
 } // namespace mv

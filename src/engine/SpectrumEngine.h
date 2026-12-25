@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <QVector>
 #include <functional>
+#include <optional>
 #include <unordered_map>
 
 namespace mv {
@@ -108,9 +109,10 @@ Q_SIGNALS:
 
 private:
     QVector<AnalysisRequest> collectRequests() const;
-    /// Hands the frame to the nodes and then moves the drives on, with the smoothing of
-    /// whichever run this is.
-    void applyResults(const QVector<AnalysisResult> &results, DriveRunner &drives, double dt);
+    /// Hands the frame to the nodes. The drives go after it, once every source has this
+    /// frame's volume.
+    void applyResults(const QVector<AnalysisResult> &results);
+    void advancePreviewDrives(double dt);
     void resetPreviewDrives();
     void tick();
 
@@ -129,6 +131,11 @@ private:
     bool m_inFlight = false;
     /// The frame in flight was asked for before a reset. There is never more than one.
     bool m_inFlightIsStale = false;
+    /// The music had not moved on when the frame in flight was asked for.
+    bool m_inFlightIsPaused = false;
+    /// Since a reset the music has not moved, so the links are still on their way.
+    bool m_settling = true;
+    std::optional<double> m_lastTime;
 
     std::function<double()> m_timeSource;
 };

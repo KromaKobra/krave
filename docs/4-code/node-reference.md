@@ -394,7 +394,7 @@ error, it silently selects the fallback.
 
 | Property | Values | Unknown value becomes | Mapped at |
 |---|---|---|---|
-| `blendMode` | `normal` · `add` · `screen` | treated as `normal` | `LayerFrame.qml:116-118` |
+| `blendMode` | `normal` · `add` · `screen` | treated as `normal` | `LayerFrame.qml:117-119` |
 | `orientation` | `linear` · `radial` | — | `BarLayerView.qml` | Orientation 
 | `colorMode` | `solid` · `gradient` · `spectrum` | — | `BarLayerView.qml` | Mode 
 | `alignment` | `left` · `center` · `right` | — | `TextLayerView.qml` | Alignment 

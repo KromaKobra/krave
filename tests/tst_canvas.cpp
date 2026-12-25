@@ -3,11 +3,13 @@
 #include "RenderList.h"
 
 #include <QDir>
+#include <QGuiApplication>
 #include <QImage>
 #include <QMatrix4x4>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSet>
 #include <QTemporaryDir>
@@ -112,8 +114,12 @@ private Q_SLOTS:
     void drawsEveryVisualNodeByItself();
     void scaleMultipliesBothAxes();
     void everyDrivableSettingIsReadLive();
+    void everyDrivableSettingMovesThePicture_data();
+    void everyDrivableSettingMovesThePicture();
     void aLiveValueMovesThePicture();
     void aDrivenImageDecodesOnce();
+    void aDeletedNodeIsNotRead_data();
+    void aDeletedNodeIsNotRead();
 };
 
 void TestCanvas::drawsEveryVisualNodeByItself()
@@ -214,6 +220,98 @@ void TestCanvas::everyDrivableSettingIsReadLive()
     }
 }
 
+void TestCanvas::everyDrivableSettingMovesThePicture_data()
+{
+    QTest::addColumn<QString>("type");
+    QTest::addColumn<QString>("setting");
+    for (const NodeTypeSpec &spec : allNodeTypes()) {
+        const std::unique_ptr<Node> node(NodeGraph::createNode(spec.typeId));
+        const QStringList drivable = node->drivableSettings();
+        for (const QString &s : drivable)
+            QTest::newRow(qPrintable(spec.typeId + QLatin1Char(' ') + s)) << spec.typeId << s;
+    }
+}
+
+void TestCanvas::everyDrivableSettingMovesThePicture()
+{
+    // The case above finds the live value being read. This one finds it being used, by
+    // looking at the picture.
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("the blur and the blend modes are shaders, which need a display");
+
+    QFETCH(QString, type);
+    QFETCH(QString, setting);
+
+    // Sharp edges all over and no two parts alike, so that whatever moves, crops, turns or
+    // blurs it shows.
+    QTemporaryDir dir;
+    QImage picture(320, 180, QImage::Format_RGB32);
+    for (int y = 0; y < picture.height(); ++y) {
+        for (int x = 0; x < picture.width(); ++x)
+            picture.setPixel(x, y, qRgb(x / 16 % 2 * 255, y / 12 % 2 * 255, (x + y) / 2));
+    }
+    const QString path = dir.filePath(QStringLiteral("picture.png"));
+    QVERIFY(picture.save(path));
+
+    const bool draws = type != QLatin1String("transform") && type != QLatin1String("blur");
+    NodeGraph graph;
+    if (draws) {
+        graphOf(graph, qPrintable(type));
+    } else {
+        graph.resetNodes({NodeGraph::createNode(QStringLiteral("output"), 1),
+                          NodeGraph::createNode(QStringLiteral("audio"), 2),
+                          NodeGraph::createNode(type, 3),
+                          NodeGraph::createNode(QStringLiteral("image"), 4)},
+                         {{4, 3, QStringLiteral("visual")}, {3, 1, QStringLiteral("visual")}});
+    }
+    Node *node = graph.nodeById(3);
+    Node *layer = graph.nodeById(draws ? 3 : 4);
+
+    // Everything on that a setting could need before it makes a difference.
+    layer->setProperty("source", QUrl::fromLocalFile(path));
+    layer->setProperty("color", QColor(Qt::red)); // a background's own is nearly black
+    layer->setProperty("sizeW", 0.6);
+    layer->setProperty("sizeH", 0.6);
+    for (const char *flag : {"gaussianEnabled", "chromaBlurEnabled", "chromaSplitEnabled", "maskEnabled"})
+        node->setProperty(flag, true);
+    if (!draws)
+        node->setProperty("rotation", 30.0); // a pivot is nothing without a turn to make
+    if (auto *spectrum = qobject_cast<SpectrumNode *>(node)) {
+        spectrum->setProperty("orientation", setting == QLatin1String("innerRadius")
+                                                 ? QStringLiteral("radial")
+                                                 : QStringLiteral("linear"));
+        SpectrumFrame frame;
+        frame.bands = {0.0f, 0.9f, 0.5f, 0.7f, 0.2f, 0.4f, 0.8f, 0.1f};
+        spectrum->takeFrame(frame);
+    }
+
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.setColor(Qt::black);
+    window.resize(320, 180);
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    canvas->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    if (const QQuickItem *image = itemOf(frameAt(canvas.get(), 0), "QQuickImage"))
+        QTRY_COMPARE(image->property("status").toInt(), 1);
+
+    const QImage before = window.grabWindow();
+    QVERIFY(!before.isNull());
+    QCOMPARE(window.grabWindow(), before); // or a difference would mean nothing
+
+    const double rest = node->property(qPrintable(setting)).toDouble();
+    const double to = setting.endsWith(QLatin1String("otation")) ? rest + 20.0
+                    : rest >= 0.5                                ? rest * 0.5
+                                                                 : rest + 0.3;
+    node->setDriven(setting, to);
+    node->setLive(setting, to);
+    QVERIFY(window.grabWindow() != before);
+    QCOMPARE(node->property(qPrintable(setting)).toDouble(), rest);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
 void TestCanvas::aLiveValueMovesThePicture()
 {
     NodeGraph graph;
@@ -261,6 +359,49 @@ void TestCanvas::aDrivenImageDecodesOnce()
     QCOMPARE(decodedWidth(), 960);
     node->setLive("cropW", 0.75);
     QCOMPARE(decodedWidth(), 960);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aDeletedNodeIsNotRead_data()
+{
+    QTest::addColumn<QString>("type");
+    QTest::addColumn<QString>("role");
+    for (const NodeTypeSpec &spec : allNodeTypes()) {
+        if (spec.visual)
+            QTest::newRow(qPrintable(spec.typeId)) << spec.typeId << QStringLiteral("layerData");
+    }
+    QTest::newRow("transform") << QStringLiteral("transform") << QStringLiteral("layerTransforms");
+    QTest::newRow("blur") << QStringLiteral("blur") << QStringLiteral("layerEffects");
+}
+
+void TestCanvas::aDeletedNodeIsNotRead()
+{
+    // Opening another project deletes the nodes and replaces the layers, and a binding may
+    // run between the two. A var goes back to null when its node is deleted. An entry in a
+    // list does not: it becomes an object whose every property is undefined, `live` too.
+    QFETCH(QString, type);
+    QFETCH(QString, role);
+    NodeGraph graph;
+    graphOf(graph, role == QLatin1String("layerData") ? qPrintable(type) : "background");
+
+    QQmlEngine engine;
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    QQuickItem *frame = frameAt(canvas.get(), 0);
+    QVERIFY(frame);
+
+    Node *node = NodeGraph::createNode(type);
+    for (const char *flag : {"gaussianEnabled", "chromaBlurEnabled", "chromaSplitEnabled", "maskEnabled"})
+        node->setProperty(flag, true);
+    // From QML, as VisualizerCanvas does it: a var that is written from C++ instead does not
+    // notice its object going.
+    QQmlEngine::setObjectOwnership(node, QQmlEngine::CppOwnership);
+    const QJSValue assign = engine.evaluate(QStringLiteral(
+        "(function(frame, role, node) { frame[role] = role === 'layerData' ? node : [node] })"));
+    const QJSValue done = assign.call({engine.newQObject(frame), role, engine.newQObject(node)});
+    QVERIFY2(!done.isError(), qPrintable(done.toString()));
+    delete node;
+    canvas->setSize(QSizeF(640, 360)); // which every one of those bindings depends on
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 

@@ -89,6 +89,8 @@ private Q_SLOTS:
     void driveSmoothingIsFrameRateIndependent();
     void aNegativeTimeIsInstant();
     void resettingDropsWhatWasBuiltUp();
+    void aHeldRunStaysWhereItWas();
+    void editsToALinkShowWhileHeld();
 };
 
 // ------------------------------------------------------------- the port table
@@ -1327,6 +1329,75 @@ void TestGraph::resettingDropsWhatWasBuiltUp()
     f.hear({0.0f});
     runner.advance(f.graph, 1.0 / 60.0);
     QCOMPARE(f.liveScale(), 1.0);
+}
+
+void TestGraph::aHeldRunStaysWhereItWas()
+{
+    // Paused half way down. The source goes on settling under it, and must not take the
+    // picture with it.
+    DriveFixture f;
+    Drive *d = f.driveScale();
+    d->setProperty("loudest", 2.0);
+    d->setProperty("fallMs", 200.0);
+    DriveRunner runner;
+    f.hear({1.0f});
+    runner.advance(f.graph, 1.0 / 60.0);
+    f.hear({0.0f});
+    runner.advance(f.graph, 0.1);
+    const double paused = f.liveScale();
+    QVERIFY2(paused > 1.5 && paused < 1.7, qPrintable(QString::number(paused)));
+
+    for (float volume : {0.5f, 0.0f, 1.0f}) {
+        f.hear({volume});
+        runner.hold(f.graph);
+        QCOMPARE(f.liveScale(), paused);
+    }
+
+    // And it goes on from there, not from where it would have got to.
+    f.hear({0.0f});
+    runner.advance(f.graph, 0.001);
+    QVERIFY2(f.liveScale() < paused && f.liveScale() > paused - 0.01,
+             qPrintable(QString::number(f.liveScale())));
+}
+
+void TestGraph::editsToALinkShowWhileHeld()
+{
+    // Pausing on a hit is how somebody sets a link up, so everything about it still has to
+    // answer: both ends, the range, and a link made only now.
+    DriveFixture f;
+    Drive *d = f.driveScale();
+    d->setProperty("loudest", 2.0);
+    DriveRunner runner;
+    f.hear({0.5f});
+    runner.advance(f.graph, 1.0 / 60.0);
+    QCOMPARE(f.liveScale(), 1.5);
+    f.hear({0.4f}); // it has drifted since; only a new link may take any notice
+
+    d->setProperty("loudest", 3.0);
+    runner.hold(f.graph);
+    QCOMPARE(f.liveScale(), 2.0);
+    f.target()->setProperty("scale", 2.0);
+    runner.hold(f.graph);
+    QCOMPARE(f.liveScale(), 2.5);
+    d->setProperty("loudAt", 0.5);
+    runner.hold(f.graph);
+    QCOMPARE(f.liveScale(), 3.0);
+    d->setProperty("loudAt", 1.0);
+    runner.hold(f.graph);
+    QCOMPARE(f.liveScale(), 2.5);
+
+    Drive *turn = f.graph.addDrive(f.separator, f.transform, QStringLiteral("rotation"));
+    turn->setProperty("loudest", 10.0);
+    runner.hold(f.graph);
+    const auto rotation = [&f] {
+        return f.target()->live()->value(QStringLiteral("rotation")).toDouble();
+    };
+    QVERIFY2(close(rotation(), 4.0), qPrintable(QString::number(rotation())));
+
+    // A link handed to another source follows that one, held or not.
+    f.graph.addDrive(f.audio, f.transform, QStringLiteral("rotation"));
+    runner.hold(f.graph);
+    QCOMPARE(rotation(), 0.0);
 }
 
 QTEST_MAIN(TestGraph)

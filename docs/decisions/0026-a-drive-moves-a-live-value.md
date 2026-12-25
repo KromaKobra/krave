@@ -1,6 +1,6 @@
 # ADR-0026 — A drive moves a live value, not the setting
 
-**Status:** Accepted · **Source:** `src/document/Node.h`, `src/document/Drive.h`, `src/document/DriveRunner.h`, `gui/canvas/` · **Pinned by:** `everyDrivableSettingIsReadLive`, `aLiveValueIsNotAnEdit`, `driveSmoothingIsFrameRateIndependent`
+**Status:** Accepted · **Source:** `src/document/Node.h`, `src/document/Drive.h`, `src/document/DriveRunner.h`, `gui/canvas/` · **Pinned by:** `everyDrivableSettingIsReadLive`, `everyDrivableSettingMovesThePicture`, `aLiveValueIsNotAnEdit`, `driveSmoothingIsFrameRateIndependent`
 
 ## Context
 
@@ -44,8 +44,9 @@ Any decimal property added to a node can be linked, and saving and running that 
 more code. Its name has to be written down once more, in `NodeTypes.settings`, for the dashed
 line's label; `everyDrivableSettingOffersALink` fails until it is. The real price is one rule
 for whoever writes the view: read it from `live`. Reading the setting instead looks right until somebody links it, and then nothing
-moves. That is why `everyDrivableSettingIsReadLive` renders each one, moves it, and asks whether
-the picture changed.
+moves. Two tests look for that. `everyDrivableSettingIsReadLive` searches the QML for a setting
+read past `live`, and runs anywhere. `everyDrivableSettingMovesThePicture` draws each one, moves
+its live value, and asks whether the picture changed; it needs a display.
 
 A key of `live` changes every frame, so whatever reads it runs every frame. Something slow must
 not: an Image decodes its file for the largest size its link can reach (`ImageNode::decodeW`),

@@ -81,7 +81,8 @@ Item {
 
         for (let i = 0; i < list.length; ++i) {
             const t = list[i]
-            if (!t)
+            // A deleted node is not null in a list. It has no `live`, though.
+            if (!t || !t.live)
                 continue
 
             const px = t.live.pivotX * frame.width

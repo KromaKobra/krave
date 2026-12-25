@@ -19,6 +19,7 @@
 #include <QScopeGuard>
 #include <QSet>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -187,7 +188,10 @@ private Q_SLOTS:
     void anExportEndsWhenFfmpegDies();
 
     void aLinkMovesThePictureWithoutTouchingTheProject();
-    void seekingDropsTheFrameOnItsWay();
+    void aFrameFromBeforeASeekLeavesNothingBehind();
+    void scrubbingKeepsThePictureMoving();
+    void aPausedLinkHolds();
+    void anExportStartsFromRest();
     void everyDrivableSettingOffersALink_data();
     void everyDrivableSettingOffersALink();
     void theLinkButtonMakesALinkAndTheCrossRemovesIt();
@@ -798,7 +802,7 @@ void TestUi::aLinkMovesThePictureWithoutTouchingTheProject()
     NO_QML_WARNINGS();
 }
 
-void TestUi::seekingDropsTheFrameOnItsWay()
+void TestUi::aFrameFromBeforeASeekLeavesNothingBehind()
 {
     // The preview's analysis runs on a thread, so at the moment of a seek there may be a
     // frame from the old position still to arrive. Taken in after the reset, it would swell
@@ -836,6 +840,113 @@ void TestUi::seekingDropsTheFrameOnItsWay()
     QTRY_VERIFY(!seek);
     QTest::qWait(100);
     engine.stop();
+    QCOMPARE(scale(), 1.0);
+}
+
+void TestUi::scrubbingKeepsThePictureMoving()
+{
+    // Dragging the playhead seeks on every mouse move, so there may never be a frame that
+    // was not asked for before the latest one. They still have to be shown, bars and links
+    // both, or the picture stands still for as long as the drag goes on.
+    NodeGraph &graph = m_editor->nodeGraph;
+    SpectrumEngine &engine = m_editor->spectrumEngine;
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    Node *node = graph.nodeById(transform);
+    Drive *drive = graph.addDrive(graph.audioNode()->nodeId(), transform, QStringLiteral("scale"));
+    QVERIFY(drive);
+    drive->setProperty("loudest", 2.0);
+    drive->setProperty("loudAt", 0.01);
+
+    engine.stop();
+    engine.setBuffer(toneThenSilence(1));
+    engine.setTimeSource([&engine] {
+        // Between this frame being sent off and coming back, every time.
+        QMetaObject::invokeMethod(&engine, [&engine] { engine.reset(); }, Qt::QueuedConnection);
+        return 0.5;
+    });
+    engine.start();
+    QTRY_VERIFY_WITH_TIMEOUT(graph.audioNode()->level() > 0.0, 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(node->live()->value(QStringLiteral("scale")).toReal() > 1.9, 1000);
+    engine.stop();
+    engine.setTimeSource({});
+}
+
+void TestUi::aPausedLinkHolds()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    SpectrumEngine &engine = m_editor->spectrumEngine;
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    Node *node = graph.nodeById(transform);
+    Drive *drive = graph.addDrive(graph.audioNode()->nodeId(), transform, QStringLiteral("scale"));
+    QVERIFY(drive);
+    drive->setProperty("loudest", 2.0);
+    drive->setProperty("loudAt", 0.01);
+    drive->setProperty("fallMs", 1000.0);
+    const auto scale = [node] { return node->live()->value(QStringLiteral("scale")).toReal(); };
+    const auto frames = [&engine](int count) {
+        QSignalSpy applied(&engine, &SpectrumEngine::frameApplied);
+        QTRY_VERIFY(applied.count() >= count);
+    };
+
+    // Played from the tone into the silence after it, and paused there on the way down.
+    engine.stop();
+    engine.setBuffer(toneThenSilence(1));
+    double position = 0.6;
+    engine.setTimeSource([&position] { return position = qMin(position + 0.02, 1.7); });
+    engine.start();
+    QTRY_COMPARE(position, 1.7);
+    frames(3);
+    const qreal paused = scale();
+    QVERIFY2(paused > 1.2 && paused < 1.99, qPrintable(QString::number(paused)));
+    frames(20);
+    QCOMPARE(scale(), paused);
+
+    // A seek is a jump and not a pause: with nothing playing it still has to get to where
+    // the new place puts it, and with a slow Rise that takes more than one frame.
+    drive->setProperty("riseMs", 400.0);
+    engine.setTimeSource([] { return 0.5; });
+    engine.reset();
+    frames(2); // the first may have been on its way already
+    QVERIFY2(scale() < 1.8, qPrintable(QString::number(scale())));
+    QTRY_VERIFY2(scale() > 1.95, qPrintable(QString::number(scale())));
+    engine.stop();
+    engine.setTimeSource({});
+}
+
+void TestUi::anExportStartsFromRest()
+{
+    // A fall this long never ends, so anything an export inherits is still there to see.
+    NodeGraph &graph = m_editor->nodeGraph;
+    SpectrumEngine &engine = m_editor->spectrumEngine;
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    Node *node = graph.nodeById(transform);
+    Drive *drive = graph.addDrive(graph.audioNode()->nodeId(), transform, QStringLiteral("scale"));
+    QVERIFY(drive);
+    drive->setProperty("loudest", 2.0);
+    drive->setProperty("loudAt", 0.01);
+    drive->setProperty("fallMs", 100000.0);
+    const auto scale = [node] { return node->live()->value(QStringLiteral("scale")).toReal(); };
+    constexpr double tone = 0.5;
+    constexpr double silence = 1.5;
+
+    // The preview is loud, and its own runner stays that way.
+    engine.stop();
+    engine.setBuffer(toneThenSilence(1));
+    engine.setTimeSource([] { return tone; });
+    engine.start();
+    QTRY_VERIFY(scale() > 1.9);
+    engine.stop();
+    engine.setTimeSource({});
+
+    engine.resetExportState();
+    engine.renderFrameSync(silence, 1.0 / 30.0);
+    QCOMPARE(scale(), 1.0);
+
+    // And so did the export before this one.
+    engine.renderFrameSync(tone, 1.0 / 30.0);
+    QVERIFY2(scale() > 1.9, qPrintable(QString::number(scale())));
+    engine.resetExportState();
+    engine.renderFrameSync(silence, 1.0 / 30.0);
     QCOMPARE(scale(), 1.0);
 }
 

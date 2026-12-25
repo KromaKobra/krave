@@ -144,7 +144,7 @@ sequenceDiagram
     N->>Q: bandsChanged, live → bindings re-evaluate
 ```
 
-### Five decisions visible in that diagram
+### Six decisions visible in that diagram
 
 **One analysis per source, not per consumer.** `collectRequests` walks
 `NodeGraph::liveAudioSources()` — every `AudioSourceNode` whose `audioRoot()` resolves —
@@ -156,9 +156,16 @@ GUI thread. A heavy separator on a slow machine analyses below 60 Hz while the U
 responsive, rather than building a backlog. The clock is read *after* that check, so the
 time a dropped tick covered is part of the next frame's `dt`.
 
-**A frame asked for before a reset is thrown away.** The worker takes `resetState` in turn,
-after any frame it is already on. That frame reaches the GUI thread after a seek, and one
-loud frame from the old position would start a link with a long fall all over again.
+**A frame asked for before a reset is shown, and nothing is kept of it.** The worker takes
+`resetState` in turn, after any frame it is already on. That frame reaches the GUI thread after
+a seek, and one loud frame from the old position would start a link with a long fall all over
+again. It cannot be skipped either: a drag along the timeline seeks on every mouse move, and
+every frame of it may be one of these.
+
+**A pause holds the links and not the bars.** The timer runs on while the music stands still,
+so that edits show, and the analyzers go on settling with it: their decay and auto-gain run on
+the clock. `DriveRunner::hold` keeps each link where the music stopped. After a *seek* the music
+stands still too, and there a link is let run until it arrives.
 
 **`dt` is clamped to 0.25 s.** A stalled GUI thread — a dialog, a file load — would
 otherwise deliver a multi-second `dt` and snap every envelope straight to its target.
