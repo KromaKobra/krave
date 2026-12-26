@@ -58,6 +58,12 @@ private Q_SLOTS:
     void renderListSkipsUnreachableNodes();
     void renderListDrawsASharedSubgraphTwice();
     void mergeDrawsItsBackgroundArmFirst();
+    void aNodeStandsForWhatFeedsIntoIt();
+    void aDrawingNodeStandsForItselfAlone();
+    void aNodeDrawnTwiceHasTwoRows();
+    void aSeparatorStandsForWhatItMoves();
+    void anInsertedMergeChangesPathsWithoutAReset();
+    void whatIsNotConnectedIsInTheLooseList();
     void aCycleThroughAMergesSecondInputIsRefused();
     void transformsAccumulateOutermostFirst();
     void blursAccumulateOutermostFirst();
@@ -473,7 +479,7 @@ void TestGraph::flattenSurvivesACycleBuiltByHand()
 
     // The sane case first, so the guard below is not passing for the wrong reason.
     QVector<RenderList::Entry> out;
-    QSet<const Node *> onPath;
+    QVector<const Node *> onPath;
     QVector<Node *> stack;
     QVector<Node *> effects;
     RenderList::flatten(nodeB, out, onPath, stack, effects);
@@ -484,7 +490,7 @@ void TestGraph::flattenSurvivesACycleBuiltByHand()
 
     // Re-entered on the path: terminate, warn, contribute nothing.
     QVector<RenderList::Entry> again;
-    QSet<const Node *> reentered{nodeA};
+    QVector<const Node *> reentered{nodeA};
     QVector<Node *> againStack;
     QVector<Node *> againEffects;
     QTest::ignoreMessage(QtWarningMsg,
@@ -703,6 +709,167 @@ void TestGraph::mergeDrawsItsBackgroundArmFirst()
     QCOMPARE(drawn.size(), 2);
     QCOMPARE(drawn.at(0)->nodeId(), front);
     QCOMPARE(drawn.at(1)->nodeId(), back);
+}
+
+void TestGraph::aNodeStandsForWhatFeedsIntoIt()
+{
+    NodeGraph graph;
+    minimalGraph(graph);
+    const int image = graph.addNode(QStringLiteral("image"), 0, 0);
+    const int blur = graph.addNode(QStringLiteral("blur"), 0, 0);
+    const int text = graph.addNode(QStringLiteral("text"), 0, 0);
+    const int merge = graph.addNode(QStringLiteral("merge"), 0, 0);
+    QVERIFY(graph.link(image, blur, QStringLiteral("visual")));
+    QVERIFY(graph.link(blur, merge, QStringLiteral("background")));
+    QVERIFY(graph.link(text, merge, QStringLiteral("foreground")));
+    QVERIFY(graph.link(merge, 1, QStringLiteral("visual")));
+
+    const RenderList *drawn = graph.renderList();
+    QCOMPARE(drawn->rowCount(), 2);
+    QCOMPARE(drawn->nodeAt(0), graph.nodeById(image));
+    QCOMPARE(drawn->nodeAt(1), graph.nodeById(text));
+    QCOMPARE(drawn->nodeAt(2), nullptr);
+
+    QCOMPARE(drawn->rowsOf(image), QList<int>{0});
+    QCOMPARE(drawn->rowsOf(blur), QList<int>{0});
+    QCOMPARE(drawn->rowsOf(text), QList<int>{1});
+    QCOMPARE(drawn->rowsOf(merge), (QList<int>{0, 1}));
+    // The whole picture, and what all of it is made from.
+    QCOMPARE(drawn->rowsOf(1), (QList<int>{0, 1}));
+    QCOMPARE(drawn->rowsOf(2), (QList<int>{0, 1}));
+    QCOMPARE(drawn->rowsOf(999), QList<int>());
+}
+
+void TestGraph::aDrawingNodeStandsForItselfAlone()
+{
+    // It draws over what comes in, which is not a part of it.
+    NodeGraph graph;
+    minimalGraph(graph);
+    const int below = graph.addNode(QStringLiteral("background"), 0, 0);
+    const int text = graph.addNode(QStringLiteral("text"), 0, 0);
+    const int separator = graph.addNode(QStringLiteral("separator"), 0, 0);
+    QVERIFY(graph.link(below, text, QStringLiteral("visual")));
+    QVERIFY(graph.link(text, 1, QStringLiteral("visual")));
+
+    QCOMPARE(graph.renderList()->rowsOf(below), QList<int>{0});
+    QCOMPARE(graph.renderList()->rowsOf(text), QList<int>{1});
+    QVERIFY(graph.addDrive(separator, text, QStringLiteral("posX")));
+    QCOMPARE(graph.renderList()->rowsOf(separator), QList<int>{1});
+}
+
+void TestGraph::aNodeDrawnTwiceHasTwoRows()
+{
+    NodeGraph graph;
+    minimalGraph(graph);
+    const int text = graph.addNode(QStringLiteral("text"), 0, 0);
+    const int blur = graph.addNode(QStringLiteral("blur"), 0, 0);
+    const int merge = graph.addNode(QStringLiteral("merge"), 0, 0);
+    QVERIFY(graph.link(text, blur, QStringLiteral("visual")));
+    QVERIFY(graph.link(blur, merge, QStringLiteral("background")));
+    QVERIFY(graph.link(text, merge, QStringLiteral("foreground")));
+    QVERIFY(graph.link(merge, 1, QStringLiteral("visual")));
+
+    QCOMPARE(graph.renderList()->rowsOf(text), (QList<int>{0, 1}));
+    // The blur is only on the way to one of them.
+    QCOMPARE(graph.renderList()->rowsOf(blur), QList<int>{0});
+}
+
+void TestGraph::aSeparatorStandsForWhatItMoves()
+{
+    NodeGraph graph;
+    minimalGraph(graph);
+    const int low = graph.addNode(QStringLiteral("separator"), 0, 0);
+    const int lower = graph.addNode(QStringLiteral("separator"), 0, 0);
+    const int high = graph.addNode(QStringLiteral("separator"), 0, 0);
+    QVERIFY(graph.link(2, low, QStringLiteral("audio")));
+    QVERIFY(graph.link(low, lower, QStringLiteral("audio")));
+    QVERIFY(graph.link(2, high, QStringLiteral("audio")));
+
+    // Bottom to top: one bar drawing per separator, then a text under a transform.
+    const int text = graph.addNode(QStringLiteral("text"), 0, 0);
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    QVERIFY(graph.link(text, transform, QStringLiteral("visual")));
+    int below = transform;
+    QList<int> spectrums;
+    for (const int source : {high, lower, low}) {
+        const int spectrum = graph.addNode(QStringLiteral("spectrum"), 0, 0);
+        const int merge = graph.addNode(QStringLiteral("merge"), 0, 0);
+        QVERIFY(graph.link(source, spectrum, QStringLiteral("audio")));
+        QVERIFY(graph.link(spectrum, merge, QStringLiteral("background")));
+        QVERIFY(graph.link(below, merge, QStringLiteral("foreground")));
+        spectrums.prepend(spectrum);
+        below = merge;
+    }
+    QVERIFY(graph.link(below, 1, QStringLiteral("visual")));
+
+    const RenderList *drawn = graph.renderList();
+    QCOMPARE(drawn->nodes().size(), 4);
+    QCOMPARE(drawn->nodeAt(0), graph.nodeById(spectrums[0])); // low
+    QCOMPARE(drawn->nodeAt(1), graph.nodeById(spectrums[1])); // lower
+    QCOMPARE(drawn->nodeAt(2), graph.nodeById(spectrums[2])); // high
+
+    QCOMPARE(drawn->rowsOf(low), (QList<int>{0, 1}));
+    QCOMPARE(drawn->rowsOf(lower), QList<int>{1});
+    QCOMPARE(drawn->rowsOf(high), QList<int>{2});
+
+    // A link counts as well, on whatever is on the way to what is drawn. It moves no row, so
+    // it has to say by itself that the answer is another one now.
+    const int before = drawn->revision();
+    QVERIFY(graph.addDrive(lower, transform, QStringLiteral("scale")));
+    QVERIFY(drawn->revision() > before);
+    QCOMPARE(drawn->rowsOf(lower), (QList<int>{1, 3}));
+    QCOMPARE(drawn->rowsOf(low), (QList<int>{0, 1, 3}));
+    QCOMPARE(drawn->rowsOf(high), QList<int>{2});
+}
+
+void TestGraph::anInsertedMergeChangesPathsWithoutAReset()
+{
+    NodeGraph graph;
+    minimalGraph(graph);
+    const int text = graph.addNode(QStringLiteral("text"), 0, 0);
+    QVERIFY(graph.link(text, 1, QStringLiteral("visual")));
+
+    RenderList *drawn = graph.renderList();
+    const QSignalSpy resets(drawn, &QAbstractItemModel::modelReset);
+    const QSignalSpy changes(drawn, &RenderList::revisionChanged);
+    const int before = drawn->revision();
+
+    const int merge = graph.addNode(QStringLiteral("merge"), 0, 0);
+    QVERIFY(graph.link(text, merge, QStringLiteral("background")));
+    QCOMPARE(changes.count(), 0);
+    QVERIFY(graph.link(merge, 1, QStringLiteral("visual")));
+
+    // The same text drawn the same way, so the canvas is left alone. What a node stands for
+    // is not the same.
+    QCOMPARE(resets.count(), 0);
+    QCOMPARE(changes.count(), 1);
+    QCOMPARE(drawn->revision(), before + 1);
+    QCOMPARE(drawn->rowsOf(merge), QList<int>{0});
+}
+
+void TestGraph::whatIsNotConnectedIsInTheLooseList()
+{
+    NodeGraph graph;
+    minimalGraph(graph);
+    const int image = graph.addNode(QStringLiteral("image"), 0, 0);
+    const int blur = graph.addNode(QStringLiteral("blur"), 0, 0);
+    const int text = graph.addNode(QStringLiteral("text"), 0, 0);
+    QVERIFY(graph.link(image, blur, QStringLiteral("visual")));
+    QVERIFY(graph.link(text, 1, QStringLiteral("visual")));
+
+    const RenderList *loose = graph.looseList();
+    QCOMPARE(loose->rowCount(), 1);
+    QCOMPARE(loose->nodeAt(0), graph.nodeById(image));
+    // As it would be drawn, so under the blur that it does go into.
+    QCOMPARE(loose->entries().first().effects, QVector<Node *>{graph.nodeById(blur)});
+    QCOMPARE(loose->rowsOf(blur), QList<int>{0});
+    QCOMPARE(loose->rowsOf(text), QList<int>());
+
+    QVERIFY(graph.link(blur, 1, QStringLiteral("visual")));
+    // And the text is loose now.
+    QCOMPARE(loose->rowsOf(image), QList<int>());
+    QCOMPARE(loose->rowsOf(text), QList<int>{0});
+    QCOMPARE(graph.renderList()->rowsOf(image), QList<int>{0});
 }
 
 void TestGraph::aCycleThroughAMergesSecondInputIsRefused()

@@ -1,11 +1,18 @@
 #include "RenderList.h"
+#include "Drive.h"
 #include "NodeGraph.h"
+
+#include <QSet>
+
+#include <algorithm>
+#include <functional>
 
 namespace mv {
 
-RenderList::RenderList(NodeGraph *graph)
+RenderList::RenderList(NodeGraph *graph, Scope scope)
     : QAbstractListModel(graph)
     , m_graph(graph)
+    , m_scope(scope)
 {
 }
 
@@ -53,7 +60,7 @@ QHash<int, QByteArray> RenderList::roleNames() const
     };
 }
 
-void RenderList::flatten(Node *n, QVector<Entry> &out, QSet<const Node *> &onPath,
+void RenderList::flatten(Node *n, QVector<Entry> &out, QVector<const Node *> &onPath,
                          QVector<Node *> &stack, QVector<Node *> &effects)
 {
     if (!n)
@@ -65,7 +72,7 @@ void RenderList::flatten(Node *n, QVector<Entry> &out, QSet<const Node *> &onPat
     if (out.size() >= kMaxDrawCalls)
         return;
 
-    onPath.insert(n);
+    onPath.append(n);
 
     // Pushed BEFORE descending, so everything upstream inherits it. A transform
     // nested inside another therefore reports both, outer one first.
@@ -92,9 +99,9 @@ void RenderList::flatten(Node *n, QVector<Entry> &out, QSet<const Node *> &onPat
         effects.removeLast();
 
     if (auto *v = qobject_cast<VisualNode *>(n))
-        out.append(Entry{v, stack, effects});
+        out.append(Entry{v, stack, effects, onPath});
 
-    onPath.remove(n);
+    onPath.removeLast();
 }
 
 QVector<VisualNode *> RenderList::nodes() const
@@ -106,33 +113,115 @@ QVector<VisualNode *> RenderList::nodes() const
     return result;
 }
 
+Node *RenderList::nodeAt(int row) const
+{
+    return row >= 0 && row < m_entries.size() ? m_entries.at(row).node : nullptr;
+}
+
+QList<int> RenderList::rowsOf(int nodeId) const
+{
+    const Node *node = m_graph ? m_graph->nodeById(nodeId) : nullptr;
+    if (!node)
+        return {};
+
+    // What draws, draws over what comes into it, and that is no part of it.
+    const auto isOf = [](const Entry &entry, const Node *owner) {
+        return owner->isVisual() ? entry.node == owner : entry.path.contains(owner);
+    };
+
+    std::function<bool(const Entry &)> belongs;
+    if (qobject_cast<const OutputNode *>(node) || qobject_cast<const AudioNode *>(node)) {
+        belongs = [](const Entry &) { return true; };
+    } else if (qobject_cast<const AudioSourceNode *>(node)) {
+        // Whether `source` is this separator, or hears through it.
+        const auto hears = [node](const Node *source) {
+            // Counted, because a hand-edited file can have a circle in it.
+            for (int steps = 0; source && steps < kMaxDrawCalls; ++steps) {
+                if (source == node)
+                    return true;
+                source = source->inputCount() > 0 ? source->input(0) : nullptr;
+            }
+            return false;
+        };
+        QSet<const Node *> linked;
+        for (const Drive *drive : m_graph->drives()) {
+            if (hears(m_graph->nodeById(drive->sourceId())))
+                linked.insert(m_graph->nodeById(drive->targetId()));
+        }
+        belongs = [hears, linked, isOf](const Entry &entry) {
+            return hears(entry.node->input(QStringLiteral("audio")))
+                || std::any_of(linked.cbegin(), linked.cend(),
+                               [&](const Node *moved) { return isOf(entry, moved); });
+        };
+    } else {
+        belongs = [node, isOf](const Entry &entry) { return isOf(entry, node); };
+    }
+
+    QList<int> rows;
+    for (int row = 0; row < m_entries.size(); ++row) {
+        if (belongs(m_entries.at(row)))
+            rows.append(row);
+    }
+    return rows;
+}
+
 void RenderList::rebuild()
 {
     QVector<Entry> next;
     if (m_graph) {
-        if (OutputNode *output = m_graph->outputNode()) {
-            QSet<const Node *> onPath;
-            QVector<Node *> stack;
-            QVector<Node *> effects;
+        QVector<const Node *> onPath;
+        QVector<Node *> stack;
+        QVector<Node *> effects;
+        if (m_scope == Scope::Finished) {
             // Seeded from the Output's input rather than the Output itself: it is
             // not a VisualNode, so it would not be appended anyway, but starting
             // inside the chain makes that independent of the class hierarchy.
-            flatten(output->input(0), next, onPath, stack, effects);
+            if (OutputNode *output = m_graph->outputNode())
+                flatten(output->input(0), next, onPath, stack, effects);
+        } else {
+            QSet<const Node *> used;
+            for (const Node *node : m_graph->nodes()) {
+                const QVector<PortSpec> &ports = node->spec().inputs;
+                for (int port = 0; port < ports.size(); ++port) {
+                    if (ports.at(port).stacked)
+                        used.insert(node->input(port));
+                }
+            }
+            for (Node *node : m_graph->nodes()) {
+                if (!used.contains(node) && !qobject_cast<OutputNode *>(node))
+                    flatten(node, next, onPath, stack, effects);
+            }
         }
     }
+
+    const auto samePaths = [](const Entry &a, const Entry &b) { return a.path == b.path; };
+    const bool pathsChanged = !std::equal(next.cbegin(), next.cend(), m_entries.cbegin(),
+                                          m_entries.cend(), samePaths);
 
     // Compare before touching the model: adding an unrelated node off to the side
     // changes the topology but not the draw order, and must not churn the canvas.
     // Entry::operator== covers the transform lists too, so re-plugging a
     // transform does rebuild even though the same nodes are drawn.
-    if (next == m_entries)
+    if (next == m_entries) {
+        if (pathsChanged) {
+            m_entries = next;
+            bumpRevision();
+        }
         return;
+    }
 
     // A chain reorder is not expressible as a row move, and topology changes are
     // user-paced, so a full reset is both correct and cheap enough.
     beginResetModel();
     m_entries = next;
     endResetModel();
+    bumpRevision();
+}
+
+void RenderList::bumpRevision()
+{
+    ++m_revision;
+    Q_EMIT revisionChanged();
 }
 
 } // namespace mv

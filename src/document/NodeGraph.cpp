@@ -48,8 +48,11 @@ int depthOf(const Node *node, QHash<const Node *, int> &memo, QSet<const Node *>
 NodeGraph::NodeGraph(QObject *parent)
     : QAbstractListModel(parent)
     , m_renderList(std::make_unique<RenderList>(this))
+    , m_looseList(std::make_unique<RenderList>(this, RenderList::Scope::Loose))
 {
     connect(this, &NodeGraph::topologyChanged, m_renderList.get(), &RenderList::rebuild);
+    connect(this, &NodeGraph::topologyChanged, m_looseList.get(), &RenderList::rebuild);
+    connect(this, &NodeGraph::drivesChanged, m_renderList.get(), &RenderList::bumpRevision);
 }
 
 NodeGraph::~NodeGraph() = default;
@@ -726,6 +729,7 @@ void NodeGraph::resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge>
     // selectionChanged already sees the right draw list. topologyChanged rebuilds
     // it again, which the equality check makes a no-op.
     m_renderList->rebuild();
+    m_looseList->rebuild();
 
     Q_EMIT countChanged();
     Q_EMIT selectionChanged();

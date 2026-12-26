@@ -4,7 +4,6 @@
 
 #include <QAbstractListModel>
 #include <QQmlEngine>
-#include <QSet>
 #include <QVector>
 
 namespace mv {
@@ -47,7 +46,21 @@ class RenderList : public QAbstractListModel
 {
     Q_OBJECT
 
+    /// Up by one whenever rowsOf() may answer differently, for QML to depend on: a method
+    /// call alone is not something a binding can follow.
+    Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
+
 public:
+    /// What a list is flattened from.
+    enum class Scope
+    {
+        /// The Output: the finished picture. What the canvas and the exporter draw.
+        Finished,
+        /// Every visual node whose output goes nowhere: what would be drawn if it did. The
+        /// editor makes the pictures on the cards of unconnected nodes from it.
+        Loose,
+    };
+
     /// One draw call: a visual node, the transform nodes enclosing it and the
     /// effect nodes enclosing it, both OUTERMOST FIRST -- which is the order the
     /// matrices compose in and the order the effect passes nest in.
@@ -58,10 +71,13 @@ public:
         /// Blur nodes enclosing this layer. Outermost first, so the QML chain
         /// can recurse straight down the list.
         QVector<Node *> effects;
+        /// Every node on the way here, from the one after the Output to `node` itself. How
+        /// the editor knows that a Merge, which draws nothing, stands for this.
+        QVector<const Node *> path;
 
-        /// All three members, so re-plugging a transform or a blur rebuilds the
-        /// list even though the set of nodes drawn has not changed. See
-        /// rebuild().
+        /// All that is drawn with, so re-plugging a transform or a blur rebuilds the
+        /// list even though the set of nodes drawn has not changed. Not `path`: a Merge put
+        /// in between draws the same picture. See rebuild().
         bool operator==(const Entry &other) const
         {
             return node == other.node && transforms == other.transforms
@@ -81,7 +97,7 @@ public:
     /// expand combinatorially; 256 draw calls is already far past anything usable.
     static constexpr int kMaxDrawCalls = 256;
 
-    explicit RenderList(NodeGraph *graph);
+    explicit RenderList(NodeGraph *graph, Scope scope = Scope::Finished);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -94,9 +110,24 @@ public:
     /// about what encloses it.
     QVector<VisualNode *> nodes() const;
 
+    int revision() const { return m_revision; }
+
+    /// The node drawn by this row, or null.
+    Q_INVOKABLE mv::Node *nodeAt(int row) const;
+
+    /// The rows a node stands for, back to front: what somebody pointing at its card means.
+    ///
+    /// A drawing node is its own row, or several when it is used twice. A Merge, a Transform
+    /// or a Blur is everything that feeds into it. A separator is everything it moves: the
+    /// spectrums that hear through it, and what has a setting linked to it. The Output and
+    /// the Audio are the whole picture.
+    Q_INVOKABLE QList<int> rowsOf(int nodeId) const;
+
     /// Re-flatten from the graph's Output. Connected to NodeGraph::topologyChanged
     /// and NOTHING else -- see the comment on that signal.
     void rebuild();
+    /// The nodes and edges are the same, but what a node stands for may not be.
+    void bumpRevision();
 
     /// Walk `n`'s stacked inputs depth-first and append the visual nodes found,
     /// bottom of the stack first.
@@ -115,8 +146,8 @@ public:
     ///     future mask from being drawn as a layer as well as sampled as a matte.
     ///   - Port order is compositing order: input 0 ends up furthest back. This
     ///     is what makes a Merge's `background` port land behind `foreground`.
-    ///   - A shared upstream subgraph is drawn TWICE, on purpose. `onPath` is a
-    ///     path set, not a global visited set, so it breaks cycles without
+    ///   - A shared upstream subgraph is drawn TWICE, on purpose. `onPath` is the
+    ///     way down to here, not everything visited, so it breaks cycles without
     ///     deduplicating legitimate reuse -- and the two paths can legitimately
     ///     carry different transforms.
     ///   - Only VisualNodes are appended, so Merge, Transform, Blur and the
@@ -125,12 +156,17 @@ public:
     /// The cycle guard is needed IN ADDITION TO NodeGraph::canLink's, because a
     /// hand-edited or corrupt file never goes through canLink, and unguarded
     /// recursion on A->B->A is a hard crash rather than a bad picture.
-    static void flatten(Node *n, QVector<Entry> &out, QSet<const Node *> &onPath,
+    static void flatten(Node *n, QVector<Entry> &out, QVector<const Node *> &onPath,
                         QVector<Node *> &stack, QVector<Node *> &effects);
+
+Q_SIGNALS:
+    void revisionChanged();
 
 private:
     NodeGraph *m_graph = nullptr;
+    Scope m_scope;
     QVector<Entry> m_entries;
+    int m_revision = 0;
 };
 
 } // namespace mv

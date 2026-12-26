@@ -73,6 +73,9 @@ class NodeGraph : public QAbstractListModel
     Q_PROPERTY(int selectedNodeId READ selectedNodeId WRITE setSelectedNodeId NOTIFY selectionChanged)
     Q_PROPERTY(mv::Node *selectedNode READ selectedNode NOTIFY selectionChanged)
     Q_PROPERTY(mv::RenderList *renderList READ renderList CONSTANT)
+    /// What is not connected to the Output, flattened the same way. Not part of any picture
+    /// but the ones on the cards.
+    Q_PROPERTY(mv::RenderList *looseList READ looseList CONSTANT)
     /// Every edge, for the editor's edge Repeater. Re-emits on topologyChanged
     /// only, so edges rebuild on a rewire and never on a drag.
     Q_PROPERTY(QVariantList connections READ connections NOTIFY topologyChanged)
@@ -172,6 +175,7 @@ public:
     // --------------------------------------------------------------- querying
 
     RenderList *renderList() const { return m_renderList.get(); }
+    RenderList *looseList() const { return m_looseList.get(); }
 
     QList<int> selectedIds() const { return m_selectedIds; }
     /// Ids of nodes that are not here are left out.
@@ -259,6 +263,7 @@ private:
     QVector<Node *> m_nodes;
     QVector<Drive *> m_drives;
     std::unique_ptr<RenderList> m_renderList;
+    std::unique_ptr<RenderList> m_looseList;
     QList<int> m_selectedIds;
     /// restore() writes many properties and is one edit, so it says so once, at the end.
     bool m_restoring = false;
