@@ -594,6 +594,18 @@ void TestHistory::undoSelectsWhatItChanged()
     e.history.undo();
     QCOMPARE(e.graph.selectedNodeId(), e.separator);
 
+    // All of them, when it was several. Doing it again changes only what they were joined to,
+    // which is not something to go and look at.
+    e.graph.setSelectedIds({e.separator, e.transform, 4});
+    QVERIFY(e.graph.removeNodes(e.graph.selectedIds()));
+    turn();
+    e.history.undo();
+    const QList<int> back = e.graph.selectedIds();
+    QCOMPARE(QSet<int>(back.begin(), back.end()), QSet<int>({e.separator, e.transform, 4}));
+    e.history.redo();
+    QVERIFY(e.graph.selectedIds().isEmpty());
+    e.history.undo();
+
     // The selection alone is not a step.
     e.graph.setSelectedNodeId(e.transform);
     turn();

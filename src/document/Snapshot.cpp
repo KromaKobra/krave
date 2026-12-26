@@ -52,6 +52,14 @@ Node *deserializeNode(const QJsonObject &object)
     return node;
 }
 
+QSet<int> Snapshot::nodeIds() const
+{
+    QSet<int> ids;
+    for (const QJsonObject &node : nodes)
+        ids.insert(node.value(QStringLiteral("id")).toInt());
+    return ids;
+}
+
 Snapshot Snapshot::of(const NodeGraph &graph, const Snapshot &previous)
 {
     QHash<int, int> before;

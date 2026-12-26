@@ -17,7 +17,9 @@ import "../controls"
 Item {
     id: root
 
+    /// Null with several selected, too: one set of settings cannot be about all of them.
     readonly property var selected: nodeGraph.selectedNode
+    readonly property int selectedCount: nodeGraph.selectedIds.length
 
     // The types with settings of their own. The rest get LayerInspector if they are drawn
     // and NodeInspector if not, so a new type is editable before it has a file here.
@@ -95,7 +97,10 @@ Item {
         anchors.centerIn: parent
         width: parent.width - Theme.metrics.spacingHuge * 2
         visible: root.selected === null
-        text: qsTr("Select a node to edit its properties.")
+        text: root.selectedCount > 1
+              ? qsTr("%1 nodes selected. Select just one to edit its properties.")
+                    .arg(root.selectedCount)
+              : qsTr("Select a node to edit its properties.")
         textStyle: "hint"
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap

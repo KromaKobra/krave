@@ -99,18 +99,20 @@ void History::go(const Snapshot &to)
         changedIds = m_graph.restore(to);
     }
 
-    // What came back out of nowhere is what to look at. Everything it was joined to changed
-    // along with it.
-    QSet<int> cameBack = changedIds;
-    for (const QJsonObject &node : std::as_const(m_current.nodes))
-        cameBack.remove(node.value(QStringLiteral("id")).toInt());
-    const QSet<int> &shown = cameBack.isEmpty() ? changedIds : cameBack;
-    if (shown.size() == 1)
-        m_graph.setSelectedNodeId(*shown.begin());
-
     // Read back rather than taken from `to`. They are the same, unless something in the
     // editor answered the restore with an edit of its own, and then this is what is there.
-    m_current = Snapshot::of(m_graph, to);
+    const Snapshot left = std::exchange(m_current, Snapshot::of(m_graph, to));
+
+    // What came back out of nowhere is what to look at, and with nodes gone it is that they
+    // are gone. What they were joined to changed along with them either way, and is not it.
+    const QSet<int> before = left.nodeIds();
+    const QSet<int> now = m_current.nodeIds();
+    const QSet<int> cameBack = now - before;
+    if (!cameBack.isEmpty())
+        m_graph.setSelectedIds(cameBack.values());
+    else if (now == before && !changedIds.isEmpty())
+        m_graph.setSelectedIds(changedIds.values());
+
     m_project.setModified(m_current != m_saved);
     Q_EMIT changed();
 }

@@ -188,18 +188,32 @@ bool NodeGraph::canRemove(int nodeId) const
 
 bool NodeGraph::removeNode(int nodeId)
 {
-    if (!canRemove(nodeId))
+    return removeNodes({nodeId});
+}
+
+bool NodeGraph::removeNodes(const QList<int> &nodeIds)
+{
+    QSet<int> doomed;
+    for (const int id : nodeIds) {
+        if (canRemove(id))
+            doomed.insert(id);
+    }
+    if (doomed.isEmpty())
         return false;
 
-    // Its drives go while both of their nodes are still here, so that a setting it was
-    // driving is handed back.
-    const bool droppedDrives = dropDrives([nodeId](const Drive *drive) {
-        return drive->sourceId() == nodeId || drive->targetId() == nodeId;
+    // Their drives go while both ends are still here, so that a setting one was driving is
+    // handed back.
+    const bool droppedDrives = dropDrives([&doomed](const Drive *drive) {
+        return doomed.contains(drive->sourceId()) || doomed.contains(drive->targetId());
     });
     if (droppedDrives)
         Q_EMIT drivesChanged();
 
-    takeNode(int(m_nodes.indexOf(nodeById(nodeId))));
+    for (int row = int(m_nodes.size()) - 1; row >= 0; --row) {
+        if (doomed.contains(m_nodes.at(row)->nodeId()))
+            takeNode(row);
+    }
+    setSelectedIds(m_selectedIds);
 
     Q_EMIT countChanged();
     Q_EMIT topologyChanged();
@@ -228,9 +242,6 @@ void NodeGraph::takeNode(int row)
     // Disconnect first or its dying property writes would re-dirty the document.
     disconnect(victim, nullptr, this, nullptr);
     victim->deleteLater();
-
-    if (m_selectedNodeId == victim->nodeId())
-        setSelectedNodeId(0);
 }
 
 // -------------------------------------------------------------------- linking
@@ -463,13 +474,36 @@ Node *NodeGraph::nodeAt(int row) const
     return m_nodes.at(row);
 }
 
-void NodeGraph::setSelectedNodeId(int id)
+void NodeGraph::setSelectedIds(const QList<int> &ids)
 {
-    const int resolved = nodeById(id) ? id : 0;
-    if (m_selectedNodeId == resolved)
+    QList<int> resolved;
+    for (const int id : ids) {
+        if (nodeById(id) && !resolved.contains(id))
+            resolved.append(id);
+    }
+    // The order is no part of what is selected, so another order is no change. A box select
+    // sets this on every move of the mouse.
+    if (QSet<int>(resolved.cbegin(), resolved.cend())
+        == QSet<int>(m_selectedIds.cbegin(), m_selectedIds.cend()))
         return;
-    m_selectedNodeId = resolved;
+    m_selectedIds = resolved;
     Q_EMIT selectionChanged();
+}
+
+void NodeGraph::toggleSelected(int nodeId)
+{
+    QList<int> ids = m_selectedIds;
+    if (!ids.removeOne(nodeId))
+        ids.append(nodeId);
+    setSelectedIds(ids);
+}
+
+void NodeGraph::selectAll()
+{
+    QList<int> ids;
+    for (const Node *node : m_nodes)
+        ids.append(node->nodeId());
+    setSelectedIds(ids);
 }
 
 OutputNode *NodeGraph::outputNode() const
@@ -687,7 +721,7 @@ void NodeGraph::resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge>
         drive->setProperty("fallMs", record.fallMs);
     }
 
-    m_selectedNodeId = 0;
+    m_selectedIds.clear();
     // Rebuilt BEFORE the signals below, so anything reacting to topologyChanged or
     // selectionChanged already sees the right draw list. topologyChanged rebuilds
     // it again, which the equality check makes a no-op.
@@ -712,9 +746,7 @@ QSet<int> NodeGraph::restore(const Snapshot &to)
     QHash<int, QJsonObject> before;
     for (const QJsonObject &node : from.nodes)
         before.insert(idOf(node), node);
-    QSet<int> wanted;
-    for (const QJsonObject &node : to.nodes)
-        wanted.insert(idOf(node));
+    const QSet<int> wanted = to.nodeIds();
 
     // What changed is read off the two states and not noted down along the way, where a pipe
     // that went because its source did would never be seen going.
@@ -746,7 +778,7 @@ QSet<int> NodeGraph::restore(const Snapshot &to)
     {
         const QScopedValueRollback<bool> quiet(m_restoring, true);
 
-        // Drives first and nodes after, in the order removeNode does it and for its reason.
+        // Drives first and nodes after, in the order removeNodes does it and for its reason.
         dropDrives([&to](const Drive *drive) {
             return std::none_of(to.drives.begin(), to.drives.end(), [drive](const DriveRecord &r) {
                 return r.toId == drive->targetId() && r.setting == drive->setting();
@@ -814,8 +846,10 @@ QSet<int> NodeGraph::restore(const Snapshot &to)
         m_drives = inOrder;
     }
 
-    if (nodesCameOrWent)
+    if (nodesCameOrWent) {
+        setSelectedIds(m_selectedIds);
         Q_EMIT countChanged();
+    }
     if (nodesCameOrWent || from.edges != to.edges)
         Q_EMIT topologyChanged();
     if (!sameLinks)

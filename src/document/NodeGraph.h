@@ -64,6 +64,12 @@ class NodeGraph : public QAbstractListModel
     Q_OBJECT
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    /// The nodes that are selected, in the order they were picked.
+    Q_PROPERTY(QList<int> selectedIds READ selectedIds WRITE setSelectedIds NOTIFY selectionChanged)
+    /// The node that is selected when exactly one is, and 0 or null with none OR SEVERAL.
+    /// Everything that shows or edits "the" selected node reads these, and with several there
+    /// is no such node: picking one of them would edit it without saying which. Writing the id
+    /// selects that node and nothing else.
     Q_PROPERTY(int selectedNodeId READ selectedNodeId WRITE setSelectedNodeId NOTIFY selectionChanged)
     Q_PROPERTY(mv::Node *selectedNode READ selectedNode NOTIFY selectionChanged)
     Q_PROPERTY(mv::RenderList *renderList READ renderList CONSTANT)
@@ -99,6 +105,8 @@ public:
     /// Audio, and they are synthesized rather than added.
     Q_INVOKABLE int addNode(const QString &typeId, qreal x, qreal y);
     Q_INVOKABLE bool removeNode(int nodeId);
+    /// Remove these, but for any that canRemove refuses, as one change. False if none went.
+    Q_INVOKABLE bool removeNodes(const QList<int> &nodeIds);
     Q_INVOKABLE bool canRemove(int nodeId) const;
 
     /// Would this edge be legal? Checks kind compatibility, that the port exists,
@@ -165,9 +173,15 @@ public:
 
     RenderList *renderList() const { return m_renderList.get(); }
 
-    int selectedNodeId() const { return m_selectedNodeId; }
-    void setSelectedNodeId(int id);
-    Node *selectedNode() const { return nodeById(m_selectedNodeId); }
+    QList<int> selectedIds() const { return m_selectedIds; }
+    /// Ids of nodes that are not here are left out.
+    void setSelectedIds(const QList<int> &ids);
+    Q_INVOKABLE void toggleSelected(int nodeId);
+    Q_INVOKABLE void selectAll();
+
+    int selectedNodeId() const { return m_selectedIds.size() == 1 ? m_selectedIds.first() : 0; }
+    void setSelectedNodeId(int id) { setSelectedIds({id}); }
+    Node *selectedNode() const { return nodeById(selectedNodeId()); }
 
     const QVector<Node *> &nodes() const { return m_nodes; }
 
@@ -230,7 +244,8 @@ private:
     void adoptNode(Node *node);
     void clearNodes();
     /// Takes the node at `row` out of the graph and out of everything that points to it. Its
-    /// drives must have gone before it. No signals but the model's own and the selection's.
+    /// drives must have gone before it. No signals but the model's own, and the selection
+    /// still has it: setSelectedIds(m_selectedIds) once they are all out settles that.
     void takeNode(int row);
     /// A new drive on a setting that has none, without a signal.
     Drive *makeDrive(int sourceId, Node *target, const QString &setting, qreal loudest);
@@ -244,7 +259,7 @@ private:
     QVector<Node *> m_nodes;
     QVector<Drive *> m_drives;
     std::unique_ptr<RenderList> m_renderList;
-    int m_selectedNodeId = 0;
+    QList<int> m_selectedIds;
     /// restore() writes many properties and is one edit, so it says so once, at the end.
     bool m_restoring = false;
 

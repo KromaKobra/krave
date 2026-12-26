@@ -52,6 +52,8 @@ private Q_SLOTS:
     void cyclesAreRejected();
     void flattenSurvivesACycleBuiltByHand();
     void deletingANodeBreaksItsConnections();
+    void deletingSeveralIsOneChange();
+    void theSelectionIsASet();
     void renderListIgnoresPropertyChanges();
     void renderListSkipsUnreachableNodes();
     void renderListDrawsASharedSubgraphTwice();
@@ -494,6 +496,71 @@ void TestGraph::flattenSurvivesACycleBuiltByHand()
     // rebuild() over the real graph terminates and produces the chain.
     graph.renderList()->rebuild();
     QCOMPARE(graph.renderList()->nodes().size(), 2);
+}
+
+void TestGraph::deletingSeveralIsOneChange()
+{
+    NodeGraph graph;
+    graph.loadDefaults(); // 1 output, 2 audio, 3 separator, 4 background, 5 spectrum
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    QVERIFY(graph.addDrive(3, transform, QStringLiteral("scale")));
+    graph.setSelectedIds({4, 1, transform, 3});
+
+    QSignalSpy topology(&graph, &NodeGraph::topologyChanged);
+    QSignalSpy count(&graph, &NodeGraph::countChanged);
+    QSignalSpy drives(&graph, &NodeGraph::drivesChanged);
+    QSignalSpy selection(&graph, &NodeGraph::selectionChanged);
+    // The Output is among them, as it is after Select all, and stays.
+    QVERIFY(graph.removeNodes(graph.selectedIds()));
+    QCOMPARE(topology.size(), 1);
+    QCOMPARE(count.size(), 1);
+    QCOMPARE(drives.size(), 1);
+    // Not once per node: with one left for a moment, its settings would flash up.
+    QCOMPARE(selection.size(), 1);
+    QCOMPARE(graph.count(), 3);
+    QCOMPARE(graph.selectedIds(), QList<int>{1});
+    QVERIFY(graph.drives().isEmpty());
+    QCOMPARE(graph.nodeById(5)->sourceId(QStringLiteral("visual")), 0);
+    QCOMPARE(graph.nodeById(5)->sourceId(QStringLiteral("audio")), 0);
+
+    // Nothing in it that can go is nothing done, and not an edit.
+    QSignalSpy edits(&graph, &NodeGraph::graphChanged);
+    QVERIFY(!graph.removeNodes({1, 2, 99}));
+    QCOMPARE(edits.size(), 0);
+}
+
+void TestGraph::theSelectionIsASet()
+{
+    NodeGraph graph;
+    graph.loadDefaults();
+    QSignalSpy changed(&graph, &NodeGraph::selectionChanged);
+    QSignalSpy edits(&graph, &NodeGraph::graphChanged);
+
+    graph.setSelectedIds({4, 99, 5, 4, 0});
+    QCOMPARE(graph.selectedIds(), QList<int>({4, 5}));
+    QCOMPARE(changed.size(), 1);
+    graph.setSelectedIds({5, 4}); // the same ones
+    QCOMPARE(changed.size(), 1);
+
+    // "The selected node" is the one there is, so with two there is none. Whatever edits it
+    // would otherwise be editing one of several, and not say which.
+    QCOMPARE(graph.selectedNodeId(), 0);
+    QVERIFY(!graph.selectedNode());
+    graph.toggleSelected(4);
+    QCOMPARE(graph.selectedNodeId(), 5);
+    QCOMPARE(graph.selectedNode(), graph.nodeById(5));
+    graph.toggleSelected(3);
+    QCOMPARE(graph.selectedIds(), QList<int>({5, 3}));
+
+    graph.setSelectedNodeId(4);
+    QCOMPARE(graph.selectedIds(), QList<int>{4});
+    graph.selectAll();
+    QCOMPARE(graph.selectedIds().size(), graph.count());
+    graph.setSelectedNodeId(0);
+    QVERIFY(graph.selectedIds().isEmpty());
+
+    // None of it is an edit.
+    QCOMPARE(edits.size(), 0);
 }
 
 void TestGraph::deletingANodeBreaksItsConnections()

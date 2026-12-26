@@ -27,6 +27,7 @@ QtObject {
     // is not behind it -- and a topology change resets a RenderList that two live scene
     // graphs are iterating.
     readonly property bool unlocked: !exportController.exporting
+    /// The one that is selected, or 0 with none or several.
     readonly property int selectedId: nodeGraph.selectedNodeId
 
     // ------------------------------------------------------------------- file
@@ -92,13 +93,19 @@ QtObject {
         enabled: root.unlocked && history.canRedo
         onTriggered: history.redo()
     }
-    readonly property Command deleteNode: Command {
-        text: qsTr("Delete node")
+    readonly property Command deleteNodes: Command {
+        text: nodeGraph.selectedIds.length > 1 ? qsTr("Delete nodes") : qsTr("Delete node")
         keys: [StandardKey.Delete]
         typable: true
-        // canRemove refuses the essential Output and Audio nodes.
-        enabled: root.unlocked && nodeGraph.canRemove(root.selectedId)
-        onTriggered: nodeGraph.removeNode(root.selectedId)
+        // The Output and the Audio node stay, whatever else is selected with them.
+        enabled: root.unlocked && nodeGraph.selectedIds.some(id => nodeGraph.canRemove(id))
+        onTriggered: nodeGraph.removeNodes(nodeGraph.selectedIds)
+    }
+    // Not `typable` either: in a text field it selects the text.
+    readonly property Command selectAll: Command {
+        text: qsTr("Select all nodes")
+        keys: [StandardKey.SelectAll]
+        onTriggered: nodeGraph.selectAll()
     }
 
     // ------------------------------------------------------------------ graph
@@ -142,6 +149,6 @@ QtObject {
     /// works from its menu, and its keys silently do nothing -- tst_ui checks that none is.
     readonly property list<Command> all: [
         newProject, open, save, saveAs, importAudio, exportVideo, quit,
-        undo, redo, deleteNode, rename, playPause
+        undo, redo, deleteNodes, selectAll, rename, playPause
     ]
 }

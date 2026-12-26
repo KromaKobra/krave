@@ -176,6 +176,7 @@ private Q_SLOTS:
     void anEditReachesTheNodeAndResetUndoesIt_data();
     void anEditReachesTheNodeAndResetUndoesIt();
     void anInspectorFollowsTheSelection();
+    void severalSelectedShowsNoSettings();
     void everyExampleOpensInTheEditor();
 
     void everyCommandWithKeysHasItsShortcut();
@@ -558,6 +559,40 @@ void TestUi::anInspectorFollowsTheSelection()
     graph.setSelectedNodeId(0);
     QTest::qWait(30);
     QVERIFY(!item(QStringLiteral("PropertyPanel"))->property("inspector").value<QQuickItem *>());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::severalSelectedShowsNoSettings()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    QVERIFY(inspectorFor(5));
+    graph.setSelectedIds({3, 4, 5});
+    QTest::qWait(60);
+    QQuickItem *properties = item(QStringLiteral("PropertyPanel"));
+    QVERIFY(!properties->property("inspector").value<QQuickItem *>());
+
+    const auto says = [](QQuickItem *where, const QString &what) {
+        for (QQuickItem *label : itemsOf(where, QStringLiteral("Label"))) {
+            if (label->isVisible() && label->property("text").toString().contains(what))
+                return true;
+        }
+        return false;
+    };
+    QVERIFY(says(properties, QStringLiteral("3 nodes selected")));
+    QVERIFY(says(item(QStringLiteral("CanvasStage")), QStringLiteral("3 nodes selected")));
+
+    const auto enabled = [this](const char *command) {
+        return commands()->property(command).value<QObject *>()->property("enabled").toBool();
+    };
+    QVERIFY(!enabled("rename"));
+    QVERIFY(enabled("deleteNodes"));
+    trigger("deleteNodes");
+    QCOMPARE(graph.count(), 2);
+
+    // Output and Audio are what is left, and neither can go.
+    trigger("selectAll");
+    QCOMPARE(graph.selectedIds().size(), 2);
+    QVERIFY(!enabled("deleteNodes"));
     NO_QML_WARNINGS();
 }
 

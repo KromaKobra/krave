@@ -3,6 +3,7 @@
 #include "NodeGraph.h"
 
 #include <QJsonObject>
+#include <QSet>
 #include <QVector>
 
 namespace mv {
@@ -29,6 +30,8 @@ struct Snapshot
         return nodes == other.nodes && edges == other.edges && drives == other.drives;
     }
     bool operator!=(const Snapshot &other) const { return !(*this == other); }
+
+    QSet<int> nodeIds() const;
 
     /// A node that is as it was in `previous` shares its memory with it. That is what makes
     /// two hundred steps affordable: each costs the nodes it changed and not the project.

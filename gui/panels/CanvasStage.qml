@@ -241,7 +241,10 @@ Item {
             text: {
                 const size = project.canvasWidth + " × " + project.canvasHeight
                 const node = nodeGraph.selectedNode
-                return node ? qsTr("%1 · %2 selected").arg(size).arg(node.name) : size
+                if (node)
+                    return qsTr("%1 · %2 selected").arg(size).arg(node.name)
+                const count = nodeGraph.selectedIds.length
+                return count > 1 ? qsTr("%1 · %2 nodes selected").arg(size).arg(count) : size
             }
         }
     }
