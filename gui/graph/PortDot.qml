@@ -18,9 +18,16 @@ Item {
     required property bool isOutput
 
     readonly property color kindColor: Appearance.colors.portColor(dot.port.kind)
-    readonly property bool connected:
-        dot.isOutput ? dot.canvas.hasConsumers(dot.node)
-                     : (dot.node && dot.node.sourceId(dot.port.name) !== 0)
+    readonly property bool connected: {
+        // Read for its notify signal. sourceId is a method and has none of its own, so the
+        // answer would stay what it was when the card was made -- which on a new project or
+        // an undo is before its pipes are there.
+        const wires = nodeGraph.connections
+        if (!dot.node || !wires)
+            return false
+        return dot.isOutput ? dot.canvas.hasConsumers(dot.node)
+                            : dot.node.sourceId(dot.port.name) !== 0
+    }
 
     /// Would a drop here land? Answered WITHOUT hit-testing: each dot asks whether
     /// it accepts what is currently being dragged, so the compatible ones swell and
