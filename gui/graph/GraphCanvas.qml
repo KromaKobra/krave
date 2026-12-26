@@ -78,6 +78,28 @@ Item {
     property Item hoveredPort: null
     /// The node under the pointer, by its card or by one of its ports, or 0.
     readonly property int hoveredId: (viewport.hoveredPort ?? viewport.hoveredCard)?.node?.nodeId ?? 0
+    /// The node it rests on, which the canvas then shows the element of. 0 for none, and in the
+    /// middle of a gesture: then the user is looking at the graph.
+    property int pointedId: 0
+    readonly property bool busy: viewport.linking || viewport.moving !== null
+                                 || viewport.boxed !== null
+
+    onHoveredIdChanged: rest.restart()
+    onBusyChanged: {
+        if (viewport.busy)
+            viewport.pointedId = 0
+        rest.restart()
+    }
+
+    Timer {
+        id: rest
+
+        // The canvas should not flash as the pointer crosses the graph on its way somewhere. Once
+        // it does show something, the next node is there at once, and the gap in between two
+        // nodes is crossed without the whole picture coming back for a moment.
+        interval: viewport.pointedId === 0 ? 200 : viewport.hoveredId !== 0 ? 40 : 120
+        onTriggered: if (!viewport.busy) viewport.pointedId = viewport.hoveredId
+    }
 
     // ------------------------------------------------------- in-flight link
     //

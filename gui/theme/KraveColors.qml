@@ -17,6 +17,13 @@ Colors {
     property color checkerLight: "#5b5f76"
     property color checkerDark: "#4c5065"
 
+    // On the canvas, over a picture that can be any colour at all.
+    /// What is not being pointed at is this much darker.
+    property color veil: "#cc000000"
+    /// The line round what is selected, and what sets it off from something as light.
+    property color outline: "#d9d1ff"
+    property color outlineShade: "#99000000"
+
     // Connection types are colour-coded and the colour IS the type: a port, an edge and
     // a rubber band for the same kind of data are the same hue.
     //

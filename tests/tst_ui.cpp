@@ -11,6 +11,7 @@
 #include <QGuiApplication>
 #include <QKeySequence>
 #include <QMetaProperty>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlListReference>
@@ -263,6 +264,15 @@ private Q_SLOTS:
     void theHeardRangeIsLit();
     void aNarrowBarKeepsItsButtons();
 
+    void restingOnANodePointsToIt();
+    void pointingFadesTheRest();
+    void whatIsNotInThePictureFadesNothing();
+    void marksSurviveADeletedNode();
+    void selectingOutlinesTheElement_data();
+    void selectingOutlinesTheElement();
+    void anEditKeepsTheMarks();
+    void anExportedFrameHasNoMarks();
+
 private:
     void open();
     int nodeOfType(const QString &type);
@@ -289,6 +299,14 @@ private:
     QQuickItem *cardOf(int nodeId) const;
     /// The picture there is for a node's card, or a null image.
     QImage pictureOf(int nodeId) const;
+    /// A box of one colour, in the middle of the canvas's height, that is not connected yet.
+    int fill(QColor colour, qreal x, qreal width, qreal height);
+    /// Make these the whole picture, over black.
+    void showOnly(const QList<int> &backToFront);
+    /// What is on screen at this place on the canvas, `off` pixels away from it.
+    QColor pictureAt(qreal x, qreal y, QPoint off = {});
+    /// The rows that the canvas leaves lit, or an empty string while it fades nothing.
+    QString pointedRows() const;
     /// The dot of an input by its name, or of the output with "out".
     QQuickItem *portOf(int nodeId, const QString &port) const;
     /// Zoom to `zoom` with the middle of this node's card in the middle of the panel.
@@ -3133,6 +3151,313 @@ void TestUi::aNarrowBarKeepsItsButtons()
         }
         QVERIFY2(last <= width, qPrintable(QStringLiteral("%1 > %2").arg(last).arg(width)));
     }
+}
+
+void TestUi::restingOnANodePointsToIt()
+{
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    const auto pointed = [canvas] { return canvas->property("pointedId").toInt(); };
+    const QMetaProperty property
+        = canvas->metaObject()->property(canvas->metaObject()->indexOfProperty("pointedId"));
+    QVERIFY(property.isValid());
+    const int first = nodeOfType(QStringLiteral("spectrum"));
+    const int second = nodeOfType(QStringLiteral("separator"));
+    const auto middle = [this](int id) {
+        const QQuickItem *card = cardOf(id);
+        return card->mapToScene(card->boundingRect().center()).toPoint();
+    };
+    const QPoint empty = canvas->mapToScene(QPointF(9, 60)).toPoint();
+
+    QTest::mouseMove(m_window, empty);
+    QTest::qWait(40);
+    // Not on the way past.
+    QTest::mouseMove(m_window, middle(first));
+    QTest::qWait(60);
+    QCOMPARE(pointed(), 0);
+    QTest::mouseMove(m_window, empty);
+    QTest::qWait(300);
+    QCOMPARE(pointed(), 0);
+
+    QTest::mouseMove(m_window, middle(first));
+    QTRY_COMPARE(pointed(), first);
+    // On to the next without the picture coming back in between.
+    QSignalSpy changes(canvas, property.notifySignal());
+    QTest::mouseMove(m_window, middle(second));
+    QTRY_COMPARE(pointed(), second);
+    QCOMPARE(changes.count(), 1);
+    QTest::mouseMove(m_window, empty);
+    QTRY_COMPARE(pointed(), 0);
+
+    // Not in the middle of something else.
+    QTest::mouseMove(m_window, middle(first));
+    QTRY_COMPARE(pointed(), first);
+    const QPoint from = middle(first);
+    QTest::mousePress(m_window, Qt::LeftButton, {}, from);
+    QTest::mouseMove(m_window, from + QPoint(20, 10));
+    QTest::qWait(30);
+    QTest::mouseMove(m_window, from + QPoint(30, 12));
+    QTRY_VERIFY(canvas->property("moving").isValid() && !canvas->property("moving").isNull());
+    QCOMPARE(pointed(), 0);
+    QTest::qWait(300);
+    QCOMPARE(pointed(), 0);
+    QTest::mouseRelease(m_window, Qt::LeftButton, {}, from + QPoint(30, 12));
+    QTRY_COMPARE(pointed(), first);
+
+    // The canvas hears of it, and of nothing while an export is running.
+    QTRY_COMPARE(item(QStringLiteral("CanvasStage"))->property("pointedId").toInt(), first);
+    NO_QML_WARNINGS();
+}
+
+int TestUi::fill(QColor colour, qreal x, qreal width, qreal height)
+{
+    const int id = m_editor->nodeGraph.addNode(QStringLiteral("background"), 0, 0);
+    Node *node = m_editor->nodeGraph.nodeById(id);
+    node->setProperty("color", colour);
+    node->setProperty("posX", x);
+    node->setProperty("sizeW", width);
+    node->setProperty("sizeH", height);
+    return id;
+}
+
+void TestUi::showOnly(const QList<int> &backToFront)
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    m_editor->project.setProperty("canvasColor", QColor(Qt::black));
+    int below = backToFront.value(0);
+    for (int above : backToFront.mid(1)) {
+        const int merge = graph.addNode(QStringLiteral("merge"), 0, 0);
+        QVERIFY(graph.link(below, merge, QStringLiteral("background")));
+        QVERIFY(graph.link(above, merge, QStringLiteral("foreground")));
+        below = merge;
+    }
+    QVERIFY(graph.link(below, graph.outputNode()->nodeId(), QStringLiteral("visual")));
+}
+
+QColor TestUi::pictureAt(qreal x, qreal y, QPoint off)
+{
+    const QQuickItem *canvas = itemsOf(item(QStringLiteral("CanvasStage")),
+                                       QStringLiteral("VisualizerCanvas")).value(0);
+    const QPointF at = canvas->mapToScene(QPointF(x * canvas->width(), y * canvas->height()));
+    return m_window->grabWindow().pixelColor(at.toPoint() + off);
+}
+
+QString TestUi::pointedRows() const
+{
+    return item(QStringLiteral("CanvasMarks"))->property("pointed").toString();
+}
+
+void TestUi::pointingFadesTheRest()
+{
+    NEEDS_A_DISPLAY();
+    const int red = fill(Qt::red, 0.25, 0.5, 1);
+    const int green = fill(Qt::green, 0.75, 0.5, 1);
+    showOnly({red, green});
+    waitForThePanels();
+    graphCanvas()->setProperty("pointedId", red);
+    const auto near = [](int value, int wanted) { return qAbs(value - wanted) <= 10; };
+    QTRY_VERIFY(near(pictureAt(0.75, 0.5).green(), 51));
+    QCOMPARE(pictureAt(0.25, 0.5), QColor(Qt::red));
+
+    graphCanvas()->setProperty("pointedId", green);
+    QTRY_VERIFY(near(pictureAt(0.25, 0.5).red(), 51));
+    QCOMPARE(pictureAt(0.75, 0.5), QColor(Qt::green));
+
+    graphCanvas()->setProperty("pointedId", 0);
+    QTRY_COMPARE(pictureAt(0.25, 0.5), QColor(Qt::red));
+    QCOMPARE(pictureAt(0.75, 0.5), QColor(Qt::green));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::whatIsNotInThePictureFadesNothing()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int below = fill(Qt::red, 0.25, 0.5, 1);
+    const int above = fill(Qt::green, 0.75, 0.5, 1);
+    const int loose = fill(Qt::blue, 0.5, 0.5, 1);
+    showOnly({below, above});
+    QQuickItem *canvas = graphCanvas();
+    canvas->setProperty("pointedId", above);
+    QCOMPARE(pointedRows(), QStringLiteral("1"));
+    for (int id : {loose, graph.outputNode()->nodeId(), graph.audioNode()->nodeId()}) {
+        canvas->setProperty("pointedId", id);
+        QCOMPARE(pointedRows(), QString());
+    }
+    canvas->setProperty("pointedId", above);
+    graph.nodeById(above)->setProperty("layerVisible", false);
+    QCOMPARE(pointedRows(), QString());
+    graph.nodeById(above)->setProperty("layerVisible", true);
+    QCOMPARE(pointedRows(), QStringLiteral("1"));
+
+    // The graph changes under the pointer: rewired, undone, gone.
+    history().undo();
+    QCOMPARE(pointedRows(), QString());
+    history().redo();
+    QCOMPARE(pointedRows(), QStringLiteral("1"));
+
+    // A Merge is all that comes into it, and that is all there is: nothing to fade.
+    const int merge = graph.nodeById(graph.outputNode()->nodeId())->input(0)->nodeId();
+    canvas->setProperty("pointedId", merge);
+    QCOMPARE(pointedRows(), QString());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::marksSurviveADeletedNode()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int below = fill(Qt::red, 0.25, 0.5, 1);
+    const int above = fill(Qt::green, 0.75, 0.5, 1);
+    const int third = fill(Qt::blue, 0.5, 0.2, 0.2);
+    showOnly({below, above, third});
+    const auto outlines = [this] {
+        return itemsOf(item(QStringLiteral("CanvasMarks")), QStringLiteral("ElementOutline")).size();
+    };
+    graphCanvas()->setProperty("pointedId", above);
+    graph.setSelectedIds({below, above});
+    QTRY_COMPARE(outlines(), 2);
+    QCOMPARE(pointedRows(), QStringLiteral("1"));
+
+    // The row that is left moves up one.
+    graph.removeNodes({below});
+    QCOMPARE(pointedRows(), QStringLiteral("0"));
+    QTRY_COMPARE(outlines(), 1);
+    QTest::qWait(10); // a step for undo of its own
+    graph.removeNodes({above});
+    QCOMPARE(pointedRows(), QString());
+    QTRY_COMPARE(outlines(), 0);
+    QTest::qWait(10);
+    history().undo();
+    QCOMPARE(pointedRows(), QStringLiteral("0"));
+    QTRY_COMPARE(outlines(), 1);
+
+    // All of them at once, for others.
+    graph.selectAll();
+    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    QTRY_COMPARE(outlines(), 0);
+    graph.selectAll();
+    QTRY_VERIFY(outlines() > 0);
+    m_editor->project.newProject();
+    QTRY_COMPARE(outlines(), 0);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::selectingOutlinesTheElement_data()
+{
+    QTest::addColumn<QString>("blend");
+    QTest::newRow("normal") << QStringLiteral("normal");
+    // Light, with no opacity at all.
+    QTest::newRow("add") << QStringLiteral("add");
+}
+
+void TestUi::selectingOutlinesTheElement()
+{
+    NEEDS_A_DISPLAY();
+    QFETCH(QString, blend);
+    const int behind = fill(QColor(0, 60, 0), 0.5, 1, 1);
+    const int box = fill(QColor(150, 0, 0), 0.5, 0.4, 0.4);
+    m_editor->nodeGraph.nodeById(box)->setProperty("blendMode", blend);
+    showOnly({behind, box});
+    waitForThePanels();
+    QTRY_COMPARE(pictureAt(0.1, 0.5), QColor(0, 60, 0));
+
+    // The brightest there is on the way out over the left edge of the box, by how far out.
+    const auto lightest = [this](qreal edge, int from, int to) {
+        int value = 0;
+        for (int out = from; out <= to; ++out)
+            value = qMax(value, pictureAt(edge, 0.5, QPoint(-out, 0)).blue());
+        return value;
+    };
+    QVERIFY(lightest(0.3, -4, 6) < 20);
+    m_editor->nodeGraph.setSelectedNodeId(box);
+    QTRY_VERIFY(lightest(0.3, -1, 5) > 150);
+    QVERIFY(lightest(0.3, 9, 14) < 20);
+    // Nothing is faded.
+    QCOMPARE(pictureAt(0.1, 0.5), QColor(0, 60, 0));
+    QCOMPARE(pictureAt(0.5, 0.5), blend == QLatin1String("add") ? QColor(150, 60, 0)
+                                                                : QColor(150, 0, 0));
+
+    // All of the frame, so the line is just inside it, and inside the canvas's own hairline.
+    m_editor->nodeGraph.setSelectedNodeId(behind);
+    QTRY_VERIFY(lightest(0.0, -5, -1) > 150);
+    QTRY_VERIFY(lightest(0.3, -1, 5) < 20);
+    m_editor->nodeGraph.setSelectedIds({behind, box});
+    QTRY_VERIFY(lightest(0.3, -1, 5) > 150);
+    QVERIFY(lightest(0.0, -5, -1) > 150);
+    m_editor->nodeGraph.setSelectedIds({});
+    QTRY_VERIFY(lightest(0.0, -5, -1) < 20);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::anEditKeepsTheMarks()
+{
+    // Every edit of a node says that something about it changed, sixty times a second under a
+    // slider. Building the outline anew each time would be a dozen textures a frame.
+    const int id = fill(Qt::red, 0.5, 0.5, 0.5);
+    const int other = fill(Qt::green, 0.5, 0.2, 0.2);
+    showOnly({id, other});
+    NodeGraph &graph = m_editor->nodeGraph;
+    const auto outlines = [this] {
+        return itemsOf(item(QStringLiteral("CanvasMarks")), QStringLiteral("ElementOutline"));
+    };
+    graph.setSelectedIds({id, other, graph.outputNode()->nodeId()});
+    QTRY_COMPARE(outlines().size(), 2);
+    const QList<QQuickItem *> before = outlines();
+    graph.nodeById(id)->setProperty("posX", 0.3);
+    graph.nodeById(id)->setProperty("graphX", 300.0);
+    QTest::qWait(30);
+    QCOMPARE(outlines(), before);
+
+    // A Merge is one line round all that comes into it, and none when that has its own.
+    const int merge = graph.outputNode()->input(0)->nodeId();
+    graph.setSelectedIds({merge});
+    QTRY_COMPARE(outlines().size(), 1);
+    graph.setSelectedIds({merge, id});
+    QTRY_COMPARE(outlines().size(), 2);
+    graph.setSelectedIds({merge, id, other});
+    QTest::qWait(10);
+    QCOMPARE(outlines().size(), 2);
+}
+
+void TestUi::anExportedFrameHasNoMarks()
+{
+    NEEDS_A_DISPLAY();
+    if (!ffmpeg::isAvailable())
+        QSKIP("no ffmpeg on this machine");
+    const int behind = fill(QColor(0, 60, 0), 0.5, 1, 1);
+    const int box = fill(QColor(150, 0, 0), 0.5, 0.4, 0.4);
+    showOnly({behind, box});
+    QTemporaryDir dir;
+    const QString track = dir.filePath(QStringLiteral("tone.wav"));
+    writeTone(track, 1);
+    m_editor->audioEngine.importFile(QUrl::fromLocalFile(track));
+    QTRY_VERIFY(m_editor->audioEngine.hasTrack());
+    ExportController &exporter = m_editor->exportController;
+    exporter.setProperty("width", 320);
+    exporter.setProperty("height", 180);
+    exporter.setProperty("fps", 10);
+    exporter.setProperty("videoCodec", QStringLiteral("prores"));
+
+    // A sum over each decoded frame.
+    const auto frames = [&](const char *name) {
+        const QString path = dir.filePath(QString::fromLatin1(name));
+        if (!exporter.start(QUrl::fromLocalFile(path)))
+            return exporter.lastError().toLatin1();
+        [&] { QTRY_VERIFY_WITH_TIMEOUT(!exporter.isExporting(), 60000); }();
+        QProcess decode;
+        decode.start(ffmpeg::ffmpegPath(), {QStringLiteral("-v"), QStringLiteral("error"),
+                                            QStringLiteral("-i"), path, QStringLiteral("-map"),
+                                            QStringLiteral("0:v"), QStringLiteral("-f"),
+                                            QStringLiteral("framemd5"), QStringLiteral("-")});
+        decode.waitForFinished();
+        return decode.readAllStandardOutput();
+    };
+    const QByteArray plain = frames("plain.mov");
+    QVERIFY2(plain.count('\n') > 10, plain);
+    m_editor->nodeGraph.setSelectedIds({behind, box});
+    graphCanvas()->setProperty("pointedId", box);
+    QTRY_VERIFY(pictureAt(0.1, 0.5).green() < 30); // it is marked, to begin with
+    QCOMPARE(frames("marked.mov"), plain);
+    NO_QML_WARNINGS();
 }
 
 int main(int argc, char *argv[])

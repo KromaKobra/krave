@@ -24,6 +24,8 @@ Item {
 
     property string zoom: "fit"
     property bool guidesVisible: false
+    /// The node whose element is shown by fading all the others, or 0.
+    property int pointedId: 0
 
     readonly property real fittedWidth: Math.max(
         80, Math.min(view.width - margin * 2, (view.height - margin * 2) * aspect))
@@ -115,6 +117,13 @@ Item {
                         clip: true
                         layers: nodeGraph.renderList
                         canvasColor: project.canvasColor
+                    }
+
+                    CanvasMarks {
+                        anchors.fill: parent
+                        picture: picture
+                        pointedId: root.pointedId
+                        selectedIds: nodeGraph.selectedIds
                     }
 
                     // The canvas is often near-black against a near-black stage;

@@ -16,6 +16,8 @@ Item {
     id: root
 
     required property Commands commands
+    /// The node the pointer rests on, or 0.
+    readonly property alias pointedId: canvas.pointedId
 
     /// Add a node in the middle of whatever the user is looking at -- not at the graph's
     /// origin, which they may have panned away from -- and select it.

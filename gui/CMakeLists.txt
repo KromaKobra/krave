@@ -86,6 +86,9 @@ qt_add_qml_module(krave_gui
         shell/EditorTitleBar.qml
         shell/PanelWindow.qml
         shell/UnsavedDialog.qml
+        stage/CanvasMarks.qml
+        stage/ElementCopy.qml
+        stage/ElementOutline.qml
         stage/PictureTaker.qml
         theme/Glyphs.js
         theme/KraveColors.qml
@@ -98,6 +101,8 @@ qt_add_shaders(krave_gui "gui_shaders"
     PREFIX "/qt/qml/krave"
     FILES
         graph/shaders/card_picture.frag
+        stage/shaders/outline_edge.frag
+        stage/shaders/outline_grow.frag
 )
 
 target_link_libraries(krave_gui PUBLIC

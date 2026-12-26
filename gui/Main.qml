@@ -162,6 +162,7 @@ ApplicationWindow {
             CanvasStage {
                 id: stage
                 anchors.fill: parent
+                pointedId: graph.pointedId
             }
         }
         DockPanel {
