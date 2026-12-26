@@ -33,6 +33,11 @@ Item {
         nodeGraph.selectedNodeId = nodeGraph.addNode(typeId, at.x, at.y)
     }
 
+    /// Have this node where it can be seen.
+    function reveal(nodeId) {
+        canvas.reveal(nodeId)
+    }
+
     function rename(nodeId) {
         const node = nodeGraph.nodeById(nodeId)
         if (!node)

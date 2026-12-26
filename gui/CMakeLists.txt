@@ -86,9 +86,11 @@ qt_add_qml_module(krave_gui
         shell/EditorTitleBar.qml
         shell/PanelWindow.qml
         shell/UnsavedDialog.qml
+        stage/CanvasCaption.qml
         stage/CanvasMarks.qml
         stage/ElementCopy.qml
         stage/ElementOutline.qml
+        stage/ElementPicker.qml
         stage/PictureTaker.qml
         theme/Glyphs.js
         theme/KraveColors.qml

@@ -31,8 +31,9 @@ Item {
     // followed the zoom would build all of them again at every notch of the wheel.
     readonly property real smallestStep: GraphLayout.square * grid.canvas.smallestZoom
 
+    // While the window is being laid out the panel can be less than nothing high.
     Repeater {
-        model: Math.ceil(grid.width / grid.smallestStep) + 1
+        model: Math.max(0, Math.ceil(grid.width / grid.smallestStep) + 1)
 
         Rectangle {
             required property int index
@@ -45,7 +46,7 @@ Item {
         }
     }
     Repeater {
-        model: Math.ceil(grid.height / grid.smallestStep) + 1
+        model: Math.max(0, Math.ceil(grid.height / grid.smallestStep) + 1)
 
         Rectangle {
             required property int index

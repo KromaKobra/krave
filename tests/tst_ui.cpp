@@ -19,6 +19,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSet>
 #include <QSettings>
@@ -273,6 +274,13 @@ private Q_SLOTS:
     void anEditKeepsTheMarks();
     void anExportedFrameHasNoMarks();
 
+    void aClickReachesEachElementInTurn();
+    void aClickOnNothingSelectsNothing();
+    void seeThroughPartsAreNotHit();
+    void theCaptionListsWhatIsUnderTheClick();
+    void aPickedNodeIsBroughtIntoView();
+    void draggingTheCanvasAtFullSizeStillScrolls();
+
 private:
     void open();
     int nodeOfType(const QString &type);
@@ -305,6 +313,14 @@ private:
     void showOnly(const QList<int> &backToFront);
     /// What is on screen at this place on the canvas, `off` pixels away from it.
     QColor pictureAt(qreal x, qreal y, QPoint off = {});
+    /// The preview's canvas.
+    QQuickItem *picturedCanvas() const;
+    /// That place in the window.
+    QPoint onPicture(qreal x, qreal y) const;
+    /// Clicks there, waits for the answer, and says which node is selected then: 0 for none.
+    int clickPicture(QPoint at);
+    /// The names in the line under the canvas.
+    QStringList namesUnderTheClick() const;
     /// The rows that the canvas leaves lit, or an empty string while it fades nothing.
     QString pointedRows() const;
     /// The dot of an input by its name, or of the output with "out".
@@ -328,6 +344,8 @@ private:
 void TestUi::init()
 {
     takeMessages();
+    // Nobody hears of this one but whoever started Krave from a terminal.
+    QTest::failOnWarning(QRegularExpression(QStringLiteral("Model size of")));
     QSettings().clear(); // the layout the last test left behind
     open();
 }
@@ -3236,10 +3254,7 @@ void TestUi::showOnly(const QList<int> &backToFront)
 
 QColor TestUi::pictureAt(qreal x, qreal y, QPoint off)
 {
-    const QQuickItem *canvas = itemsOf(item(QStringLiteral("CanvasStage")),
-                                       QStringLiteral("VisualizerCanvas")).value(0);
-    const QPointF at = canvas->mapToScene(QPointF(x * canvas->width(), y * canvas->height()));
-    return m_window->grabWindow().pixelColor(at.toPoint() + off);
+    return m_window->grabWindow().pixelColor(onPicture(x, y) + off);
 }
 
 QString TestUi::pointedRows() const
@@ -3458,6 +3473,211 @@ void TestUi::anExportedFrameHasNoMarks()
     QTRY_VERIFY(pictureAt(0.1, 0.5).green() < 30); // it is marked, to begin with
     QCOMPARE(frames("marked.mov"), plain);
     NO_QML_WARNINGS();
+}
+
+QQuickItem *TestUi::picturedCanvas() const
+{
+    return itemsOf(item(QStringLiteral("CanvasStage")), QStringLiteral("VisualizerCanvas")).value(0);
+}
+
+QPoint TestUi::onPicture(qreal x, qreal y) const
+{
+    const QQuickItem *canvas = picturedCanvas();
+    return canvas->mapToScene(QPointF(x * canvas->width(), y * canvas->height())).toPoint();
+}
+
+int TestUi::clickPicture(QPoint at)
+{
+    QObject *picker = item(QStringLiteral("ElementPicker"));
+    const int before = picker ? picker->property("answered").toInt() : 0;
+    QTest::mouseClick(m_window, Qt::LeftButton, {}, at);
+    // The answer comes back from the graphics card a frame or two later.
+    [&] { QTRY_VERIFY(picker && picker->property("answered").toInt() > before); }();
+    const QList<int> ids = m_editor->nodeGraph.selectedIds();
+    return ids.size() == 1 ? ids.first() : 0;
+}
+
+QStringList TestUi::namesUnderTheClick() const
+{
+    QStringList names;
+    for (const QQuickItem *button : itemsOf(item(QStringLiteral("CanvasCaption")),
+                                            QStringLiteral("Button")))
+        names.append(button->property("text").toString());
+    return names;
+}
+
+void TestUi::aClickReachesEachElementInTurn()
+{
+    NEEDS_A_DISPLAY();
+    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    waitForThePanels();
+    const NodeGraph &graph = m_editor->nodeGraph;
+    // Down on the hill, at the left of it: three spectrums draw it, over the picture.
+    const QPoint hill = onPicture(0.2, 0.975);
+    m_editor->spectrumEngine.start(); // main() does this, and there are no bars before it
+    QTRY_VERIFY(pictureAt(0.2, 0.975).green() < 60 && pictureAt(0.2, 0.975).red() < 120);
+    QStringList names;
+    for (int click = 0; click < 12 && names.count(QStringLiteral("Bars")) < 2; ++click) {
+        const int id = clickPicture(hill);
+        QVERIFY(id);
+        names.append(graph.nodeById(id)->name());
+    }
+    QCOMPARE(names.value(0), QStringLiteral("Bars")); // the one in front
+    QCOMPARE(names.last(), QStringLiteral("Bars")); // and round again
+    names.removeLast();
+    QVERIFY2(names.contains(QStringLiteral("Rim")) && names.contains(QStringLiteral("Haze")),
+             qPrintable(names.join(u' ')));
+    QCOMPARE(QSet<QString>(names.begin(), names.end()).size(), names.size());
+
+    // Somewhere else it starts from the front.
+    clickPicture(hill);
+    QVERIFY(graph.nodeById(clickPicture(hill))->name() != QStringLiteral("Bars"));
+    QCOMPARE(graph.nodeById(clickPicture(onPicture(0.8, 0.975)))->name(), QStringLiteral("Bars"));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aClickOnNothingSelectsNothing()
+{
+    NEEDS_A_DISPLAY();
+    const int box = fill(Qt::red, 0.5, 0.4, 0.4);
+    showOnly({box});
+    waitForThePanels();
+    QCOMPARE(clickPicture(onPicture(0.5, 0.5)), box);
+    QCOMPARE(clickPicture(onPicture(0.1, 0.1)), 0);
+    QVERIFY(m_editor->nodeGraph.selectedIds().isEmpty());
+    // Beside the picture as well.
+    QCOMPARE(clickPicture(onPicture(0.5, 0.5)), box);
+    QCOMPARE(clickPicture(onPicture(0.5, 0) - QPoint(0, 12)), 0);
+    QVERIFY(m_editor->nodeGraph.selectedIds().isEmpty());
+
+    // One that is hidden is nothing.
+    m_editor->nodeGraph.nodeById(box)->setProperty("layerVisible", false);
+    QCOMPARE(clickPicture(onPicture(0.5, 0.5)), 0);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::seeThroughPartsAreNotHit()
+{
+    NEEDS_A_DISPLAY();
+    // Its item is as large as the canvas, like every element's.
+    const int behind = fill(QColor(0, 60, 0), 0.5, 1, 1);
+    const int box = fill(Qt::red, 0.5, 0.4, 0.4);
+    const int line = fill(Qt::blue, 0.5, 1, 0.002);
+    m_editor->nodeGraph.nodeById(line)->setProperty("posY", 0.1);
+    showOnly({behind, box, line});
+    waitForThePanels();
+    const QPoint edge = onPicture(0.3, 0.5);
+    QCOMPARE(clickPicture(onPicture(0.5, 0.5)), box);
+    QCOMPARE(clickPicture(edge - QPoint(12, 0)), behind);
+    // A little slack, and more of it than a line is thick.
+    QCOMPARE(clickPicture(edge - QPoint(3, 0)), box);
+    QCOMPARE(clickPicture(onPicture(0.2, 0.1) + QPoint(0, 3)), line);
+    QCOMPARE(clickPicture(onPicture(0.2, 0.1) + QPoint(0, 12)), behind);
+}
+
+void TestUi::theCaptionListsWhatIsUnderTheClick()
+{
+    NEEDS_A_DISPLAY();
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int behind = fill(QColor(0, 60, 0), 0.5, 1, 1);
+    const int box = fill(Qt::red, 0.5, 0.4, 0.4);
+    graph.nodeById(behind)->setName(QStringLiteral("Meadow"));
+    graph.nodeById(box)->setName(QStringLiteral("Barn"));
+    showOnly({behind, box});
+    waitForThePanels();
+    const QSizeF size = picturedCanvas()->size();
+    QCOMPARE(namesUnderTheClick(), QStringList());
+    QCOMPARE(clickPicture(onPicture(0.5, 0.5)), box);
+    const QStringList both{QStringLiteral("Barn"), QStringLiteral("Meadow")};
+    QTRY_COMPARE(namesUnderTheClick(), both);
+    // The picture does not jump when it appears.
+    QCOMPARE(picturedCanvas()->size(), size);
+
+    const auto button = [this](int which) {
+        return itemsOf(item(QStringLiteral("CanvasCaption")), QStringLiteral("Button")).value(which);
+    };
+    QVERIFY(button(0)->property("checked").toBool());
+    QVERIFY(!button(1)->property("checked").toBool());
+    QTRY_VERIFY(button(1)->x() > button(0)->x()); // laid out by now
+    QTest::qWait(50);
+    QTest::mouseMove(m_window, button(0)->mapToScene(QPointF(5, 5)).toPoint());
+    QTRY_COMPARE(pointedRows(), QStringLiteral("1"));
+    QTest::mouseMove(m_window, button(1)->mapToScene(QPointF(5, 5)).toPoint());
+    QTRY_COMPARE(pointedRows(), QStringLiteral("0"));
+    click(button(1));
+    QCOMPARE(graph.selectedNodeId(), behind);
+    QCOMPARE(namesUnderTheClick(), both);
+    QTRY_VERIFY(button(1)->property("checked").toBool());
+    QTest::mouseMove(m_window, onPicture(0.5, 0.2));
+    QTRY_COMPARE(pointedRows(), QString());
+
+    // One of them goes. Then there is one, which the caption names anyway.
+    graph.removeNodes({box});
+    QTRY_COMPARE(namesUnderTheClick(), QStringList());
+    history().undo();
+    graph.setSelectedNodeId(behind);
+    QCOMPARE(clickPicture(onPicture(0.5, 0.5)), box);
+    QTRY_COMPARE(namesUnderTheClick(), both);
+    // Something else is selected, and it is about that.
+    graph.setSelectedNodeId(graph.outputNode()->nodeId());
+    QTRY_COMPARE(namesUnderTheClick(), QStringList());
+    graph.setSelectedNodeId(box);
+    QTest::qWait(20);
+    QCOMPARE(namesUnderTheClick(), QStringList());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aPickedNodeIsBroughtIntoView()
+{
+    NEEDS_A_DISPLAY();
+    const int box = fill(Qt::red, 0.5, 0.4, 0.4);
+    showOnly({box});
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    const qreal zoom = canvas->property("zoom").toReal();
+    const auto inView = [&] {
+        const QQuickItem *card = cardOf(box);
+        return canvas->boundingRect().contains(canvas->mapRectFromItem(card, card->boundingRect()));
+    };
+    QMetaObject::invokeMethod(canvas, "pan", Q_ARG(QVariant, 3000), Q_ARG(QVariant, 200));
+    QVERIFY(!inView());
+    QCOMPARE(clickPicture(onPicture(0.5, 0.5)), box);
+    QTRY_VERIFY(inView());
+    QCOMPARE(canvas->property("zoom").toReal(), zoom);
+
+    // It stays where it is when it can be seen.
+    QMetaObject::invokeMethod(canvas, "pan", Q_ARG(QVariant, 20), Q_ARG(QVariant, 10));
+    QVERIFY(inView());
+    const QPointF at = cardOf(box)->mapToItem(canvas, QPointF());
+    clickPicture(onPicture(0.1, 0.1));
+    QCOMPARE(clickPicture(onPicture(0.5, 0.5)), box);
+    QTest::qWait(30);
+    QCOMPARE(cardOf(box)->mapToItem(canvas, QPointF()), at);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::draggingTheCanvasAtFullSizeStillScrolls()
+{
+    NEEDS_A_DISPLAY();
+    const int behind = fill(QColor(0, 60, 0), 0.5, 1, 1);
+    showOnly({behind});
+    QQuickItem *stage = item(QStringLiteral("CanvasStage"));
+    stage->setProperty("zoom", QStringLiteral("full"));
+    waitForThePanels();
+    const QPointF middle = stage->mapToScene(stage->boundingRect().center());
+    const QPoint before = onPicture(0, 0);
+    drag({middle, middle - QPointF(40, 30), middle - QPointF(120, 80)});
+    QTRY_VERIFY(onPicture(0, 0).x() < before.x() - 50);
+    QTest::qWait(100);
+    QVERIFY(m_editor->nodeGraph.selectedIds().isEmpty());
+    QCOMPARE(item(QStringLiteral("ElementPicker"))->property("answered").toInt(), 0);
+    // And a click there is one, once it has stopped gliding: until then it stops that.
+    const QQuickItem *view = picturedCanvas();
+    while (view && !view->inherits("QQuickFlickable"))
+        view = view->parentItem();
+    QVERIFY(view);
+    QTRY_VERIFY(!view->property("moving").toBool());
+    QCOMPARE(clickPicture(middle.toPoint()), behind);
 }
 
 int main(int argc, char *argv[])

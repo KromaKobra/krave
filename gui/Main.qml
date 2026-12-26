@@ -163,6 +163,7 @@ ApplicationWindow {
                 id: stage
                 anchors.fill: parent
                 pointedId: graph.pointedId
+                onNodePicked: nodeId => graph.reveal(nodeId)
             }
         }
         DockPanel {

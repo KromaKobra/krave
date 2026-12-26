@@ -252,6 +252,21 @@ Item {
                      viewport.height / 2 - y * viewport.zoom - content.y)
     }
 
+    /// Bring this node to the middle of the panel, if any of it cannot be seen. The zoom is the
+    /// user's.
+    function reveal(nodeId) {
+        const node = nodeGraph.nodeById(nodeId)
+        if (!node || viewport.width <= 0 || viewport.height <= 0)
+            return
+        const at = GraphLayout.nodePos(node, viewport.metrics)
+        const from = viewport.toLayout(0, 0)
+        const to = viewport.toLayout(viewport.width, viewport.height)
+        if (at.x < from.x || at.y < from.y || at.x + viewport.metrics.width > to.x
+                || at.y + viewport.metrics.height > to.y)
+            viewport.centreOn(at.x + viewport.metrics.width / 2,
+                              at.y + viewport.metrics.height / 2)
+    }
+
     /// All of the graph, in the middle of the panel and as large as it goes -- but not so
     /// large that a project of three nodes opens on three billboards.
     function fit() {

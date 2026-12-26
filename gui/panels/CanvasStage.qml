@@ -27,6 +27,9 @@ Item {
     /// The node whose element is shown by fading all the others, or 0.
     property int pointedId: 0
 
+    /// A node was selected by a click in here.
+    signal nodePicked(int nodeId)
+
     readonly property real fittedWidth: Math.max(
         80, Math.min(view.width - margin * 2, (view.height - margin * 2) * aspect))
     readonly property real frameWidth: zoom === "fit" ? fittedWidth : project.canvasWidth
@@ -102,6 +105,17 @@ Item {
                 width: view.contentWidth
                 height: view.contentHeight
 
+                // It lets go of what turns out to be a drag, and at 100% that scrolls.
+                TapHandler {
+                    onTapped: point => {
+                        // The user is done with whatever field had the keyboard, as after a
+                        // press in the graph.
+                        view.forceActiveFocus(Qt.MouseFocusReason)
+                        if (!exportController.exporting)
+                            picker.pick(point.position.x - frame.x, point.position.y - frame.y)
+                    }
+                }
+
                 Item {
                     id: frame
 
@@ -122,7 +136,7 @@ Item {
                     CanvasMarks {
                         anchors.fill: parent
                         picture: picture
-                        pointedId: root.pointedId
+                        pointedId: caption.pointedId || root.pointedId
                         selectedIds: nodeGraph.selectedIds
                     }
 
@@ -247,20 +261,44 @@ Item {
         }
 
         // ------------------------------------------------------------ caption
-        Label {
+        CanvasCaption {
+            id: caption
+
             Layout.fillWidth: true
-            Layout.bottomMargin: Theme.metrics.spacing
-            horizontalAlignment: Text.AlignHCenter
-            textStyle: "hint"
-            text: {
-                const size = project.canvasWidth + " × " + project.canvasHeight
-                const node = nodeGraph.selectedNode
-                if (node)
-                    return qsTr("%1 · %2 selected").arg(size).arg(node.name)
-                const count = nodeGraph.selectedIds.length
-                return count > 1 ? qsTr("%1 · %2 nodes selected").arg(size).arg(count) : size
-            }
+            Layout.bottomMargin: Theme.metrics.spacingTiny
+            onChosen: nodeId => root.choose(nodeId)
         }
+    }
+
+    // ------------------------------------------------------------- a click on it
+    ElementPicker {
+        id: picker
+
+        picture: picture
+
+        /// Where the last click was that found something.
+        property point last: Qt.point(-1, -1)
+
+        // The front one. Where there was a click just before, the one behind the one that got
+        // selected by it, and after the last the first again: what is behind something else can
+        // be got at no other way.
+        onPicked: (at, ids) => {
+            const again = Math.hypot(at.x - picker.last.x, at.y - picker.last.y) <= 4
+            const now = nodeGraph.selectedIds.length === 1 && again
+                ? ids.indexOf(nodeGraph.selectedIds[0]) : -1
+            picker.last = at
+            if (ids.length === 0) {
+                nodeGraph.selectedIds = []
+                return
+            }
+            root.choose(ids[(now + 1) % ids.length])
+            caption.found = ids
+        }
+    }
+
+    function choose(nodeId) {
+        nodeGraph.selectedNodeId = nodeId
+        root.nodePicked(nodeId)
     }
 
     PictureTaker { picture: picture }
