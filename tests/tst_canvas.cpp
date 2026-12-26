@@ -9,9 +9,11 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickItemGrabResult>
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSet>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -81,6 +83,20 @@ QQuickItem *itemOf(QQuickItem *root, const char *className)
     return nullptr;
 }
 
+/// What VisualizerCanvas.layerItem(row) gives, copied by itself at the canvas's own size.
+QImage copyOf(QQuickItem *canvas, int row)
+{
+    QQuickItem *item = nullptr;
+    QMetaObject::invokeMethod(canvas, "layerItem", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, row));
+    if (!item)
+        return {};
+    const auto grab = item->grabToImage(QSize(320, 180));
+    if (!grab)
+        return {};
+    QSignalSpy ready(grab.data(), &QQuickItemGrabResult::ready);
+    return ready.wait() ? grab->image() : QImage();
+}
+
 /// An 8 x 8 red square on disk, as the url an image node takes.
 QUrl writePicture(const QTemporaryDir &dir)
 {
@@ -119,6 +135,8 @@ private Q_SLOTS:
     void everyDrivableSettingMovesThePicture();
     void aLiveValueMovesThePicture();
     void aDrivenImageDecodesOnce();
+    void aHiddenLayerCanStillBeCopied();
+    void aCopyHasTheWholePlacement();
     void aDeletedNodeIsNotRead_data();
     void aDeletedNodeIsNotRead();
 };
@@ -346,6 +364,67 @@ void TestCanvas::everyDrivableSettingMovesThePicture()
     QVERIFY(window.grabWindow() != before);
     QCOMPARE(node->property(qPrintable(setting)).toDouble(), rest);
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aHiddenLayerCanStillBeCopied()
+{
+    // A hidden node has a picture on its card, and the exporter must not see it.
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("copying an item needs a display");
+    NodeGraph graph;
+    graphOf(graph, "background");
+    graph.nodeById(3)->setProperty("color", QColor(Qt::red));
+    graph.nodeById(3)->setProperty("layerVisible", false);
+
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(320, 180);
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    canvas->setProperty("canvasColor", QColor(Qt::black));
+    canvas->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    QCOMPARE(window.grabWindow().pixelColor(160, 90), QColor(Qt::black));
+    QCOMPARE(copyOf(canvas.get(), 0).pixelColor(160, 90), QColor(Qt::red));
+    // Copying it did not bring it back.
+    QCOMPARE(window.grabWindow().pixelColor(160, 90), QColor(Qt::black));
+    QVERIFY(copyOf(canvas.get(), 1).isNull());
+
+    graph.nodeById(3)->setProperty("layerVisible", true);
+    QCOMPARE(window.grabWindow().pixelColor(160, 90), QColor(Qt::red));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aCopyHasTheWholePlacement()
+{
+    // What an item is a texture of leaves out the item's own transform, and a Transform
+    // node's is on the root of the layer.
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("copying an item needs a display");
+    NodeGraph graph;
+    graph.resetNodes({NodeGraph::createNode(QStringLiteral("output"), 1),
+                      NodeGraph::createNode(QStringLiteral("audio"), 2),
+                      NodeGraph::createNode(QStringLiteral("transform"), 3),
+                      NodeGraph::createNode(QStringLiteral("background"), 4)},
+                     {{4, 3, QStringLiteral("visual")}, {3, 1, QStringLiteral("visual")}});
+    graph.nodeById(3)->setProperty("scale", 0.5);
+    graph.nodeById(4)->setProperty("color", QColor(Qt::red));
+
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.resize(320, 180);
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    canvas->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    const QImage copy = copyOf(canvas.get(), 0);
+    QCOMPARE(copy.pixelColor(160, 90), QColor(Qt::red));
+    QCOMPARE(copy.pixelColor(85, 50), QColor(Qt::red));
+    QCOMPARE(copy.pixelColor(75, 40).alpha(), 0);
 }
 
 void TestCanvas::aLiveValueMovesThePicture()

@@ -18,12 +18,23 @@ Item {
     property var layers: null
     property color canvasColor: "#0b0b12"
 
+    /// The item that row `row` of the list is drawn in: the canvas's size, with everything
+    /// about it included, or null.
+    ///
+    /// For somebody who wants a texture of that element alone. A hidden one has this too, and
+    /// can be a texture just the same.
+    function layerItem(row: int): Item {
+        return stack.itemAt(row)
+    }
+
     Rectangle {
         anchors.fill: parent
         color: root.canvasColor
     }
 
     Repeater {
+        id: stack
+
         model: root.layers
 
         delegate: Loader {
@@ -39,6 +50,9 @@ Item {
             required property int index
 
             anchors.fill: parent
+            // Here, on the outermost item, and not on something inside the layer: a texture of
+            // an item leaves out the item's own visibility and nothing else.
+            visible: layerObject !== null && layerObject.layerVisible
             // Repeater emits in model order and index 0 must be furthest back.
             z: index
             active: layerObject !== null

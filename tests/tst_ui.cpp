@@ -14,6 +14,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlListReference>
+#include <QQuickImageProvider>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -156,6 +157,12 @@ AudioBuffer toneThenSilence(int seconds)
         QVERIFY2(messages.isEmpty(), qPrintable(messages.join(QLatin1Char('\n'))));          \
     } while (false)
 
+#define NEEDS_A_DISPLAY()                                                                    \
+    do {                                                                                     \
+        if (QGuiApplication::platformName() == QLatin1String("offscreen"))                   \
+            QSKIP("copying what is on the canvas needs a display");                          \
+    } while (false)
+
 /// The real Main.qml, over the real C++ objects, on the offscreen platform.
 class TestUi : public QObject
 {
@@ -243,6 +250,11 @@ private Q_SLOTS:
     void sourcesWithOneNameCanBeToldApart();
     void dashedLinesFollowTheirNodes();
 
+    void cardsGetPictures();
+    void picturesComeFromACanvasNobodySees();
+    void nothingIsCopiedForNoCard();
+    void thePreviewEndsAtTheFrame();
+
 private:
     void open();
     int nodeOfType(const QString &type);
@@ -267,6 +279,8 @@ private:
     // The graph.
     QQuickItem *graphCanvas() const { return item(QStringLiteral("GraphCanvas")); }
     QQuickItem *cardOf(int nodeId) const;
+    /// The picture there is for a node's card, or a null image.
+    QImage pictureOf(int nodeId) const;
     /// The dot of an input by its name, or of the output with "out".
     QQuickItem *portOf(int nodeId, const QString &port) const;
     /// Zoom to `zoom` with the middle of this node's card in the middle of the panel.
@@ -432,6 +446,15 @@ void TestUi::trigger(const char *command)
     QVERIFY2(object, command);
     QVERIFY2(QMetaObject::invokeMethod(object, "trigger"), command);
     QTest::qWait(20);
+}
+
+QImage TestUi::pictureOf(int nodeId) const
+{
+    const QString source = m_editor->elementPictures.sourceOf(nodeId);
+    auto *provider = static_cast<QQuickImageProvider *>(
+        m_engine->imageProvider(QStringLiteral("elements")));
+    return source.isEmpty() ? QImage()
+                            : provider->requestImage(source.section(QLatin1Char('/'), 3), nullptr, {});
 }
 
 QQuickItem *TestUi::cardOf(int nodeId) const
@@ -2767,6 +2790,121 @@ void TestUi::dashedLinesFollowTheirNodes()
     QTest::qWait(30);
     QCOMPARE(lines().size(), 0);
     NO_QML_WARNINGS();
+}
+
+void TestUi::cardsGetPictures()
+{
+    NEEDS_A_DISPLAY();
+    NodeGraph &graph = m_editor->nodeGraph;
+    ElementPictures &pictures = m_editor->elementPictures;
+    const int fill = graph.addNode(QStringLiteral("background"), 0, 0);
+    const int text = graph.addNode(QStringLiteral("text"), 0, 0);
+    graph.nodeById(fill)->setProperty("color", QColor(Qt::red));
+    QVERIFY(graph.link(fill, text, QStringLiteral("visual")));
+    QVERIFY(graph.link(text, graph.outputNode()->nodeId(), QStringLiteral("visual")));
+
+    const QPoint middle(ElementPictures::kCardPicture.width() / 2,
+                        ElementPictures::kCardPicture.height() / 2);
+    pictures.want(fill, true);
+    QTRY_VERIFY(!pictureOf(fill).isNull());
+    QCOMPARE(pictureOf(fill).pixelColor(middle), QColor(Qt::red));
+    QVERIFY(!pictures.isAbsent(fill));
+
+    // An edit shows, on a hidden node as well.
+    graph.nodeById(fill)->setProperty("color", QColor(Qt::blue));
+    QTRY_COMPARE(pictureOf(fill).pixelColor(middle), QColor(Qt::blue));
+    graph.nodeById(fill)->setProperty("layerVisible", false);
+    QTRY_VERIFY(pictures.isAbsent(fill));
+    graph.nodeById(fill)->setProperty("color", QColor(Qt::green));
+    QTRY_COMPARE(pictureOf(fill).pixelColor(middle), QColor(Qt::green));
+
+    // And on one that is not connected at all.
+    graph.nodeById(fill)->setProperty("layerVisible", true);
+    QTRY_VERIFY(!pictures.isAbsent(fill));
+    graph.unlink(text, QStringLiteral("visual"));
+    QTRY_VERIFY(pictures.isAbsent(fill));
+    graph.nodeById(fill)->setProperty("color", QColor(Qt::yellow));
+    QTRY_COMPARE(pictureOf(fill).pixelColor(middle), QColor(Qt::yellow));
+
+    // Nothing moves any more, so nothing is copied any more.
+    const QObject *taker = item(QStringLiteral("PictureTaker"));
+    QVERIFY(taker);
+    QTRY_VERIFY(!taker->property("busy").toBool() && !taker->property("due").toBool());
+    const int taken = taker->property("taken").toInt();
+    QTest::qWait(1200);
+    QCOMPARE(taker->property("taken").toInt(), taken);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::picturesComeFromACanvasNobodySees()
+{
+    NEEDS_A_DISPLAY();
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int fill = graph.addNode(QStringLiteral("background"), 0, 0);
+    graph.nodeById(fill)->setProperty("color", QColor(Qt::red));
+    QVERIFY(graph.link(fill, graph.outputNode()->nodeId(), QStringLiteral("visual")));
+    m_editor->elementPictures.want(fill, true);
+    const QPoint middle(ElementPictures::kCardPicture.width() / 2,
+                        ElementPictures::kCardPicture.height() / 2);
+    const auto shows = [&](Qt::GlobalColor colour) {
+        const QImage picture = pictureOf(fill);
+        return !picture.isNull() && picture.pixelColor(middle) == QColor(colour);
+    };
+    QTRY_VERIFY(shows(Qt::red));
+
+    // Behind another tab.
+    QQuickItem *stage = item(QStringLiteral("CanvasStage"));
+    stage->setVisible(false);
+    graph.nodeById(fill)->setProperty("color", QColor(Qt::blue));
+    QTRY_VERIFY(shows(Qt::blue));
+    stage->setVisible(true);
+
+    // In a window of its own, which it moves to with a copy under way.
+    QQuickItem *canvasPanel = panel(QStringLiteral("canvas"));
+    graph.nodeById(fill)->setProperty("color", QColor(Qt::green));
+    QMetaObject::invokeMethod(canvasPanel, "popOut");
+    QTRY_VERIFY(canvasPanel->property("isPoppedOut").toBool());
+    QTRY_VERIFY(shows(Qt::green));
+    graph.nodeById(fill)->setProperty("color", QColor(Qt::yellow));
+    QTRY_VERIFY(shows(Qt::yellow));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::nothingIsCopiedForNoCard()
+{
+    const QObject *taker = item(QStringLiteral("PictureTaker"));
+    QVERIFY(taker);
+    QVERIFY(!m_editor->elementPictures.isWanted());
+    QTest::qWait(300);
+    const int taken = taker->property("taken").toInt();
+    m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+    QTest::qWait(300);
+    QCOMPARE(taker->property("taken").toInt(), taken);
+}
+
+void TestUi::thePreviewEndsAtTheFrame()
+{
+    // Bars that reach past the frame used to be drawn over what is round it, and were not in
+    // the export.
+    NEEDS_A_DISPLAY();
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int fill = graph.addNode(QStringLiteral("background"), 0, 0);
+    graph.nodeById(fill)->setProperty("color", QColor(Qt::red));
+    graph.nodeById(fill)->setProperty("sizeW", 3.0);
+    graph.nodeById(fill)->setProperty("sizeH", 3.0);
+    QVERIFY(graph.link(fill, graph.outputNode()->nodeId(), QStringLiteral("visual")));
+    waitForThePanels();
+
+    QQuickItem *stage = item(QStringLiteral("CanvasStage"));
+    QQuickItem *canvas = itemsOf(stage, QStringLiteral("VisualizerCanvas")).value(0);
+    QVERIFY(canvas && canvas->isVisible());
+    const QRectF frame = canvas->mapRectToScene(canvas->boundingRect());
+    QImage picture;
+    const auto at = [&](QPointF p) { return picture.pixelColor(p.toPoint()); };
+    QTRY_VERIFY((picture = m_window->grabWindow(), at(frame.center()) == QColor(Qt::red)));
+    QCOMPARE(at(frame.topLeft() + QPointF(6, 6)), QColor(Qt::red));
+    QVERIFY(at(frame.topLeft() - QPointF(6, -6)) != QColor(Qt::red));
+    QVERIFY(at(frame.topLeft() - QPointF(-6, 6)) != QColor(Qt::red));
 }
 
 int main(int argc, char *argv[])

@@ -9,8 +9,8 @@
 //
 // Structure:
 //   frame        - spans the canvas
-//     group      - carries visibility, opacity and blend mode; canvas-sized, so
-//                  the blend texture never clips content that leaves the box
+//     group      - carries opacity and blend mode; canvas-sized, so the blend
+//                  texture never clips content that leaves the box
 //       effects  - the blur nodes' shader passes, if any; content is reparented
 //                  INSIDE them (see contentHost)
 //       canvas   - `canvasContent`: things that must be free to draw anywhere
@@ -106,7 +106,6 @@ Item {
         id: group
 
         anchors.fill: parent
-        visible: frame.layerData ? frame.layerData.layerVisible : false
         opacity: frame.layerData ? frame.layerData.live.layerOpacity : 1.0
 
         // Qt Quick has no per-item blend mode, so anything other than "normal"

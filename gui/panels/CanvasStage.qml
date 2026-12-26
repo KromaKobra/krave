@@ -13,6 +13,7 @@ import Quilt.Controls
 import krave
 import krave.canvas
 import "../controls"
+import "../stage"
 
 Item {
     id: root
@@ -107,7 +108,11 @@ Item {
                     height: root.frameHeight
 
                     VisualizerCanvas {
+                        id: picture
+
                         anchors.fill: parent
+                        // An export ends at the frame, so this does.
+                        clip: true
                         layers: nodeGraph.renderList
                         canvasColor: project.canvasColor
                     }
@@ -248,6 +253,8 @@ Item {
             }
         }
     }
+
+    PictureTaker { picture: picture }
 
     // ---------------------------------------------------------- fps readout
     //
