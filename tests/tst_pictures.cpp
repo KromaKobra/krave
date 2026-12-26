@@ -3,11 +3,13 @@
 #include "Project.h"
 #include "RenderList.h"
 
+#include <QElapsedTimer>
 #include <QPainter>
 #include <QQuickImageProvider>
 #include <QSignalSpy>
 #include <QTest>
 
+#include <limits>
 #include <memory>
 
 using namespace mv;
@@ -124,6 +126,7 @@ private Q_SLOTS:
     void aNodeThatLostItsInputsLosesItsPicture();
     void aSheetFromBeforeARewireIsDropped();
     void theSamePictureIsNotANewOne();
+    void manyCardsOfOneElementAreAsQuickAsOne();
     void whatIsUnderThePointerFrontToBack();
 };
 
@@ -410,6 +413,38 @@ void TestPictures::theSamePictureIsNotANewOne()
     QVERIFY(f.take(qRgba(0, 0, 255, 255)));
     QVERIFY(f.pictures.sourceOf(f.text) != source);
     QCOMPARE(changed.count(), 1);
+}
+
+void TestPictures::manyCardsOfOneElementAreAsQuickAsOne()
+{
+    // A sheet arrives on the main thread twice a second while the bars are moving. In a long
+    // chain nearly every card shows the same few elements, and looking through all their
+    // pixels again for each of the cards once made every sheet a stutter.
+    Fixture f;
+    QList<int> chain{f.text};
+    for (int i = 0; i < 20; ++i) {
+        chain.append(f.graph.addNode(QStringLiteral("transform"), 0, 0));
+        QVERIFY(f.graph.link(chain[i], chain[i + 1], QStringLiteral("visual")));
+    }
+    QVERIFY(f.graph.link(chain.last(), f.merge, QStringLiteral("foreground")));
+    const auto quickest = [&f] {
+        qint64 best = std::numeric_limits<qint64>::max();
+        for (int i = 0; i < 8; ++i) {
+            QElapsedTimer timer;
+            timer.start();
+            f.take(qRgba(255, 0, 10 * i, 255));
+            best = std::min(best, timer.nsecsElapsed());
+        }
+        return best;
+    };
+    f.pictures.want(f.text, true);
+    const qint64 one = quickest();
+    for (int id : chain.mid(1))
+        f.pictures.want(id, true);
+    const qint64 all = quickest();
+    QVERIFY(!f.pictures.sourceOf(chain.last()).isEmpty());
+    QVERIFY2(all < one * 4, qPrintable(QStringLiteral("%1 µs against %2 µs").arg(all / 1000)
+                                           .arg(one / 1000)));
 }
 
 void TestPictures::whatIsUnderThePointerFrontToBack()

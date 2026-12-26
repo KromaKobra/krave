@@ -42,8 +42,16 @@ QRect pictures::drawnBox(const QImage &element)
     const auto line = [&image](int y) {
         return reinterpret_cast<const QRgb *>(image.constScanLine(y));
     };
-    const auto seen = [](QRgb pixel) { return strength(pixel) >= kSeen; };
-    const auto emptyLine = [&](int y) { return std::none_of(line(y), line(y) + width, seen); };
+    // Most of most elements is nothing at all, and that is seen without taking it apart. Loops
+    // and not algorithms with a lambda, because a debug build calls that for every pixel.
+    const auto emptyLine = [&](int y) {
+        const QRgb *pixels = line(y);
+        for (int x = 0; x < width; ++x) {
+            if (pixels[x] && strength(pixels[x]) >= kSeen)
+                return false;
+        }
+        return true;
+    };
 
     int top = 0;
     while (top < image.height() && emptyLine(top))
@@ -59,11 +67,11 @@ QRect pictures::drawnBox(const QImage &element)
     for (int y = top; y <= bottom; ++y) {
         const QRgb *pixels = line(y);
         for (int x = 0; x < left; ++x) {
-            if (seen(pixels[x]))
+            if (pixels[x] && strength(pixels[x]) >= kSeen)
                 left = x;
         }
         for (int x = width - 1; x > right; --x) {
-            if (seen(pixels[x]))
+            if (pixels[x] && strength(pixels[x]) >= kSeen)
                 right = x;
         }
     }
@@ -361,10 +369,13 @@ bool ElementPictures::store(const QImage &sheet, const QVariantList &cells, int 
         const QSize size(image.width() / across, image.height() / down);
         for (int i = 0; i < cells.size(); ++i) {
             const QVariantMap cell = cells.at(i).toMap();
-            m_copies.insert({cell.value(QStringLiteral("loose")).toBool(),
-                             cell.value(QStringLiteral("row")).toInt()},
-                            image.copy(QRect(QPoint(i % across * size.width(),
-                                                    i / across * size.height()), size)));
+            const QImage element = image.copy(QRect(QPoint(i % across * size.width(),
+                                                           i / across * size.height()), size));
+            Copy &copy = m_copies[{cell.value(QStringLiteral("loose")).toBool(),
+                                   cell.value(QStringLiteral("row")).toInt()}];
+            // The old one if it is the same, which the cards then see at a glance.
+            if (copy.image != element)
+                copy = {element, pictures::drawnBox(element)};
         }
     }
     return refresh(moving);
@@ -383,8 +394,10 @@ bool ElementPictures::refresh(bool moving)
         next.absent = needs.absent;
         for (const auto &cell : needs.cells) {
             const auto copy = m_copies.constFind(cell);
-            if (copy != m_copies.cend())
-                next.layers.append(*copy);
+            if (copy != m_copies.cend()) {
+                next.layers.append(copy->image);
+                next.drawn |= copy->drawn;
+            }
         }
         if (next.layers.size() < needs.cells.size())
             continue; // still to be copied; it keeps the picture it has
@@ -399,8 +412,8 @@ bool ElementPictures::refresh(bool moving)
             continue;
 
         const QSize canvas = next.layers.isEmpty() ? cellSize(1) : next.layers.first().size();
-        for (const QImage &layer : std::as_const(next.layers))
-            next.drawn |= whole ? layer.rect() : pictures::drawnBox(layer);
+        if (whole)
+            next.drawn = QRect(QPoint(0, 0), canvas);
         if (moving && !last.layers.isEmpty() && last.layers.first().size() == canvas)
             next.drawn = pictures::steadyBox(last.drawn, next.drawn);
         next.box = pictures::framed(next.drawn, canvas);

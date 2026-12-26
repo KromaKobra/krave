@@ -110,6 +110,15 @@ private:
     /// Every card, as the provider sees them: read on another thread, so behind a lock.
     struct Shelf;
 
+    /// One element, off the last sheet that had it.
+    struct Copy
+    {
+        QImage image;
+        /// pictures::drawnBox() of it. Kept, because in a long chain nearly every card shows
+        /// the same few elements, and to go through all their pixels for each of the cards
+        /// took longer than four frames.
+        QRect drawn;
+    };
     /// The copies one card is put together from.
     struct Needs
     {
@@ -128,7 +137,7 @@ private:
     NodeGraph *m_graph;
     Project *m_project;
     QHash<int, int> m_wanted;
-    QHash<std::pair<bool, int>, QImage> m_copies;
+    QHash<std::pair<bool, int>, Copy> m_copies;
     std::shared_ptr<Shelf> m_shelf;
     bool m_settling = false;
     bool m_wantedChanged = false;
