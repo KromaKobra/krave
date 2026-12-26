@@ -19,7 +19,8 @@ particular to Krave.
 | A button, field, menu, tooltip, list, scroll bar | `import Quilt.Controls` |
 | A colour, a size, a duration | `Theme.palette`, `Theme.metrics`, `Theme.motion` from `Quilt.Style` |
 | A piece of text | `Label { textStyle: "…" }` — not `Text`, which knows no theme |
-| A colour only Krave has (stage, port kinds) | `Appearance.colors` |
+| A colour only Krave has (stage, port kinds, the line round an element) | `Appearance.colors` |
+| Something drawn over the canvas about a node | `gui/stage/`, and `ElementCopy` for its element → [editor-ui](../3-components/editor-ui.md#the-canvas-stage) |
 | A new thing the user can *do* | a `Command` in `shell/Commands.qml` |
 | A row that edits a node property | one of the seven rows below |
 | A dialog | `AppDialog`, or `NoteDialog` if it only says something |
@@ -32,7 +33,7 @@ particular to Krave.
 | File | What it holds |
 |---|---|
 | `KraveTheme.qml` | "Nocturne", a Quilt `ThemeSpec`: the palette, type and metrics. Dark only |
-| `KraveColors.qml` | Quilt's palette roles plus Krave's own: `stage`, `borderStrong`, `portVisual`, `portAudio`, `portMask`, and **`portColor(kind)`, the one switch on a kind string in the whole QML tree** |
+| `KraveColors.qml` | Quilt's palette roles plus Krave's own: `stage`, `borderStrong`, the checkerboard, `veil`, `outline`, `portVisual`, `portAudio`, `portMask`, and **`portColor(kind)`, the one switch on a kind string in the whole QML tree** |
 | `KraveLook.qml` | How parts are drawn: Quilt's own `QuiltLook` with two parts changed (`field`, `fieldLevel`), five added (`playButton`, `dialog`, `notice`, `nodeCard`, `tag`) and four text styles added (`mono`, `monoSmall`, `heading`, `hint`) |
 | `Glyphs.js` | The icons Quilt does not have, as 24×24 path data |
 | `Appearance.qml`, `Fonts.qml` | Singletons, below |
@@ -54,7 +55,7 @@ particular to Krave.
 | **`Fonts`** (`theme/`) | `sans` and `mono`: the best of each installed on this machine |
 | **`NodeTypes`** (`graph/`) | `{typeId, title, label, icon, hint}` for the ten types. **Presentation only** |
 | **`GraphLayout`** (`graph/`) | All node-editor geometry, as plain arithmetic |
-| **`GraphSettings`** (`graph/`) | How somebody likes their graph, kept on this computer |
+| **`GraphSettings`** (`graph/`) | How somebody likes their graph, kept on this computer, and the look of each project → [ADR-0029](../decisions/0029-the-look-belongs-to-the-computer.md) |
 
 They are **QML files**, not C++ types, registered by listing them in `gui_singletons`
 in `gui/CMakeLists.txt` *and* writing `pragma Singleton` at the top. Both halves are

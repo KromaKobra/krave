@@ -15,18 +15,19 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 ./build/linux-debug/bin/tst_graph cyclesAreRejected                    # one case
 ```
 
-## The eight targets
+## The nine targets
 
 | Target | Links | Platform plugin | Cases |
 |---|---|---|---|
 | `tst_fft` | `krave_core` | none needed | 13 |
 | `tst_h264` | `krave_core` | none needed | 3 |
-| `tst_graph` | `krave_document` | `offscreen` | 46 |
+| `tst_graph` | `krave_document` | `offscreen` | 54 |
 | `tst_project` | `krave_document` | `offscreen` | 21 |
 | `tst_session` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 6 |
 | `tst_history` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 19 |
-| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 8 |
-| `tst_ui` | `krave_gui` | `offscreen` | 38 |
+| `tst_pictures` | `krave_engine` | `offscreen` | 17 |
+| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 10 |
+| `tst_ui` | `krave_gui` | `offscreen` | 85 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
@@ -40,14 +41,15 @@ temporary folder, so it neither reads nor changes your own panel layout.
 
 > **`AudioEngine`, `SpectrumEngine` and `ExportController` have next to no coverage.**
 > `tst_ui` runs them behind the editor, checks how a link follows a pause, a seek and an
-> export, and exports one short clip. It checks nothing about the sound, the bands or an exported pixel.
+> export, and exports a few short clips. It checks nothing about the sound or the bands, and of an
+> exported pixel only that the editor's marks change none.
 > That is the largest coverage gap in the project.
 
 ---
 
 ## The suite as an executable spec
 
-The 179 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 228 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -75,7 +77,7 @@ Which encoder an MP4 export uses. The ffmpegs are shell scripts, one per kind of
 `usesTheEncoderThisFfmpegHas` (both, only `libopenh264`, neither), `qualityReachesTheEncoder`,
 `theRealFfmpegWritesAVideo` (skips where there is none).
 
-### `tst_graph` — 48 cases
+### `tst_graph` — 54 cases
 
 Port table: `portTableCoversEveryNodeType` (the **exact** ten-type set, spelled out so
 adding one is a deliberate edit), `portTableInvariantsHold`,
@@ -94,6 +96,11 @@ Render list: `renderListIgnoresPropertyChanges` (the drag path),
 `renderListSkipsUnreachableNodes`, `renderListDrawsASharedSubgraphTwice`,
 `mergeDrawsItsBackgroundArmFirst`, `transformsAccumulateOutermostFirst`,
 `blursAccumulateOutermostFirst`, `organizingNodesNeverAppearInTheRenderList`.
+
+What a node stands for in it: `aNodeStandsForWhatFeedsIntoIt`, `aDrawingNodeStandsForItselfAlone`,
+`aNodeDrawnTwiceHasTwoRows`, `aSeparatorStandsForWhatItMoves`,
+`anInsertedMergeChangesPathsWithoutAReset`, `whatIsNotConnectedIsInTheLooseList`.
+→ [render-list](../4-code/render-list.md#what-a-node-stands-for)
 
 Live values: `aLiveValueFollowsItsSettingUntilDriven`, `aLiveValueIsNotAnEdit`,
 `onlyThePictureCanBeDriven` (the **exact** settings, spelled out like the node types).
@@ -144,7 +151,23 @@ Undo without an editor: the graph as data, going back to it, and what counts as 
 - `aLiveValueIsNotAStep`, `aStepThatChangesNothingIsNoStep`, `undoingToTheSavedStateClearsTheDot`,
   `newAndLoadClearTheHistory` are what their names say.
 
-### `tst_canvas` — 8 cases
+### `tst_pictures` — 17 cases
+
+The pictures on the graph's cards, from a sheet of copies on.
+→ [ADR-0028](../decisions/0028-an-elements-picture-is-a-copy.md)
+
+- Which elements a card needs: `onlyCardsInViewAreCopied`, `eachCardShowsItsOwnElements`,
+  `theOutputShowsTheWholePicture`, `aHiddenNodeIsAbsentAndStillHasAPicture`,
+  `aNodeThatLostItsInputsLosesItsPicture`, `aSheetFromBeforeARewireIsDropped`.
+- What it shows of them: `theBoxHoldsWhatIsDrawn`, `aCardZoomsInOnWhatIsDrawn`,
+  `aCardStaysInsideTheCanvas`, `aTallPictureIsNotSquashed`, `addedLightDoesNotOverflow`,
+  `theBoxIsSteadyWhilePlaying`, `theSamePictureIsNotANewOne`.
+- **`nobodyIsToldWhileTheGraphIsHalfWay`**: a signal sent while cards are being rebuilt was a crash.
+- `aSheetNeverGrowsPastItsLimit`, `manyCardsOfOneElementAreAsQuickAsOne`: what a sheet may cost. The
+  second compares two times on the same machine, so it does not depend on how fast that is.
+- `whatIsUnderThePointerFrontToBack`: a click on the canvas.
+
+### `tst_canvas` — 10 cases
 
 `drawsEveryVisualNodeByItself` loads the canvas in a program with **no Quilt and no editor in
 it**. That is the test: a file in `gui/canvas/` that imports either cannot load there, though
@@ -157,10 +180,11 @@ expects the picture to change; it **skips without a display**, since the blurs a
 
 Beside them: `aLiveValueMovesThePicture`, `scaleMultipliesBothAxes`, `aDrivenImageDecodesOnce` (a
 pulsing image must not reload its file on every beat), `stackedBlursNestOneLevelEach` (`BlurChain`
-loads itself, and must know when to stop), and `aDeletedNodeIsNotRead` (what a binding sees
-between the nodes going and the layers following).
+loads itself, and must know when to stop), `aHiddenLayerCanStillBeCopied` and
+`aCopyHasTheWholePlacement` (what the editor takes textures of; both skip without a display), and
+`aDeletedNodeIsNotRead` (what a binding sees between the nodes going and the layers following).
 
-### `tst_ui` — 61 cases
+### `tst_ui` — 85 cases
 
 | Test | Invariant |
 |---|---|
@@ -191,7 +215,18 @@ between the nodes going and the layers following).
 | `squaredPipesGoStraightDownIntoTheirPorts`, `theSquaresLineUpWithTheCards` | the grid is one, in every look |
 | `audioLinksLightUpWithTheirNodes` | and stay in the background otherwise |
 | `theMapShowsOnlyWhenSomethingIsOutOfView`, `theMapMovesTheView` | the overview map |
-| `undoIsOffDuringAnExport` | **skips its second half without a display** |
+| `aNewProjectShowsSmallPictures`, `theLookIsKeptPerProject` | on this computer, not in the project |
+| `theLookCanBeSwitchedTwoWays`, `switchingTheLookStaysWhereYouAre` | the bar and the menu; what was in the middle stays there |
+| `aCardInViewWantsItsPicture`, `nothingIsCopiedForNoCard` | and neither does anything else |
+| `theHeardRangeIsLit`, `aNarrowBarKeepsItsButtons` | the cards of sound nodes; the bar under the graph |
+| ⌧ `cardsGetPictures`, `picturesComeFromACanvasNobodySees` | from the canvas to the card, connected or not |
+| `restingOnANodePointsToIt`, `whatIsNotInThePictureFadesNothing` | after a moment, never in the middle of a drag |
+| ⌧ `pointingFadesTheRest`, `selectingOutlinesTheElement`, `thePreviewEndsAtTheFrame` | by the pixels on screen |
+| `marksSurviveADeletedNode`, `anEditKeepsTheMarks` | the graph changes under the pointer; a slider does not start a dozen textures over |
+| ⌧ **`anExportedFrameHasNoMarks`** | the same clip with and without a node selected and pointed at, frame by frame |
+| ⌧ `aClickReachesEachElementInTurn`, `aClickOnNothingSelectsNothing`, `seeThroughPartsAreNotHit` | clicking the canvas |
+| ⌧ `theCaptionListsWhatIsUnderTheClick`, `aPickedNodeIsBroughtIntoView`, `draggingTheCanvasAtFullSizeStillScrolls` | and what follows from it |
+| ⌧ `undoIsOffDuringAnExport` | only its second half |
 | `closedPanelsCanBeBroughtBack` | the layout is remembered, and there is a way back from an empty one |
 | `theCanvasSurvivesBeingPoppedOut` | blur chain included; the new window has the shortcuts |
 | `everyDrivableSettingOffersALink` | and no other row does |
@@ -204,15 +239,21 @@ between the nodes going and the layers following).
 | `aPausedLinkHolds` | though its source goes on settling; a seek while paused still gets there |
 | `aFrameFromBeforeASeekLeavesNothingBehind` | a jump does not carry the volume of where it came from |
 | `scrubbingKeepsThePictureMoving` | even if every frame was asked for before the latest seek |
-| `poppedOutPanelsAreLockedDuringAnExport` | **skips without a display**: exporting needs a GPU API the offscreen platform lacks. Makes an MP4 where ffmpeg can |
-| `anExportEndsWhenFfmpegDies` | with its message, rather than at "Rendering…" for good. **Skips without a display** too |
+| ⌧ `poppedOutPanelsAreLockedDuringAnExport` | Makes an MP4 where ffmpeg can |
+| ⌧ `anExportEndsWhenFfmpegDies` | with its message, rather than at "Rendering…" for good |
 
-To run those last two, the undo one, and the one in `tst_canvas`, on a hidden X display:
+### The ones that need a display
+
+⌧ above, and three in `tst_canvas`. Shaders, copies of an item and exporting need a GPU API that the
+offscreen platform lacks, so **under `ctest` they skip, and a pass there says nothing about them.** Run
+whatever was skipped on a hidden X display, each in a process of its own:
 
 ```bash
-QT_QPA_PLATFORM=xcb xvfb-run ./build/linux-debug/bin/tst_ui \
-    poppedOutPanelsAreLockedDuringAnExport anExportEndsWhenFfmpegDies undoIsOffDuringAnExport
-QT_QPA_PLATFORM=xcb xvfb-run ./build/linux-debug/bin/tst_canvas everyDrivableSettingMovesThePicture
+bin=./build/linux-debug/bin
+for t in $(QT_QPA_PLATFORM=offscreen $bin/tst_ui | grep -oP '^SKIP\s*: TestUi::\K\w+' | sort -u); do
+    QT_QPA_PLATFORM=xcb xvfb-run -a -s "-screen 0 1600x1000x24" $bin/tst_ui $t
+done
+QT_QPA_PLATFORM=xcb xvfb-run -a $bin/tst_canvas
 ```
 
 ---

@@ -26,12 +26,13 @@ descend only into the branch you need.
 | **Work on the node editor UI** | [3 · editor-ui](3-components/editor-ui.md) → [4 · qml-kit](4-code/qml-kit.md) → [4 · qt-quirks](4-code/qt-quirks.md) |
 | **Add or change a visual effect / shader** | [guides/add-a-shader-effect](guides/add-a-shader-effect.md) → [4 · shaders](4-code/shaders.md) |
 | **Add something the user drags, and have it undo as one step** | [ADR-0027](decisions/0027-undo-remembers-the-project.md) → [4 · graph-rules § Undo](4-code/graph-rules.md#undo) |
+| **Show the user something about one node's part of the picture** | [ADR-0028](decisions/0028-an-elements-picture-is-a-copy.md) → [3 · editor-ui § The canvas stage](3-components/editor-ui.md#the-canvas-stage) |
 | **Make a setting move with the music** | [ADR-0026](decisions/0026-a-drive-moves-a-live-value.md) → [4 · graph-rules § Drives](4-code/graph-rules.md#drives) |
 | **Change the save-file format** | [4 · project-format](4-code/project-format.md) → [ADR-0017](decisions/0017-no-audio-path-in-project.md) |
 | **Understand the draw order / layering** | [4 · render-list](4-code/render-list.md) → [ADR-0001](decisions/0001-graph-replaces-layer-stack.md) |
 | **Make a release** | [guides/release](guides/release.md) |
 | **Write or run tests** | [guides/testing-and-debugging](guides/testing-and-debugging.md) |
-| **Know why something is the way it is** | [decisions/](decisions/README.md) — 27 architecture decision records |
+| **Know why something is the way it is** | [decisions/](decisions/README.md) — 29 architecture decision records |
 | **Avoid the traps** | [4 · qt-quirks](4-code/qt-quirks.md) — read this before touching QML |
 
 ---
@@ -69,12 +70,12 @@ The reference tier. Exhaustive, and the place to look up an exact value.
 | [render-list](4-code/render-list.md) | The flatten algorithm, step by step |
 | [project-format](4-code/project-format.md) | `.mvproj` v4 schema, `session.json`, migration |
 | [export-pipeline](4-code/export-pipeline.md) | `QQuickRenderControl`, `QRhiTexture`, ffmpeg arguments, backpressure |
-| [qml-kit](4-code/qml-kit.md) | Quilt, the theme, the property rows, the commands and the 4 singletons |
-| [shaders](4-code/shaders.md) | The 4 `.frag` files, mathematically |
+| [qml-kit](4-code/qml-kit.md) | Quilt, the theme, the property rows, the commands and the 5 singletons |
+| [shaders](4-code/shaders.md) | The canvas's 4 `.frag` files, mathematically, and the editor's 3 |
 | [qt-quirks](4-code/qt-quirks.md) | The Qt/QML constraints this codebase is shaped by |
 
 ### [Decisions](decisions/README.md)
-Twenty-six architecture decision records, mined from the commit history and the source
+Twenty-nine architecture decision records, mined from the commit history and the source
 comments. Each states the context, the decision, its consequences, what would have to
 change to revisit it — and **the test that pins it**, where one exists.
 
@@ -99,7 +100,7 @@ here would create a second source of truth that silently rots.
 Every page opens with a `**Sources:**` line naming the files it describes. If those
 files change, that page is the one to check.
 
-**2. Decisions are pinned by tests.** The suite is 179 named cases, and the names are
+**2. Decisions are pinned by tests.** The suite is 228 named cases, and the names are
 invariants rather than descriptions — `analyzerSmoothingIsFrameRateIndependent`,
 `nodeIdsAreNotReusedAfterDeletion`, `projectFileContainsNoAudioPath`. Each ADR names
 the test enforcing it. Break the decision and `ctest` says so; the failing name leads

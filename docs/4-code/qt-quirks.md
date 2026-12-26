@@ -1,6 +1,6 @@
 # 4 · Qt and QML constraints this codebase is shaped by
 
-**Sources:** `gui/graph/GraphLayout.qml`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurChain.qml`, `gui/graph/NodeCard.qml`, `src/document/RenderList.cpp`, `src/engine/ExportController.cpp`, `src/core/SpectrumAnalyzer.cpp`
+**Sources:** `gui/graph/GraphLayout.qml`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurChain.qml`, `gui/graph/NodeCard.qml`, `src/document/RenderList.cpp`, `gui/stage/*.qml`, `src/engine/ElementPictures.cpp`, `src/engine/ExportController.cpp`, `src/core/SpectrumAnalyzer.cpp`
 
 **Read this before you touch any QML in this project.** Several files here look
 over-engineered until you know which Qt behaviour forced them. Every item below was
@@ -8,7 +8,7 @@ found the hard way and is commented at its call site.
 
 ---
 
-## The eight hard constraints
+## The ten hard constraints
 
 ### 1 · `layer` is `FINAL` on `QQuickItem`
 
@@ -82,6 +82,24 @@ reaching outward.
 
 Copying it instead silently freezes the value (`BlurChain.qml:107-110`).
 
+### 9 · A texture of an item leaves out the item's own transform, opacity and visibility
+
+A `ShaderEffectSource` draws what is *inside* its `sourceItem`. Copy the wrong one and the picture is
+there, in the wrong place, with no warning.
+
+So `VisualizerCanvas.layerItem(row)` returns the `Loader`, outside of everything that places a
+layer, and a layer is hidden on that same item. A hidden one can then still be copied, for its card.
+→ [ADR-0028](../decisions/0028-an-elements-picture-is-a-copy.md)
+
+### 10 · A `Repeater` rebuilds its delegates in the middle of whatever caused it
+
+Opening a project replaces the nodes, and the cards for the new ones are made **before** the render
+list has let go of the old. A signal sent from a card's `Component.onCompleted` or `onDestruction`
+therefore reaches people who go on to read nodes that were just deleted, and that is a crash.
+
+`ElementPictures::want()` notes it and tells everybody once the event loop has turned. Pinned by
+`tst_pictures::nobodyIsToldWhileTheGraphIsHalfWay`.
+
 ---
 
 ## Two that are not Qt's fault but bite just as hard
@@ -117,6 +135,7 @@ code should be too.
 | **press / positionChanged-guarded-on-`pressed` / released / canceled** | The one drag idiom. There is no `DragHandler` or `WheelHandler` anywhere | `GraphCanvas`, `NodeCard`, `PortDot`, `TimelinePanel` |
 | **`acceptedButtons` + z-order as event routing** | No hit-test special cases: `panArea` sits below `content` and takes every button, a card's drag area takes `Left` only — so a middle-drag over a card falls through and pans | `GraphCanvas.qml`, `panArea` |
 | **Divide by the zoom, or draw it outside** | Everything inside the graph's `content` is scaled. A line, a reach or a font that must not be is divided by `zoom`; a tooltip or the box select is drawn in the viewport. Text in there is `Text.QtRendering`, since native text blurs when scaled | `NodeCard`, `EdgeLink`, `GraphCanvas` |
+| **A text for a key, not a list for a model** | Every edit of a node sends the one `changed`, so a list worked out from `layerVisible` is a new list sixty times a second under a slider, and a `Repeater` on it starts over each time. Two equal texts are no change | `CanvasMarks.pointed`, `outlined` |
 | **`required property` on every delegate** | The codebase never relies on implicit delegate context | everywhere |
 | **`Theme.alpha(c, a)` instead of item `opacity`** | A tint must not fade the item's children | `NodeCard.qml` |
 | **Selection is a ring or hairline, never a flood** | In the graph especially, because `accent` neighbours `portVisual` | the ring in `NodeCard.qml` |
@@ -139,7 +158,7 @@ code should be too.
 
 ## Build gotcha
 
-**All 65 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
+**All 73 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
 `gui/canvas/CMakeLists.txt`. There is no glob.** Adding a file without listing it is the single easiest way to
 break this build, and the error is not obvious.
 

@@ -38,7 +38,7 @@ matches what you are doing.
 | Work on a subsystem | [3 · Components](docs/3-components/) |
 | Look up an exact value | [4 · Code](docs/4-code/) |
 | Add a node type | [guides/add-a-node-type](docs/guides/add-a-node-type.md) |
-| Know *why* something is so | [decisions/](docs/decisions/README.md) — 26 ADRs |
+| Know *why* something is so | [decisions/](docs/decisions/README.md) — 29 ADRs |
 | Avoid the traps | [4 · qt-quirks](docs/4-code/qt-quirks.md) |
 
 ## Requirements
@@ -109,7 +109,14 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
   a draggable playhead fill the timeline along the bottom; scrubbing seeks audio and
   visuals together.
 - The **node graph** (left) is where the scene is built. Drag from an output to an input to
-  connect. Middle-drag pans, including over nodes. Double-click to rename, `Del` to delete.
+  connect. Ctrl+scroll zooms, scrolling and middle-drag move the view, and a map appears when not
+  all of it is in sight. Drag on empty space to select several nodes. Double-click to rename,
+  `Del` to delete. The nodes can be only names, or have small or big pictures of what they draw;
+  right-click the background for that, and for snapping and squared pipes.
+- **Which node is which:** rest the pointer on a node and everything else on the canvas fades.
+  Select it and its element gets an outline. Or click the element on the canvas to select its node;
+  click again for what is behind it.
+- **Undo** (`Ctrl+Z`) takes back anything that is saved in the project, one gesture at a time.
 - The **property panel** (right) binds directly to the selected node's properties, so every
   edit shows on the canvas the same frame. There is no apply step. A dot marks a value that
   is not the default; click it to reset, or right-click the row for more.
@@ -131,19 +138,21 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
   to ffmpeg.
 
 Shortcuts: `Space` play/pause, `Ctrl+N/O/S/Shift+S` document, `Ctrl+I` import, `Ctrl+E`
-export, `Ctrl+Q` quit, `F2` rename and `Del` delete the selected node.
+export, `Ctrl+Q` quit, `Ctrl+Z` undo, `Ctrl+Shift+Z` or `Ctrl+Y` redo, `Ctrl+A` select all nodes,
+`F2` rename and `Del` delete the selected node, `F` fit the graph, `1` graph at 100%.
 
 > **There are no command-line flags.** `main.cpp` does no argument parsing.
 
 ## Layout
 
 ```
-gui/            all the QML: Main, shell/, panels/, inspectors/, graph/, controls/, theme/
+gui/            all the QML: Main, shell/, panels/, inspectors/, graph/, stage/, controls/,
+                theme/
   canvas/       the picture itself, which the preview and the exporter share; shaders/
 src/            all the C++
   core/         decode, FFT, analysis, finding ffmpeg. Qt Core only
   document/     the nodes, the graph, the project file, the session
-  engine/       playback, live analysis, export
+  engine/       playback, live analysis, export, the pictures on the nodes
   app/          main.cpp
 packaging/      linux/ (the AppImage and the tar), nix/
 assets/         the logo
@@ -159,14 +168,14 @@ See [2 · Containers](docs/2-containers/README.md) for what links what and why.
 ## Status
 
 **Implemented:** audio import and playback (mp3/wav/flac/aac/m4a/ogg), live FFT preview,
-the node graph editor (pan, drag, drag-to-connect with type checking and cycle rejection,
-add and delete), the spectrum node (linear or radial, mirrored and arced), background, text
+the node graph editor (pan, zoom, drag, box select, drag-to-connect with type checking and cycle
+rejection, pictures of what each node draws, undo), the spectrum node (linear or radial, mirrored and arced), background, text
 and image nodes, the merge and transform nodes, the blur node (Gaussian, chroma blur and
 chromatic separation, with a circle mask), visibility, `add`/`screen` blend modes, live
 property editing, project save/load, and export to MP4 (H.264) and MOV (ProRes 422 HQ) with
 resolution and frame-rate settings, optional audio, progress, ETA and cancellation.
 
-**Not implemented:** `multiply` blending, video backgrounds, zoom in the graph editor, any
+**Not implemented:** `multiply` blending, video backgrounds, any
 command-line interface, and any effect that needs a group render target rather than a
 per-layer pass. Each is explained in [decisions/](docs/decisions/README.md).
 

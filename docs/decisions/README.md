@@ -80,6 +80,8 @@ All three concern rendered pixels. The one test that looks at any,
 |---|---|---|
 | [0023](0023-the-editor-is-built-on-quilt.md) | The editor is built on Quilt, and duplicates nothing it has | `tst_ui`: `loadsWithoutWarnings`, `everyPropertyHasARow` |
 | [0024](0024-cpp-in-src-qml-in-gui.md) | C++ in `src/`, QML in `gui/`, and the canvas a module of its own | `tst_canvas` |
+| [0028](0028-an-elements-picture-is-a-copy.md) | An element's picture is a copy of the preview's own | `tst_ui`: `cardsGetPictures`, `anExportedFrameHasNoMarks` |
+| [0029](0029-the-look-belongs-to-the-computer.md) | How the graph looks belongs to the computer, not the project | `looksAndZoomLeaveTheProjectAlone`, `theLookIsKeptPerProject` |
 
 ## Releasing
 

@@ -1,6 +1,6 @@
 # 3 · The editor UI
 
-**Sources:** `gui/Main.qml`, `gui/shell/*.qml`, `gui/panels/*.qml`, `gui/inspectors/*.qml`, `gui/graph/*.qml`, `gui/controls/*.qml`
+**Sources:** `gui/Main.qml`, `gui/shell/*.qml`, `gui/panels/*.qml`, `gui/inspectors/*.qml`, `gui/graph/*.qml`, `gui/stage/*.qml`, `gui/controls/*.qml`, `src/engine/ElementPictures.*`
 
 The windows: what instantiates what, and how the node editor works. Every control and the
 docking are [Quilt](https://github.com/KromaKobra/quilt)'s
@@ -16,13 +16,16 @@ ApplicationWindow (Main.qml, frameless)
 │                             ffmpeg-missing warning · Import · Export
 ├── NoticeBar                 sessionWarning — a moved track, reported quietly
 ├── DockArea                  four DockPanels; layout saved between launches
-│   ├── graph       NodeGraphPanel   GraphCanvas + bar (add · zoom · arrange · fit) + GraphMenu
+│   ├── graph       NodeGraphPanel   GraphCanvas + bar (add · look · arrange · fit) + GraphMenu
 │   │                 └── GraphCanvas   GraphGrid · pipes · dashed lines · rubber band · NodeCard × n ·
 │   │                                   the box · OverviewMap · one tooltip for all of them
 │   ├── canvas      CanvasStage      zoom control · Flickable → letterboxed frame
 │   │                 ├── VisualizerCanvas  ← the render list
+│   │                 ├── CanvasMarks       the fade while pointing · an outline for what is selected
 │   │                 ├── guides            thirds + title-safe box (editor overlay only)
 │   │                 ├── maskGuide         the selected blur node's circle
+│   │                 ├── CanvasCaption     size, selection, the names under the last click
+│   │                 ├── ElementPicker · PictureTaker   nothing to see: they copy and read back
 │   │                 └── fpsMeter
 │   ├── properties  PropertyPanel    header + one inspector
 │   └── timeline    TimelinePanel    transport · ruler · waveform + playhead · scrub area
@@ -52,10 +55,10 @@ frame.
 
 ## How C++ reaches QML
 
-**Nine context properties, set in `EditorContext::install`. That is the only mechanism** — no
+**Ten context properties, set in `EditorContext::install`. That is the only mechanism** — no
 `QML_ELEMENT`, no `qmlRegisterType`, no C++ singleton anywhere.
 
-`audioEngine` · `nodeGraph` · `spectrumEngine` · `project` · `history` · `exportController` ·
+`audioEngine` · `nodeGraph` · `spectrumEngine` · `project` · `history` · `elementPictures` · `exportController` ·
 `ffmpegAvailable` · `ffmpegPath` · `sessionWarning`
 
 Two model role sets:
@@ -115,8 +118,9 @@ Adding an inspector: see
 | **Layout** | Pixels at 100% zoom, for one look | `GraphLayout`, everything inside `content` |
 | **Screen** | Layout, scaled by `zoom` and moved by `content.x/y` | `GraphCanvas` |
 
-A **look** is a card size and the distance between two cards. Each look draws the same saved
-positions closer together or further apart, and none ever writes one back:
+A **look** is a card size and the distance between two cards. There are three: only names, small
+pictures and big ones. Each draws the same saved positions closer together or further apart, and none
+ever writes one back → [ADR-0029](../decisions/0029-the-look-belongs-to-the-computer.md):
 
 ```
 layout x = (graphX - 40) × look.column / 224
@@ -159,6 +163,28 @@ whether to show it, follow from it.
 So a middle press *anywhere*, including over a card, falls through and pans. A left press that
 reaches `panArea` means empty space, and a right press that does is about the background. No
 special cases.
+
+### Pictures on the cards
+
+Each shows the node's part of the finished picture, close up; a card of a sound node shows the range
+it hears instead. → [ADR-0028](../decisions/0028-an-elements-picture-is-a-copy.md)
+
+```
+CardPicture    in view → elementPictures.want(id, true)
+PictureTaker   elementPictures.cells() → one ShaderEffectSource each, in one sheet → grabToImage
+               → elementPictures.store(image, cells, ticket, playing)
+ElementPictures  which cards look different now → revision
+CardPicture    Image { source: elementPictures.sourceOf(id) }   put together on the image thread
+```
+
+- **Only cards in view ask**, and with none asking nothing is copied.
+- 150 ms after an edit, and twice a second while playing. After that until two in a row are the same,
+  because the bars sink for a while.
+- A sheet arrives a frame or two after it was asked for. **`ticket`** says whether the rows still mean
+  the same.
+- While playing, a card zooms out at once and in only when most of it has become empty
+  (`pictures::steadyBox`), or it would breathe with the music.
+- A node that is hidden or connected to nothing has a dimmed picture.
 
 ### Selecting
 
@@ -260,7 +286,8 @@ Same rule as above: arithmetic over `graphX`/`graphY`, in `GraphLayout`. The `NO
 ### Preferences
 
 `GraphSettings` holds what the background's menu ticks: snap to grid, squared pipes, overview map.
-They are kept in `QSettings`, for every project on this computer, like the panel layout.
+They are kept in `QSettings`, for every project on this computer, like the panel layout. The look is
+kept there too, for each project apart.
 
 ---
 
@@ -280,6 +307,29 @@ on track change or resize.
 Letterboxes the project's aspect ratio and toggles between Fit and 100%. The selected blur
 node's mask circle is reproduced as an editor guide in QML, mirroring the shader's aspect
 correction.
+
+### Which node is which
+
+All of it is made of copies of what the preview draws, and lies over the canvas
+→ [ADR-0028](../decisions/0028-an-elements-picture-is-a-copy.md). What a node stands for is
+`RenderList::rowsOf`, less the hidden rows.
+
+| The user | Sees | From |
+|---|---|---|
+| Rests on a node for 0.2 s | Everything but its element faded | `GraphCanvas.pointedId` → `Main.qml` → `CanvasMarks` |
+| Selects nodes | A line round the element of each | `nodeGraph.selectedIds` → `CanvasMarks` |
+| Clicks the canvas | The front element's node selected, and the graph moved to it if it was out of view | `ElementPicker` → `CanvasStage.choose` → `GraphCanvas.reveal` |
+| Clicks the same spot again | The next one down, and after the last the first | The selected node's place in `picked(ids)` |
+| Points at a name in the caption | As if resting on that node | `CanvasCaption.pointedId` |
+
+`pointedId` is 0 while a node, a pipe or a box is dragged. From one node to the next there is no wait,
+and the gap between them does not bring the picture back.
+
+**No fade** for a node whose element is nothing or everything. **No outline** for the Output and the
+Audio, nor for a Merge that is selected along with all that comes into it.
+
+**A click takes what can be seen**: 9 × 9 pixels of every element are read back, and one with nothing
+within 4 px of the pointer was not hit. A drag is not a click, so at 100% it still scrolls.
 
 During an export the graph, properties and timeline panels are all **disabled**, on top of
 the export dialog being modal, and so are the commands that would change the document. The

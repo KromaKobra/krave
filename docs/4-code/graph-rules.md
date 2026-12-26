@@ -246,6 +246,9 @@ selects that node and nothing else.
 
 A selection is not an edit. It is not saved, and not undone.
 
+What a node *is* on the canvas, for the outline round it and for a click there, is
+[render-list § What a node stands for](render-list.md#what-a-node-stands-for).
+
 ---
 
 ## Undo

@@ -161,5 +161,5 @@ Check all four of these, because each has caught a real bug:
 
 ## See also
 
-- [4 · shaders](../4-code/shaders.md) — the four existing shaders in detail
+- [4 · shaders](../4-code/shaders.md) — the existing shaders in detail
 - [3 · rendering](../3-components/rendering.md) — where passes sit in the layer stack

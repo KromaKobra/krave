@@ -20,7 +20,7 @@ Do not read the whole tree. Enter at the scope matching your change:
 | Change the save format | [`docs/4-code/project-format.md`](docs/4-code/project-format.md) |
 | Understand draw order | [`docs/4-code/render-list.md`](docs/4-code/render-list.md) |
 | Make a release, or change what is in one | [`docs/guides/release.md`](docs/guides/release.md) |
-| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 27 ADRs |
+| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 29 ADRs |
 
 ## Where things are
 
@@ -29,11 +29,11 @@ Do not read the whole tree. Enter at the scope matching your change:
 
 | Folder | Holds |
 |---|---|
-| `gui/` | the editor, QML module `krave`: `Main.qml`, `shell/`, `panels/`, `inspectors/`, `graph/`, `controls/`, `theme/` |
+| `gui/` | the editor, QML module `krave`: `Main.qml`, `shell/`, `panels/`, `inspectors/`, `graph/`, `stage/` (what lies over the canvas), `controls/`, `theme/` |
 | `gui/canvas/` | the picture, QML module `krave.canvas`: the preview and the exporter both draw it |
 | `src/core/` | decode, FFT, analysis, finding ffmpeg and an encoder. Qt Core only |
 | `src/document/` | nodes, graph, render list, project, session. No Quick |
-| `src/engine/` | playback, live analysis, export, and `EditorContext`, what the QML binds to |
+| `src/engine/` | playback, live analysis, export, the pictures on the cards, and `EditorContext`, what the QML binds to |
 | `src/app/` | `main.cpp` |
 | `packaging/` | `linux/` (the AppImage and the tar, launcher entry), `nix/` |
 
@@ -76,9 +76,16 @@ broken. The ones that fail *silently* are marked.
 - **`.mvproj` must never contain an audio path.** It is a portable template; `session.json`
   holds machine state. → [ADR-0017](docs/decisions/0017-no-audio-path-in-project.md)
 - **Every new `.qml` must be listed in `gui/CMakeLists.txt`** (`gui/canvas/CMakeLists.txt`
-  for a layer view). All 65 are listed explicitly; there is no glob.
+  for a layer view). All 73 are listed explicitly; there is no glob.
 - **Do not write a control Quilt already has.** No colour, size or font literals outside
   `gui/theme/` either. → [ADR-0023](docs/decisions/0023-the-editor-is-built-on-quilt.md)
+- **To copy an element, take `VisualizerCanvas.layerItem(row)`**, never something inside it, and hide
+  a layer on that same item: a texture leaves out the item's own transform and visibility. *Silent*:
+  the copy is in the wrong place. → [ADR-0028](docs/decisions/0028-an-elements-picture-is-a-copy.md)
+- **How the graph looks is never written to the project**: not the look, not a position moved to
+  suit one. → [ADR-0029](docs/decisions/0029-the-look-belongs-to-the-computer.md)
+- **A card may not send a signal while it is being made or destroyed.** The render lists still hold
+  deleted nodes then, and whoever hears it reads one. Queue it, as `ElementPictures::want` does.
 - **Nothing in `gui/canvas/` imports Quilt, `krave` or a theme.** The exporter draws it with
   no editor around it.
 - **Do not assume `libx264`.** Fedora's ffmpeg has none. Ask `ffmpeg::h264Arguments()`, which
@@ -103,7 +110,8 @@ broken. The ones that fail *silently* are marked.
 | `src/document/RenderList.*` | `docs/4-code/render-list.md` |
 | `Project.cpp` on-disk shape | `docs/4-code/project-format.md` **and bump `kFormatVersion`** |
 | `src/engine/ExportController.cpp`, `src/core/H264Encoder.cpp` | `docs/4-code/export-pipeline.md` |
-| `gui/canvas/shaders/*` | `docs/4-code/shaders.md` |
+| `src/engine/ElementPictures.*`, `gui/stage/*` | `docs/3-components/editor-ui.md` (§ Pictures on the cards, § The canvas stage) |
+| any `shaders/*` in `gui/` | `docs/4-code/shaders.md` |
 | any new `.qml` | its `CMakeLists.txt` **and** `docs/4-code/qml-kit.md` |
 | what a build needs | the lists in `scripts/build.sh` and `docs/guides/build-and-run.md`, `packaging/linux/Containerfile`, `packaging/nix/package.nix` |
 | the version number | `CMakeLists.txt` and `packaging/nix/package.nix` |

@@ -1,12 +1,12 @@
 # 4 · Shaders
 
-**Sources:** `gui/canvas/shaders/*.frag`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/CMakeLists.txt`
+**Sources:** `gui/canvas/shaders/*.frag`, `gui/graph/shaders/*.frag`, `gui/stage/shaders/*.frag`, `gui/stage/ElementOutline.qml`, `gui/CMakeLists.txt`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/CMakeLists.txt`
 
-Four fragment shaders. All are `#version 440`, all use the standard `ShaderEffect`
+The picture has four fragment shaders, and the editor
+[three of its own](#the-editors-own). All are `#version 440`, all use the standard `ShaderEffect`
 contract (`qt_TexCoord0`, `qt_Matrix`, `qt_Opacity`, `sampler2D source`), and all are
-compiled to `.qsb` by `qt_add_shaders` with `PREFIX "/qt/qml/krave/canvas"` — deliberately
-matching the QML module's resource prefix so they sit beside the QML that references
-them.
+compiled to `.qsb` by `qt_add_shaders` with the prefix of their QML module — so they sit beside the
+QML that references them.
 
 | Shader | Used as | By |
 |---|---|---|
@@ -196,6 +196,35 @@ buffer at all, and an all-off blur node is free.
 
 All sizes come from the chain's own height, never from the layer box — see
 [3 · rendering](../3-components/rendering.md).
+
+---
+
+## The editor's own
+
+None of these is in an exported picture.
+
+| Shader | By | Does |
+|---|---|---|
+| `card_picture.frag` | `CardPicture` | A node's picture over a checkerboard, with the card's round corners |
+| `outline_grow.frag` | `ElementOutline`, four times | Grows a shape, or shrinks it, along one axis |
+| `outline_edge.frag` | `ElementOutline` | Draws a line at the edge of a shape |
+
+**An outline is a closing and then a distance.** The element is copied at half its size. Grown by a
+few pixels and shrunk by as many, it keeps its outside and loses the gaps between bars or letters.
+Then for each pixel of the screen, the share of a small disc about it that lies in the shape says
+how far the edge is, whichever way that runs:
+
+```
+distance ≈ |share - ½| · π · radius / 2
+```
+
+**How much of an element there is** is the largest of its alpha *and* its three colours. An `add`
+element leaves its shader with an alpha of 0 (above), and would otherwise have no shape at all.
+`ElementPictures` goes by the same.
+
+**The frame's edge** counts as empty when the line is drawn, so that something as large as the
+canvas is outlined just inside it, and as more of the same when the shape is shrunk, or it would
+come away from the edge.
 
 ---
 
