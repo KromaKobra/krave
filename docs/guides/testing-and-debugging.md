@@ -27,7 +27,7 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 | `tst_history` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 19 |
 | `tst_pictures` | `krave_engine` | `offscreen` | 18 |
 | `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 10 |
-| `tst_ui` | `krave_gui` | `offscreen` | 86 |
+| `tst_ui` | `krave_gui` | `offscreen` | 87 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
@@ -49,7 +49,7 @@ temporary folder, so it neither reads nor changes your own panel layout.
 
 ## The suite as an executable spec
 
-The 230 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 231 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -185,7 +185,7 @@ loads itself, and must know when to stop), `aHiddenLayerCanStillBeCopied` and
 `aCopyHasTheWholePlacement` (what the editor takes textures of; both skip without a display), and
 `aDeletedNodeIsNotRead` (what a binding sees between the nodes going and the layers following).
 
-### `tst_ui` — 86 cases
+### `tst_ui` — 87 cases
 
 | Test | Invariant |
 |---|---|
@@ -213,7 +213,7 @@ loads itself, and must know when to stop), `aHiddenLayerCanStillBeCopied` and
 | `aClickMovesNothing`, `snappingCanBeTurnedOff` | a node goes where it was dragged and nowhere else |
 | `aDragSurvivesItsNodeGoing` | deleted or undone away with the button down |
 | `theBackgroundMenuDoesWhatItSays`, `graphSettingsAreRemembered` | kept on this computer, not in the project |
-| `squaredPipesGoStraightDownIntoTheirPorts`, `theSquaresLineUpWithTheCards` | the grid is one, in every look |
+| `squaredPipesGoStraightDownIntoTheirPorts`, `theSquaresLineUpWithTheCards`, `aStepOfTheGridIsAboutHalfANode` | the grid is one, in every look |
 | `audioLinksLightUpWithTheirNodes` | and stay in the background otherwise |
 | `theMapShowsOnlyWhenSomethingIsOutOfView`, `theMapMovesTheView` | the overview map |
 | `aNewProjectShowsSmallPictures`, `theLookIsKeptPerProject` | on this computer, not in the project |

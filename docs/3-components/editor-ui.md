@@ -127,8 +127,9 @@ layout x = (graphX - 40) × look.column / 224
 layout y = (graphY - 40) × look.row / 150
 ```
 
-224, 150 and 40 are Arrange's own numbers, so an arranged graph sits on the background's squares
-in every look.
+224, 150 and 40 are Arrange's own numbers. The grid's steps, `stepX` and `stepY` of a look, divide its
+column and row, so an arranged graph sits on the background's lines in every look. Cards snap to the
+same lines. A step to the side is a little more than half a card.
 
 `content` is a **zero-sized `Item`**, a coordinate frame rather than a box. The view, `zoom` and
 `content.x/y`, is assigned by handlers, never bound and never saved.

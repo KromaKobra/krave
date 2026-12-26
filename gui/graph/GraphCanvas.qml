@@ -132,9 +132,9 @@ Item {
 
     /// Where a card at `at` lands when it is let go.
     function snapped(at) {
-        const step = GraphLayout.snapStep
-        return GraphSettings.snap ? Qt.point(Math.round(at.x / step) * step,
-                                             Math.round(at.y / step) * step)
+        const look = viewport.metrics
+        return GraphSettings.snap ? Qt.point(Math.round(at.x / look.stepX) * look.stepX,
+                                             Math.round(at.y / look.stepY) * look.stepY)
                                   : at
     }
 

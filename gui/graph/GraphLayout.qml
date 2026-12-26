@@ -35,20 +35,23 @@ import QtQuick
 // Flow is top to bottom: inputs spread across a node's TOP edge, the single output
 // centred on the BOTTOM edge. Downstream is down.
 QtObject {
-    /// Card size, and how far apart Arrange puts two cards. The steps are whole numbers of
-    /// `snapStep`, so that a node moved in an arranged graph can line up with the rest again.
+    /// Card size, and how far apart Arrange puts two cards: `column` and `row`.
+    ///
+    /// `stepX` and `stepY` are the grid, which cards snap to and the background shows. To the
+    /// side a step is a little more than half a card, so that two of them clear it. A column is
+    /// two and a row is one or two, so that a node moved in an arranged graph can line up with
+    /// the rest again.
     ///
     /// `beside` is how wide the picture is to the left of the name, and `above` how high it is
     /// over it. Neither: the card is only a name.
     readonly property var looks: ({
-        names: { width: 112, height: 28, column: 128, row: 64, beside: 0, above: 0 },
-        small: { width: 138, height: 34, column: 160, row: 64, beside: 56, above: 0 },
-        big: { width: 104, height: 80, column: 128, row: 112, beside: 0, above: 58 }
+        names: { width: 112, height: 28, column: 128, row: 64, stepX: 64, stepY: 64,
+                 beside: 0, above: 0 },
+        small: { width: 138, height: 34, column: 160, row: 64, stepX: 80, stepY: 64,
+                 beside: 56, above: 0 },
+        big: { width: 104, height: 80, column: 128, row: 112, stepX: 64, stepY: 56,
+               beside: 0, above: 58 }
     })
-
-    /// A square of the background, and the steps that cards snap to: four in a square.
-    readonly property int square: 64
-    readonly property int snapStep: 16
 
     readonly property int portRadius: 4
 

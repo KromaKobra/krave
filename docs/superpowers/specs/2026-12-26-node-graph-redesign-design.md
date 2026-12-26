@@ -211,7 +211,7 @@ today. With several, Properties says "8 nodes selected" and shows no settings, a
 
 ### The background and its menu
 
-Faint squares of 64 px replace the dots, thinning out as the view zooms out. Right-clicking the
+Faint squares replace the dots, one to each step of Snap to grid, thinning out as the view zooms out. Right-clicking the
 background opens:
 
 ```
@@ -234,7 +234,8 @@ Zoom to 100%          1
 Snap to grid, Squared pipes and Overview map are kept on this computer and apply to every project
 (my call). The ticks above are the starting values.
 
-**Snap to grid** uses steps of 16 px, four to a square, and acts when the mouse button is let go.
+**Snap to grid** uses steps of half a column, a little more than half a node's width, and of a row (half
+a row in Big pictures). It acts when the mouse button is let go.
 With several nodes, the one under the pointer snaps and the rest move by the same amount, so their
 arrangement survives. Off means nodes stay exactly where they are dropped. Nodes snapped in one look
 stay lined up with each other in another, but may sit off its squares (my call).

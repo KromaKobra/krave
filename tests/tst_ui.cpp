@@ -222,7 +222,9 @@ private Q_SLOTS:
     void graphSettingsAreRemembered();
     void snappingCanBeTurnedOff();
     void squaredPipesGoStraightDownIntoTheirPorts();
+    void theSquaresLineUpWithTheCards_data();
     void theSquaresLineUpWithTheCards();
+    void aStepOfTheGridIsAboutHalfANode();
     void audioLinksLightUpWithTheirNodes();
     void fAndOneAreKeys();
     void theMapShowsOnlyWhenSomethingIsOutOfView();
@@ -994,8 +996,8 @@ void TestUi::draggingACardIsOneUndo()
     QVERIFY(card);
     const QPointF rest = card->position();
     const QPointF from = card->mapToScene(QPointF(card->width() / 2, card->height() / 2));
-    drag({from, from + QPointF(7, 5), from + QPointF(20, 9), from + QPointF(33, 21),
-          from + QPointF(41, 38)});
+    drag({from, from + QPointF(7, 5), from + QPointF(20, 9), from + QPointF(43, 31),
+          from + QPointF(81, 58)});
     QVERIFY(Snapshot::of(graph) != before);
 
     history().undo();
@@ -1624,7 +1626,7 @@ void TestUi::aSelectionMovesTogether()
     QSignalSpy topology(&graph, &NodeGraph::topologyChanged);
     QQuickItem *card = cardOf(held);
     const QPointF from = card->mapToScene(card->boundingRect().center());
-    drag({from, from + QPointF(12, 3), from + QPointF(25, 18), from + QPointF(37, 31)});
+    drag({from, from + QPointF(12, 3), from + QPointF(55, 48), from + QPointF(97, 81)});
 
     const auto after = positions();
     const QPointF by = after.value(held) - before.value(held);
@@ -1635,10 +1637,11 @@ void TestUi::aSelectionMovesTogether()
         const QPointF expected = moved.contains(id) ? by : QPointF(0, 0);
         QVERIFY2(QLineF(went, expected).length() < 1e-6, qPrintable(node->name()));
     }
-    // The one that was held is on the grid; a square is 64 and has four steps.
-    for (const double along : {card->x(), card->y()})
-        QVERIFY2(qAbs(along / 16 - std::round(along / 16)) < 1e-6,
-                 qPrintable(QString::number(along)));
+    // The one that was held is on the grid.
+    const QVariantMap look = graphCanvas()->property("metrics").toMap();
+    for (const double steps : {card->x() / look.value(QStringLiteral("stepX")).toDouble(),
+                               card->y() / look.value(QStringLiteral("stepY")).toDouble()})
+        QVERIFY2(qAbs(steps - std::round(steps)) < 1e-6, qPrintable(QString::number(steps)));
     QCOMPARE(topology.size(), 0);
     QCOMPARE(graph.selectedIds().size(), 3);
 
@@ -1709,7 +1712,7 @@ void TestUi::aDragSurvivesItsNodeGoing()
 
         // And the next one is a drag like any other, and one step to undo.
         const QPointF at = cardOf(other)->mapToScene(cardOf(other)->boundingRect().center());
-        drag({at, at + QPointF(15, 9), at + QPointF(40, 30)});
+        drag({at, at + QPointF(15, 9), at + QPointF(80, 60)});
         QVERIFY2(Snapshot::of(graph) != gone, how);
         history().undo();
         QVERIFY2(Snapshot::of(graph) == gone, how);
@@ -1778,9 +1781,11 @@ void TestUi::theBackgroundMenuDoesWhatItSays()
     QTRY_VERIFY(!menu->property("visible").toBool() && !types->property("visible").toBool());
     const int added = graph.selectedNodeId();
     QCOMPARE(graph.nodeById(added)->typeId(), QStringLiteral("text"));
-    // To the nearest step of the grid, which is 16 px at 100%.
+    // To the nearest step of the grid.
+    const QVariantMap look = canvas->property("metrics").toMap();
     const QPointF off = cardOf(added)->mapToScene(QPointF(0, 0)) - corner;
-    QVERIFY2(qAbs(off.x()) <= 8 * 1.25 + 1 && qAbs(off.y()) <= 8 * 1.25 + 1,
+    QVERIFY2(qAbs(off.x()) <= look.value(QStringLiteral("stepX")).toDouble() / 2 * 1.25 + 1
+                 && qAbs(off.y()) <= look.value(QStringLiteral("stepY")).toDouble() / 2 * 1.25 + 1,
              qPrintable(QStringLiteral("%1,%2").arg(off.x()).arg(off.y())));
 
     graph.nodeById(added)->setProperty("graphX", 3000.0);
@@ -1870,14 +1875,62 @@ void TestUi::squaredPipesGoStraightDownIntoTheirPorts()
     NO_QML_WARNINGS();
 }
 
+void TestUi::aStepOfTheGridIsAboutHalfANode()
+{
+    // A little more than half: two steps to the side and there is a gap between two cards.
+    const QVariantMap looks = graphSingleton("GraphLayout")->property("looks").toMap();
+    QCOMPARE(looks.size(), 3);
+    for (auto it = looks.cbegin(); it != looks.cend(); ++it) {
+        const QVariantMap look = it->toMap();
+        const auto of = [&look](const char *name) {
+            return look.value(QLatin1String(name)).toDouble();
+        };
+        const double part = of("stepX") / of("width");
+        QVERIFY2(part > 0.5 && part < 0.65, qPrintable(it.key() + QString::number(part)));
+        // And one down clears it, or two where the card is a high one.
+        QVERIFY2(of("stepY") * 2 > of("height"), qPrintable(it.key()));
+        // Arrange puts cards on it too, so one that is moved lines up with the rest again.
+        QCOMPARE(std::fmod(of("column"), of("stepX")), 0.0);
+        QCOMPARE(std::fmod(of("row"), of("stepY")), 0.0);
+    }
+
+    // Not only on paper.
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    const int id = nodeOfType(QStringLiteral("spectrum"));
+    for (auto it = looks.cbegin(); it != looks.cend(); ++it) {
+        QMetaObject::invokeMethod(canvas, "setLook", Q_ARG(QVariant, it.key()));
+        lookAt(id, 1.0);
+        QQuickItem *card = cardOf(id);
+        const QPointF rest = card->position();
+        const QPointF step(it->toMap().value(QStringLiteral("stepX")).toDouble(),
+                           it->toMap().value(QStringLiteral("stepY")).toDouble());
+        const QPointF from = card->mapToScene(card->boundingRect().center());
+        const QPointF by(step.x() * 0.7, step.y() * -0.6);
+        drag({from, from + by / 2, from + by});
+        QVERIFY2(QLineF(card->position(), rest + QPointF(step.x(), -step.y())).length() < 0.01,
+                 qPrintable(it.key()));
+        history().undo();
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theSquaresLineUpWithTheCards_data()
+{
+    QTest::addColumn<QString>("look");
+    for (const char *look : {"names", "small", "big"})
+        QTest::newRow(look) << QString::fromLatin1(look);
+}
+
 void TestUi::theSquaresLineUpWithTheCards()
 {
     // What makes them a grid to put nodes on and not a pattern behind them.
+    QFETCH(QString, look);
     waitForThePanels();
     QQuickItem *canvas = graphCanvas();
     QQuickItem *grid = item(QStringLiteral("GraphGrid"));
     QVERIFY(grid);
-    canvas->setProperty("look", QStringLiteral("names")); // two squares to a column
+    canvas->setProperty("look", look);
     m_editor->nodeGraph.autoLayout();
     for (const double zoom : {0.3, 1.0, 2.0}) {
         lookAt(nodeOfType(QStringLiteral("separator")), zoom);
@@ -3283,11 +3336,12 @@ void TestUi::pointingFadesTheRest()
     graphCanvas()->setProperty("pointedId", red);
     const auto near = [](int value, int wanted) { return qAbs(value - wanted) <= 10; };
     QTRY_VERIFY(near(pictureAt(0.75, 0.5).green(), 51));
-    QCOMPARE(pictureAt(0.25, 0.5), QColor(Qt::red));
+    // It dips a little itself until the fade is over.
+    QTRY_COMPARE(pictureAt(0.25, 0.5), QColor(Qt::red));
 
     graphCanvas()->setProperty("pointedId", green);
     QTRY_VERIFY(near(pictureAt(0.25, 0.5).red(), 51));
-    QCOMPARE(pictureAt(0.75, 0.5), QColor(Qt::green));
+    QTRY_COMPARE(pictureAt(0.75, 0.5), QColor(Qt::green));
 
     graphCanvas()->setProperty("pointedId", 0);
     QTRY_COMPARE(pictureAt(0.25, 0.5), QColor(Qt::red));
@@ -3697,7 +3751,7 @@ void TestUi::allOfThisWorksInAWindowOfItsOwn()
         QTRY_VERIFY(lineBetweenThem() > 150);
         graphCanvas()->setProperty("pointedId", red);
         QTRY_VERIFY(pictureAt(0.75, 0.5).green() < 80);
-        QCOMPARE(pictureAt(0.25, 0.5), colour);
+        QTRY_COMPARE(pictureAt(0.25, 0.5), colour);
         graphCanvas()->setProperty("pointedId", 0);
         QTRY_COMPARE(pictureAt(0.75, 0.5), QColor(Qt::green));
     };

@@ -37,8 +37,8 @@ Looking at a project never changes it: nothing to save, nothing to undo.
 A project that is moved or renamed outside Krave opens in Small pictures again. Save As takes the
 look along. The last 200 projects are remembered.
 
-Nodes snap to the grid of the look they are moved in. One that is on the grid in one look can be a few
-pixels off it in another, unless Arrange put it there.
+Nodes snap to the grid of the look they are moved in, half a column to the side and one row down. Big
+pictures have half a row as well, and a node put on one of those is between two lines in the other looks.
 
 ## Revisiting it
 
