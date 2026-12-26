@@ -39,9 +39,54 @@ ApplicationWindow {
         errorDialog.open()
     }
 
+    // --------------------------------------------------------- unsaved changes
+    //
+    // New, Open, Quit and closing the window all come through leave().
+
+    /// Set on the way out for good. Quitting closes the window, which would ask once more.
+    property bool leaving: false
+
+    function leave(then) {
+        if (!project.modified) {
+            then()
+            return
+        }
+        // It may have been asked for in a panel in another window, on top of this one.
+        window.raise()
+        window.requestActivate()
+        unsavedDialog.ask(then)
+    }
+
+    /// Save, and go on with `then` only if that worked.
+    function saveThen(then) {
+        if (project.filePath === "") {
+            saveDialog.then = then
+            saveDialog.open()
+        } else if (project.saveCurrent()) {
+            then()
+        } else {
+            window.showError(project.lastError)
+        }
+    }
+
+    onClosing: close => {
+        if (window.leaving || !project.modified)
+            return
+        close.accepted = false
+        window.leave(() => {
+            window.leaving = true
+            window.close()
+        })
+    }
+
     Commands {
         id: editorCommands
 
+        onLeaveRequested: then => window.leave(then)
+        onQuitRequested: {
+            window.leaving = true
+            Qt.quit()
+        }
         onOpenDialogRequested: openDialog.open()
         onSaveDialogRequested: saveDialog.open()
         onImportDialogRequested: audioDialog.open()
@@ -164,16 +209,36 @@ ApplicationWindow {
         id: openDialog
         title: qsTr("Open visualizer project")
         nameFilters: [qsTr("Visualizer projects (*.mvproj *.json)")]
-        onAccepted: project.load(selectedFile)
+        onAccepted: {
+            if (!project.load(selectedFile))
+                window.showError(project.lastError)
+        }
     }
 
     FileDialog {
         id: saveDialog
+
+        /// What to go on with once it is saved, if it was asked for on the way to something.
+        property var then: null
+
         title: qsTr("Save visualizer project")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "mvproj"
         nameFilters: [qsTr("Visualizer projects (*.mvproj)")]
-        onAccepted: project.save(selectedFile)
+        onAccepted: {
+            const then = saveDialog.then
+            saveDialog.then = null
+            if (!project.save(selectedFile))
+                window.showError(project.lastError)
+            else if (then)
+                then()
+        }
+        onRejected: saveDialog.then = null
+    }
+
+    UnsavedDialog {
+        id: unsavedDialog
+        onSaveRequested: then => window.saveThen(then)
     }
 
     ExportDialog { id: exportDialog }

@@ -10,6 +10,10 @@ import QtQuick
 QtObject {
     id: root
 
+    /// Something is about to replace the project or close it. `then` does that, and is to be
+    /// called once it is settled what happens to changes that have not been saved.
+    signal leaveRequested(var then)
+    signal quitRequested()
     signal openDialogRequested()
     signal saveDialogRequested()
     signal importDialogRequested()
@@ -30,13 +34,15 @@ QtObject {
         text: qsTr("New")
         keys: [StandardKey.New]
         enabled: root.unlocked
-        onTriggered: project.newProject()
+        onTriggered: root.leaveRequested(() => project.newProject())
     }
     readonly property Command open: Command {
         text: qsTr("Open…")
         keys: [StandardKey.Open]
         enabled: root.unlocked
-        onTriggered: root.openDialogRequested()
+        // Asked before choosing a file rather than after, so that nobody picks one only to
+        // be asked about another.
+        onTriggered: root.leaveRequested(() => root.openDialogRequested())
     }
     readonly property Command save: Command {
         text: qsTr("Save")
@@ -65,7 +71,7 @@ QtObject {
         text: qsTr("Quit")
         keys: [StandardKey.Quit]
         enabled: root.unlocked
-        onTriggered: Qt.quit()
+        onTriggered: root.leaveRequested(() => root.quitRequested())
     }
 
     // ------------------------------------------------------------------- edit

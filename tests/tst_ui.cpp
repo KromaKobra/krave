@@ -190,7 +190,14 @@ private Q_SLOTS:
     void movingAPipeIsOneUndo();
     void ctrlZBelongsToWhateverIsBeingTyped();
     void ctrlZUndoesADelete();
+    void portsSayWhetherTheyAreConnected();
     void undoIsOffDuringAnExport();
+
+    void leavingAsksOnlyWhenThereAreChanges();
+    void dontSaveGoesOn();
+    void saveSavesAndGoesOn();
+    void savingAProjectWithNoFileAsksWhere();
+    void aSaveThatFailsLeavesTheProject();
 
     void closedPanelsCanBeBroughtBack();
     void theCanvasSurvivesBeingPoppedOut();
@@ -225,6 +232,11 @@ private:
     void drag(const QList<QPointF> &path);
     /// Gives a row's setting another value through its control, by the road a paste takes.
     void changeValue(QQuickItem *row);
+    /// The object of `type` declared in Main.qml. For what is not in the item tree: a dialog.
+    QObject *declared(const QString &type) const;
+    void trigger(const char *command);
+    /// Waits for the save-changes dialog and clicks one of its buttons.
+    void answer(const char *button);
     History &history() const { return m_editor->history; }
 
     std::unique_ptr<EditorContext> m_editor;
@@ -361,6 +373,33 @@ void TestUi::changeValue(QQuickItem *row)
     }
     if (!typed.isEmpty())
         QVERIFY2(QMetaObject::invokeMethod(field, "pasteText", Q_ARG(QString, typed)), name);
+}
+
+QObject *TestUi::declared(const QString &type) const
+{
+    const auto objects = m_window->findChildren<QObject *>();
+    for (QObject *object : objects) {
+        if (qmlType(object) == type)
+            return object;
+    }
+    return nullptr;
+}
+
+void TestUi::trigger(const char *command)
+{
+    auto *object = commands()->property(command).value<QObject *>();
+    QVERIFY2(object, command);
+    QVERIFY2(QMetaObject::invokeMethod(object, "trigger"), command);
+    QTest::qWait(20);
+}
+
+void TestUi::answer(const char *button)
+{
+    QObject *dialog = declared(QStringLiteral("UnsavedDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    click(dialog->findChild<QQuickItem *>(QString::fromLatin1(button)));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
 }
 
 /// A real click, so that anything lying over `target` gets it instead.
@@ -892,6 +931,45 @@ void TestUi::ctrlZUndoesADelete()
     NO_QML_WARNINGS();
 }
 
+void TestUi::portsSayWhetherTheyAreConnected()
+{
+    // An input with nothing in it is drawn hollow, and with a warning around it if the node
+    // needs one. That has to follow the pipes however they came and went: by hand, with an
+    // undo, or with a whole new project, whose cards are there before its pipes are.
+    NodeGraph &graph = m_editor->nodeGraph;
+    QQuickItem *canvas = item(QStringLiteral("GraphCanvas"));
+    const auto wrong = [&]() -> QString {
+        const auto dots = itemsOf(canvas, QStringLiteral("PortDot"));
+        for (QQuickItem *dot : dots) {
+            const auto *node = dot->property("node").value<Node *>();
+            if (!dot->isVisible() || !node || dot->property("isOutput").toBool())
+                continue;
+            const QString port
+                = dot->property("port").toMap().value(QStringLiteral("name")).toString();
+            if (dot->property("connected").toBool() != (node->sourceId(port) != 0))
+                return node->name() + QLatin1Char('.') + port;
+        }
+        return dots.isEmpty() ? QStringLiteral("no ports at all") : QString();
+    };
+    QTest::qWait(30);
+    QCOMPARE(wrong(), QString());
+
+    m_editor->project.newProject();
+    QTest::qWait(30);
+    QCOMPARE(wrong(), QString());
+
+    const int separator = nodeOfType(QStringLiteral("separator"));
+    QVERIFY(graph.removeNode(separator));
+    QTest::qWait(30);
+    QCOMPARE(wrong(), QString());
+    history().undo();
+    QTest::qWait(30);
+    QCOMPARE(wrong(), QString());
+    graph.unlink(separator, QStringLiteral("audio"));
+    QCOMPARE(wrong(), QString());
+    NO_QML_WARNINGS();
+}
+
 void TestUi::undoIsOffDuringAnExport()
 {
     auto *undo = commands()->property("undo").value<QObject *>();
@@ -924,6 +1002,178 @@ void TestUi::undoIsOffDuringAnExport()
     QVERIFY(!undo->property("enabled").toBool());
     QTRY_VERIFY_WITH_TIMEOUT(!exporter.isExporting(), 60000);
     QVERIFY(undo->property("enabled").toBool());
+}
+
+// ------------------------------------------------------------- unsaved changes
+
+void TestUi::leavingAsksOnlyWhenThereAreChanges()
+{
+    QObject *dialog = declared(QStringLiteral("UnsavedDialog"));
+    QVERIFY(dialog);
+    // Quitting for real would end the test program along with the editor.
+    QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
+    QSignalSpy quit(m_engine.get(), &QQmlEngine::quit);
+    Node *node = m_editor->nodeGraph.nodeById(nodeOfType(QStringLiteral("background")));
+
+    trigger("newProject");
+    QVERIFY(!dialog->property("visible").toBool());
+    trigger("quit");
+    QVERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(quit.size(), 1);
+    quit.clear();
+    open(); // that editor believes it is on its way out
+    QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
+    QSignalSpy quitAgain(m_engine.get(), &QQmlEngine::quit);
+    dialog = declared(QStringLiteral("UnsavedDialog"));
+
+    node = m_editor->nodeGraph.nodeById(nodeOfType(QStringLiteral("background")));
+    node->setProperty("graphX", 160.0);
+    for (const char *command : {"newProject", "open", "quit"}) {
+        trigger(command);
+        QVERIFY2(dialog->property("visible").toBool(), command);
+        answer("cancel");
+        if (QTest::currentTestFailed())
+            return;
+        QCOMPARE(m_editor->nodeGraph.nodeById(node->nodeId()), node);
+        QCOMPARE(node->property("graphX").toDouble(), 160.0);
+        QVERIFY2(m_editor->project.isModified(), command);
+    }
+    QCOMPARE(quitAgain.size(), 0);
+
+    // The window's own cross, and Esc for an answer.
+    m_window->close();
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(m_window->isVisible());
+    QTest::keyClick(m_window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(m_window->isVisible());
+    QCOMPARE(node->property("graphX").toDouble(), 160.0);
+
+    // Undone, there is nothing to lose.
+    QTest::qWait(20);
+    history().undo();
+    m_window->close();
+    QVERIFY(!dialog->property("visible").toBool());
+    QVERIFY(!m_window->isVisible());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::dontSaveGoesOn()
+{
+    QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
+    QSignalSpy quit(m_engine.get(), &QQmlEngine::quit);
+    const int text = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+    trigger("newProject");
+    QVERIFY(m_editor->nodeGraph.nodeById(text));
+    answer("discard");
+    QVERIFY(!m_editor->nodeGraph.nodeById(text));
+    QVERIFY(!m_editor->project.isModified());
+
+    m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+    trigger("quit");
+    QCOMPARE(quit.size(), 0);
+    answer("discard");
+    QCOMPARE(quit.size(), 1);
+
+    open();
+    m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+    m_window->close();
+    QVERIFY(m_window->isVisible());
+    answer("discard");
+    QTRY_VERIFY(!m_window->isVisible());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::saveSavesAndGoesOn()
+{
+    QTemporaryDir dir;
+    const QUrl file = QUrl::fromLocalFile(dir.filePath(QStringLiteral("mine.mvproj")));
+    QVERIFY(m_editor->project.save(file));
+    const int text = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+
+    trigger("newProject");
+    // Return is Save, the one answer that loses nothing.
+    QObject *dialog = declared(QStringLiteral("UnsavedDialog"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTest::keyClick(m_window, Qt::Key_Return);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(m_editor->project.filePath(), QString());
+    QVERIFY(!m_editor->nodeGraph.nodeById(text));
+
+    NodeGraph saved;
+    Project reader;
+    reader.setGraph(&saved);
+    QVERIFY(reader.load(file));
+    QVERIFY(saved.nodeById(text));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::savingAProjectWithNoFileAsksWhere()
+{
+    // The three file dialogs are of one type, so by what they are for.
+    QObject *files = nullptr;
+    const auto objects = m_window->findChildren<QObject *>();
+    for (QObject *object : objects) {
+        if (object->property("defaultSuffix").toString() == QLatin1String("mvproj"))
+            files = object;
+    }
+    QVERIFY(files);
+    // What a desktop's own dialog does when a file has been picked in it. The one Qt draws
+    // where there is none cannot be told a name: it takes what is in its text field.
+    const auto pick = [files](const QString &path) {
+        files->setProperty("selectedFile", QUrl::fromLocalFile(path));
+        QCOMPARE(files->property("selectedFile").toUrl(), QUrl::fromLocalFile(path));
+        QMetaObject::invokeMethod(files, "accepted");
+        QMetaObject::invokeMethod(files, "close");
+    };
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("mine.mvproj"));
+    const int text = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+
+    // Backing out of that one backs out of the whole thing.
+    trigger("newProject");
+    answer("save");
+    QTRY_VERIFY(files->property("visible").toBool());
+    QMetaObject::invokeMethod(files, "reject");
+    QTRY_VERIFY(!files->property("visible").toBool());
+    QVERIFY(m_editor->nodeGraph.nodeById(text));
+    QVERIFY(m_editor->project.isModified());
+
+    // And is not remembered by the next save, which is only a save.
+    trigger("saveAs");
+    pick(path);
+    QTRY_VERIFY(QFile::exists(path));
+    QVERIFY(m_editor->nodeGraph.nodeById(text));
+
+    m_editor->project.newProject();
+    const int another = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+    trigger("newProject");
+    answer("save");
+    QTRY_VERIFY(files->property("visible").toBool());
+    QVERIFY(m_editor->nodeGraph.nodeById(another));
+    pick(dir.filePath(QStringLiteral("b.mvproj")));
+    QTRY_VERIFY(!m_editor->nodeGraph.nodeById(another));
+    QVERIFY(QFile::exists(dir.filePath(QStringLiteral("b.mvproj"))));
+    QVERIFY(!m_editor->project.isModified());
+}
+
+void TestUi::aSaveThatFailsLeavesTheProject()
+{
+    QTemporaryDir dir;
+    QVERIFY(m_editor->project.save(
+        QUrl::fromLocalFile(dir.filePath(QStringLiteral("mine.mvproj")))));
+    const int text = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+    QVERIFY(dir.remove());
+
+    trigger("newProject");
+    answer("save");
+    QObject *note = declared(QStringLiteral("NoteDialog"));
+    QVERIFY(note);
+    QTRY_VERIFY(note->property("opened").toBool());
+    QVERIFY(!note->property("message").toString().isEmpty());
+    QVERIFY(m_editor->nodeGraph.nodeById(text));
+    QVERIFY(m_editor->project.isModified());
+    NO_QML_WARNINGS();
 }
 
 // ---------------------------------------------------------------------- panels
@@ -1558,6 +1808,8 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationName(QStringLiteral("tst_ui"));
     QGuiApplication::setOrganizationName(QStringLiteral("kroma-tests"));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
+    // Some tests close the editor's window, and the ones after them still need the program.
+    QGuiApplication::setQuitOnLastWindowClosed(false);
 
     TestUi test;
     return QTest::qExec(&test, argc, argv);

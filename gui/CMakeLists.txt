@@ -78,6 +78,7 @@ qt_add_qml_module(krave_gui
         shell/Commands.qml
         shell/EditorTitleBar.qml
         shell/PanelWindow.qml
+        shell/UnsavedDialog.qml
         theme/Glyphs.js
         theme/KraveColors.qml
         theme/KraveLook.qml
