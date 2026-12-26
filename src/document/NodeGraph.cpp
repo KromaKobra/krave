@@ -1,7 +1,9 @@
 #include "NodeGraph.h"
+#include "Snapshot.h"
 
 #include <QHash>
 #include <QQmlEngine>
+#include <QScopedValueRollback>
 #include <algorithm>
 #include <utility>
 
@@ -143,7 +145,8 @@ void NodeGraph::adoptNode(Node *node)
             const QModelIndex idx = index(row);
             Q_EMIT dataChanged(idx, idx, {NameRole, VisibleRole});
         }
-        Q_EMIT graphChanged();
+        if (!m_restoring)
+            Q_EMIT graphChanged();
     });
 }
 
@@ -188,11 +191,6 @@ bool NodeGraph::removeNode(int nodeId)
     if (!canRemove(nodeId))
         return false;
 
-    Node *victim = nodeById(nodeId);
-    const int row = m_nodes.indexOf(victim);
-    if (row < 0)
-        return false;
-
     // Its drives go while both of their nodes are still here, so that a setting it was
     // driving is handed back.
     const bool droppedDrives = dropDrives([nodeId](const Drive *drive) {
@@ -201,9 +199,21 @@ bool NodeGraph::removeNode(int nodeId)
     if (droppedDrives)
         Q_EMIT drivesChanged();
 
+    takeNode(int(m_nodes.indexOf(nodeById(nodeId))));
+
+    Q_EMIT countChanged();
+    Q_EMIT topologyChanged();
+    Q_EMIT graphChanged();
+    return true;
+}
+
+void NodeGraph::takeNode(int row)
+{
+    Node *victim = m_nodes.at(row);
+
     // Break every edge into the victim first, so nothing downstream is left
     // holding a pointer to a deleted node.
-    for (Node *node : m_nodes) {
+    for (Node *node : std::as_const(m_nodes)) {
         for (int port = 0; port < node->inputCount(); ++port) {
             if (node->input(port) == victim)
                 node->setInput(port, nullptr);
@@ -219,13 +229,8 @@ bool NodeGraph::removeNode(int nodeId)
     disconnect(victim, nullptr, this, nullptr);
     victim->deleteLater();
 
-    if (m_selectedNodeId == nodeId)
+    if (m_selectedNodeId == victim->nodeId())
         setSelectedNodeId(0);
-
-    Q_EMIT countChanged();
-    Q_EMIT topologyChanged();
-    Q_EMIT graphChanged();
-    return true;
 }
 
 // -------------------------------------------------------------------- linking
@@ -358,20 +363,27 @@ Drive *NodeGraph::addDrive(int sourceId, int targetId, const QString &setting)
         // is the creator's to say, not ours to guess.
         Node *target = nodeById(targetId);
         const qreal value = target->loudestOf(setting);
-        drive = new Drive(sourceId, targetId, setting, value, this);
-        QQmlEngine::setObjectOwnership(drive, QQmlEngine::CppOwnership);
-        m_drives.append(drive);
-        target->setDriven(setting, value);
-
-        connect(drive, &Drive::changed, this, [this, drive] {
-            if (Node *node = nodeById(drive->targetId()))
-                node->setDriven(drive->setting(), drive->loudest());
-            Q_EMIT graphChanged();
-        });
+        drive = makeDrive(sourceId, target, setting, value);
     }
 
     Q_EMIT drivesChanged();
     Q_EMIT graphChanged();
+    return drive;
+}
+
+Drive *NodeGraph::makeDrive(int sourceId, Node *target, const QString &setting, qreal loudest)
+{
+    auto *drive = new Drive(sourceId, target->nodeId(), setting, loudest, this);
+    QQmlEngine::setObjectOwnership(drive, QQmlEngine::CppOwnership);
+    m_drives.append(drive);
+    target->setDriven(setting, loudest);
+
+    connect(drive, &Drive::changed, this, [this, drive] {
+        if (Node *node = nodeById(drive->targetId()))
+            node->setDriven(drive->setting(), drive->loudest());
+        if (!m_restoring)
+            Q_EMIT graphChanged();
+    });
     return drive;
 }
 
@@ -686,6 +698,130 @@ void NodeGraph::resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge>
     Q_EMIT topologyChanged();
     Q_EMIT drivesChanged();
     Q_EMIT graphChanged();
+}
+
+QSet<int> NodeGraph::restore(const Snapshot &to)
+{
+    const Snapshot from = Snapshot::of(*this);
+    if (from == to)
+        return {};
+
+    const auto idOf = [](const QJsonObject &node) {
+        return node.value(QStringLiteral("id")).toInt();
+    };
+    QHash<int, QJsonObject> before;
+    for (const QJsonObject &node : from.nodes)
+        before.insert(idOf(node), node);
+    QSet<int> wanted;
+    for (const QJsonObject &node : to.nodes)
+        wanted.insert(idOf(node));
+
+    // What changed is read off the two states and not noted down along the way, where a pipe
+    // that went because its source did would never be seen going.
+    QSet<int> changed;
+    for (const QJsonObject &node : to.nodes) {
+        if (before.value(idOf(node)) != node)
+            changed.insert(idOf(node));
+    }
+    const auto noteDifferences = [&changed, &wanted](const auto &some, const auto &others) {
+        for (const auto &one : some) {
+            if (!others.contains(one) && wanted.contains(one.toId))
+                changed.insert(one.toId);
+        }
+    };
+    noteDifferences(from.edges, to.edges);
+    noteDifferences(to.edges, from.edges);
+    noteDifferences(from.drives, to.drives);
+    noteDifferences(to.drives, from.drives);
+
+    const auto sameLinks = [&from, &to] {
+        return std::equal(from.drives.begin(), from.drives.end(), to.drives.begin(),
+                          to.drives.end(), [](const DriveRecord &a, const DriveRecord &b) {
+                              return a.fromId == b.fromId && a.toId == b.toId
+                                     && a.setting == b.setting;
+                          });
+    }();
+    bool nodesCameOrWent = false;
+
+    {
+        const QScopedValueRollback<bool> quiet(m_restoring, true);
+
+        // Drives first and nodes after, in the order removeNode does it and for its reason.
+        dropDrives([&to](const Drive *drive) {
+            return std::none_of(to.drives.begin(), to.drives.end(), [drive](const DriveRecord &r) {
+                return r.toId == drive->targetId() && r.setting == drive->setting();
+            });
+        });
+        for (int row = int(m_nodes.size()) - 1; row >= 0; --row) {
+            if (!wanted.contains(m_nodes.at(row)->nodeId())) {
+                takeNode(row);
+                nodesCameOrWent = true;
+            }
+        }
+
+        // Going down `to` in order puts each missing node back in its old row. Nothing moves
+        // a node to another row, so those that stayed are in the right order already.
+        for (int row = 0; row < to.nodes.size(); ++row) {
+            const QJsonObject &saved = to.nodes.at(row);
+            if (Node *node = nodeById(idOf(saved))) {
+                const QJsonObject now
+                    = before.value(idOf(saved)).value(QStringLiteral("props")).toObject();
+                const QJsonObject then = saved.value(QStringLiteral("props")).toObject();
+                for (auto it = then.constBegin(); it != then.constEnd(); ++it) {
+                    if (now.value(it.key()) != it.value())
+                        node->setProperty(it.key().toUtf8().constData(), it.value().toVariant());
+                }
+            } else if (Node *back = deserializeNode(saved)) {
+                beginInsertRows({}, row, row);
+                adoptNode(back);
+                m_nodes.insert(row, back);
+                endInsertRows();
+                nodesCameOrWent = true;
+            }
+        }
+
+        // Straight into the slots. link() would check each pipe against a graph that is half
+        // way between two states, and refuse one for closing a loop with a pipe that is about
+        // to go. The state as a whole was legal when it was taken.
+        for (Node *node : std::as_const(m_nodes)) {
+            const QVector<PortSpec> &ports = node->spec().inputs;
+            for (int port = 0; port < ports.size(); ++port) {
+                const auto edge = std::find_if(to.edges.begin(), to.edges.end(),
+                                               [&](const NodeEdge &e) {
+                                                   return e.toId == node->nodeId()
+                                                          && e.port == ports.at(port).name;
+                                               });
+                node->setInput(port, edge != to.edges.end() ? nodeById(edge->fromId) : nullptr);
+            }
+        }
+
+        QVector<Drive *> inOrder;
+        for (const DriveRecord &record : to.drives) {
+            Drive *drive = driveFor(record.toId, record.setting);
+            if (!drive) {
+                Node *target = nodeById(record.toId);
+                drive = makeDrive(record.fromId, target, record.setting,
+                                  record.loudest.value_or(target->loudestOf(record.setting)));
+            }
+            drive->setSourceId(record.fromId);
+            drive->setProperty("loudest", record.loudest.value_or(drive->loudest()));
+            drive->setProperty("quietAt", record.quietAt);
+            drive->setProperty("loudAt", record.loudAt);
+            drive->setProperty("riseMs", record.riseMs);
+            drive->setProperty("fallMs", record.fallMs);
+            inOrder.append(drive);
+        }
+        m_drives = inOrder;
+    }
+
+    if (nodesCameOrWent)
+        Q_EMIT countChanged();
+    if (nodesCameOrWent || from.edges != to.edges)
+        Q_EMIT topologyChanged();
+    if (!sameLinks)
+        Q_EMIT drivesChanged();
+    Q_EMIT graphChanged();
+    return changed;
 }
 
 void NodeGraph::loadDefaults()

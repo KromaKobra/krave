@@ -6,6 +6,7 @@
 
 #include <QAbstractListModel>
 #include <QQmlEngine>
+#include <QSet>
 #include <QVariantList>
 #include <QVector>
 #include <functional>
@@ -49,6 +50,8 @@ struct DriveRecord
                && riseMs == o.riseMs && fallMs == o.fallMs;
     }
 };
+
+struct Snapshot;
 
 /// The node graph: the document.
 ///
@@ -191,6 +194,15 @@ public:
     void resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge> &edges,
                     const QVector<DriveRecord> &drives = {});
 
+    /// Go to the state in `to`, changing only what differs, and return the nodes that are
+    /// there afterwards and were changed: in their settings, position, inputs or links.
+    ///
+    /// Not resetNodes(), which is for another document. Here a node in both states stays
+    /// the same object, so its card, its image and the selection all survive; and an id
+    /// that has been handed out stays handed out, because the state being left is one that
+    /// redo can go back to.
+    QSet<int> restore(const Snapshot &to);
+
     /// Set up a reasonable starting project so a new user sees something.
     void loadDefaults();
 
@@ -217,6 +229,11 @@ Q_SIGNALS:
 private:
     void adoptNode(Node *node);
     void clearNodes();
+    /// Takes the node at `row` out of the graph and out of everything that points to it. Its
+    /// drives must have gone before it. No signals but the model's own and the selection's.
+    void takeNode(int row);
+    /// A new drive on a setting that has none, without a signal.
+    Drive *makeDrive(int sourceId, Node *target, const QString &setting, qreal loudest);
     /// Removes the drives `doomed` picks out, without a signal, and says whether there
     /// were any. Their settings go back to following themselves.
     bool dropDrives(const std::function<bool(const Drive *)> &doomed);
@@ -228,6 +245,8 @@ private:
     QVector<Drive *> m_drives;
     std::unique_ptr<RenderList> m_renderList;
     int m_selectedNodeId = 0;
+    /// restore() writes many properties and is one edit, so it says so once, at the end.
+    bool m_restoring = false;
 
     /// Never reset and never reused within a session. Reuse would let a deleted
     /// node's SpectrumAnalyzer in SpectrumWorker::m_analyzers be inherited by a
