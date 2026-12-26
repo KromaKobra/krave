@@ -1,6 +1,6 @@
 # 4 · The QML kit — Quilt, the theme, and what Krave adds
 
-**Sources:** `cmake/Quilt.cmake`, `gui/CMakeLists.txt`, `gui/theme/*`, `gui/graph/NodeTypes.qml`, `gui/graph/GraphLayout.qml`, `gui/controls/*.qml` (6), `gui/shell/*.qml` (6), `gui/inspectors/*Row.qml`, `gui/inspectors/DriveRows.qml`, `gui/inspectors/SourceMenu.qml`
+**Sources:** `cmake/Quilt.cmake`, `gui/CMakeLists.txt`, `gui/theme/*`, `gui/graph/NodeTypes.qml`, `gui/graph/GraphLayout.qml`, `gui/controls/*.qml` (6), `gui/shell/*.qml` (7), `gui/inspectors/*Row.qml`, `gui/inspectors/DriveRows.qml`, `gui/inspectors/SourceMenu.qml`
 
 Every control in the editor is [Quilt](https://github.com/KromaKobra/quilt)'s: buttons,
 fields, menus, tooltips, scroll bars, the inspector, the docking, the title bar. Krave has
@@ -23,6 +23,7 @@ particular to Krave.
 | A new thing the user can *do* | a `Command` in `shell/Commands.qml` |
 | A row that edits a node property | one of the seven rows below |
 | A dialog | `AppDialog`, or `NoteDialog` if it only says something |
+| A drag that edits the project | `history.begin(item)` on press, `history.end(item)` on release **and** on cancel |
 
 ---
 
@@ -106,9 +107,11 @@ NumberRow {
 | `ColorRow` | a colour | — |
 | `TextRow` | free text, applied as it is typed | `placeholder` |
 
-`NodeRow` is the base of all seven and holds everything they share. Three things come free
+`NodeRow` is the base of all seven and holds everything they share. Four things come free
 from it:
 
+- **One edit is one undo.** Its own base, `EditRow`, passes on the start and end that every Quilt
+  control announces → [graph-rules § Undo](graph-rules.md#undo).
 - **Edits land the same frame.** Node properties are `MEMBER … NOTIFY changed`, so there is
   no apply step.
 - **The modified dot and Reset to Default.** The default is asked of C++
@@ -130,7 +133,7 @@ which those are (`nodeGraph.isDrivable`); the inspector files say nothing about 
 |---|---|
 | `NumberRow` | A `Column` of the row and, when `drive` is not null, the link's own rows. A `PropertyRow` is one line high, so they cannot go inside it |
 | `SourceMenu` | The track and every Separator, each with the range it hears, since names repeat |
-| `DriveRows` | Source, "At loudest", volume range, rise and fall. **Plain `PropertyRow`s**: a `NumberRow` is by definition a property of the node, and `tst_ui` holds it to that |
+| `DriveRows` | Source, "At loudest", volume range, rise and fall. **`EditRow`s**: a `NumberRow` is by definition a property of the node, and `tst_ui` holds it to that |
 
 → [graph-rules § Drives](graph-rules.md#drives)
 
@@ -164,7 +167,11 @@ To add one: declare the `Command`, **add it to `all` if it has keys**, and put a
 it is left out of `all`, or if its keys are already taken.
 
 `CommandShortcuts` goes in every window, the popped-out ones included. Set `typable: true`
-on a command whose key means something to a text field (Space, Delete).
+on a command whose key means something to a text field (Space, Delete). Undo and redo are not:
+a text cursor takes those keys before a shortcut sees them, and gives them up on Return.
+
+A command that replaces or closes the project goes through `leaveRequested`, or unsaved changes
+are lost without a word. `UnsavedDialog` is what asks.
 
 ---
 

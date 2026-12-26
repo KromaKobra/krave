@@ -1,6 +1,6 @@
 # 3 · The document model
 
-**Sources:** `src/document/Node.*`, `src/document/NodePorts.*`, `src/document/NodeGraph.*`, `src/document/RenderList.*`, `src/document/Project.*`, `src/document/Session.*`
+**Sources:** `src/document/Node.*`, `src/document/NodePorts.*`, `src/document/NodeGraph.*`, `src/document/RenderList.*`, `src/document/Snapshot.*`, `src/document/History.*`, `src/document/Project.*`, `src/document/Session.*`
 
 The `krave_document` library: what a project *is*, in memory and on disk. Headless — no Quick, no
 Multimedia — so all of it is testable without a window.
@@ -16,6 +16,8 @@ graph TB
     graph["<b>NodeGraph</b><br/>the document: an UNORDERED set<br/>of nodes. Validation, cascade."]
     rl["<b>RenderList</b><br/>derived draw order"]
     proj["<b>Project</b><br/>.mvproj save/load<br/>via QMetaObject walk"]
+    snap["<b>Snapshot</b><br/>the graph as plain data"]
+    hist["<b>History</b><br/>undo and redo"]
     sess["<b>Session</b><br/>session.json<br/>last project, track, volume"]
 
     node -->|spec| ports
@@ -24,6 +26,9 @@ graph TB
     graph -->|canLink reads| ports
     rl -->|flatten reads| ports
     proj -->|resetNodes| graph
+    proj -->|saves| snap
+    hist -->|keeps many| snap
+    hist -->|restore| graph
     rl -.->|topologyChanged only| graph
 
     style graph fill:#9184d9,stroke:#6b5fb8,color:#ffffff
@@ -109,7 +114,7 @@ The single most load-bearing line of design in `NodeGraph`:
 | Signal | Fires on | Listener |
 |---|---|---|
 | `topologyChanged` | nodes or edges added/removed | **`RenderList::rebuild`, and nothing else** |
-| `graphChanged` | anything, including a property edit or a drag | `Project` → dirty flag |
+| `graphChanged` | anything, including a property edit or a drag | `Project` → dirty flag, `History` → an undo step |
 
 Dragging a node writes `graphX` at 60 Hz. A render list that re-flattened on that would
 `beginResetModel` the canvas model every frame of every drag.
@@ -131,6 +136,17 @@ rather than like a bug".
 A document load restarts the counter from the loaded maximum, which is why
 `Project::loaded` also resets the analyzers.
 → [ADR-0007](../decisions/0007-node-ids-are-never-reused.md)
+
+---
+
+## Undo
+
+`History` remembers the whole graph after each thing the user does, and goes back by changing only
+what differs. It listens to `graphChanged` and nothing registers with it, so a new property or node
+type can be undone without a line of code. What it needs to be told is where a drag starts and
+ends.
+→ [ADR-0027](../decisions/0027-undo-remembers-the-project.md) ·
+[4 · graph-rules § Undo](../4-code/graph-rules.md#undo)
 
 ---
 

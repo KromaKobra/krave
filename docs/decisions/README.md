@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Twenty-six decisions that shape Krave. Each record states the context, the decision, its
+Twenty-seven decisions that shape Krave. Each record states the context, the decision, its
 consequences, what would have to change to revisit it — and **the test that pins it**.
 
 Most were recovered from commit messages, several of which carry measured before/after
@@ -11,7 +11,7 @@ to run `git log`.
 
 ## Why each ADR names a test
 
-The test suite is 121 cases whose **names are invariants**, not descriptions. So a decision
+The test suite is 154 cases whose **names are invariants**, not descriptions. So a decision
 here is not just prose: break it and `ctest` fails, and the failing name leads straight
 back to the record explaining why the rule exists.
 
@@ -71,6 +71,7 @@ All three concern rendered pixels. The one test that looks at any,
 | [0017](0017-no-audio-path-in-project.md) | A `.mvproj` stores no audio path; `session.json` does | `projectFileContainsNoAudioPath` |
 | [0018](0018-no-in-app-migration.md) | No in-app migration; a one-shot script instead | `rejectsNewerFormatVersion` |
 | [0020](0020-member-properties-and-meta-walk.md) | Properties are `MEMBER`, so serialization walks the meta-object | `roundTripPreservesEveryProperty` |
+| [0027](0027-undo-remembers-the-project.md) | Undo remembers the project, not the actions | `restoringEveryPropertyOfEveryType`, `aGestureIsOneStep` |
 | [0022](0022-defensive-load.md) | A slightly wrong file opens and is fixable, rather than being refused | `loadingAFileWithoutAnOutputSynthesizesOne` |
 
 ## The editor

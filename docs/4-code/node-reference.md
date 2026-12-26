@@ -32,7 +32,7 @@ Node                          abstract — identity, name, graph position
 filtering code anywhere — see [render-list](render-list.md).
 
 **Serialization is automatic and you cannot forget it.** Properties are declared
-`Q_PROPERTY(… MEMBER … NOTIFY changed)`, and `Project.cpp` saves by walking the
+`Q_PROPERTY(… MEMBER … NOTIFY changed)`, and `Snapshot.cpp` saves by walking the
 `QMetaObject`. Every *writable, stored* property persists with zero extra code.
 Read-only properties — `typeId`, `nodeId`, `bands`, `barCount`, `inactiveEdgeBars`,
 `level`, `bass`, `mid`, `treble` — are skipped, because they are derived or live data.

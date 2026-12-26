@@ -1,6 +1,6 @@
 # ADR-0006 — `topologyChanged` is separate from `graphChanged`
 
-**Status:** Accepted · **Source:** commit `3281a95`, `src/document/NodeGraph.h:189-203` · **Pinned by:** `renderListIgnoresPropertyChanges`, `blursAccumulateOutermostFirst`
+**Status:** Accepted · **Source:** commit `3281a95`, `src/document/NodeGraph.h:213-228` · **Pinned by:** `renderListIgnoresPropertyChanges`, `blursAccumulateOutermostFirst`
 
 ## Context
 
@@ -20,7 +20,7 @@ Two signals with different meanings:
 | Signal | Fires on | Listener |
 |---|---|---|
 | `topologyChanged` | nodes or edges added/removed | `RenderList::rebuild` — **and nothing else** |
-| `graphChanged` | anything, including a property edit or a drag | `Project` → dirty flag |
+| `graphChanged` | anything, including a property edit or a drag | `Project` → dirty flag, `History` → an undo step |
 
 `connections` re-emits on `topologyChanged` only, so the editor's edge delegates rebuild
 on a rewire and never on a drag.

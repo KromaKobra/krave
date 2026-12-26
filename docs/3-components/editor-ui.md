@@ -25,7 +25,7 @@ ApplicationWindow (Main.qml, frameless)
 │   │                 └── fpsMeter
 │   ├── properties  PropertyPanel    header + one inspector
 │   └── timeline    TimelinePanel    transport · ruler · waveform + playhead · scrub area
-└── Commands · CommandShortcuts · 3 FileDialogs · ExportDialog · error dialog
+└── Commands · CommandShortcuts · 3 FileDialogs · ExportDialog · UnsavedDialog · error dialog
 
 PanelWindow                   one per popped-out panel: title bar + CommandShortcuts
 ```
@@ -34,6 +34,11 @@ PanelWindow                   one per popped-out panel: title bar + CommandShort
 menus, the buttons and the keyboard all trigger the same `Command`, and share its `enabled`.
 What a command needs from the window — a dialog, the graph's view — it asks for with a
 signal, which `Main.qml` or the panel concerned answers.
+
+**Leaving a project goes through one place.** New, Open and Quit send
+`leaveRequested(then)`, and closing the window comes to the same `leave()` in `Main.qml`. It runs
+`then` at once if everything is saved, and otherwise after `UnsavedDialog` has been answered.
+Saving first means `then` waits until the file is written, and never runs if that fails.
 
 **A panel is never rebuilt.** Docking, tabbing, popping out and closing only move it to
 another parent, so the canvas keeps its scene and the graph its pan position. The canvas is
@@ -46,10 +51,10 @@ frame.
 
 ## How C++ reaches QML
 
-**Eight context properties, set in `EditorContext::install`. That is the only mechanism** — no
+**Nine context properties, set in `EditorContext::install`. That is the only mechanism** — no
 `QML_ELEMENT`, no `qmlRegisterType`, no C++ singleton anywhere.
 
-`audioEngine` · `nodeGraph` · `spectrumEngine` · `project` · `exportController` ·
+`audioEngine` · `nodeGraph` · `spectrumEngine` · `project` · `history` · `exportController` ·
 `ffmpegAvailable` · `ffmpegPath` · `sessionWarning`
 
 Two model role sets:
@@ -128,10 +133,12 @@ cases.
 used — it assigns `card.x` directly and permanently destroys that binding.
 
 ```
-onPressed          select; grab = mapToItem(canvas.content, …)   ← handler: mapToItem is fine
+onPressed          select; history.begin(card); grab = mapToItem(canvas.content, …)   ← handler: mapToItem is fine
 onPositionChanged  node.graphX = startX + (p.x - grab.x)
-onReleased         canvas.snapToGrid(node)                        ← snap on release only
+onReleased         canvas.snapToGrid(node); history.end(card)     ← snap on release only
 ```
+
+`begin` and `end` make the whole drag one undo → [4 · graph-rules § Undo](../4-code/graph-rules.md#undo).
 
 The arithmetic is correct even though the card moves under the cursor: the card moved by
 *d*, so `mouse.x` dropped by *d* while `card.x` rose by *d*.

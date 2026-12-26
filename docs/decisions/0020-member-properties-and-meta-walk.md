@@ -32,7 +32,7 @@ for (int i = Node::staticMetaObject.propertyOffset(); i < meta->propertyCount();
 ## Consequences
 
 > "Properties are declared with Q_PROPERTY(... MEMBER ...) on purpose: it gives QML
-> two-way bindings and lets Project.cpp serialize by walking the meta-object, so adding a
+> two-way bindings and lets Snapshot.cpp serialize by walking the meta-object, so adding a
 > property here costs no serialization code and no panel plumbing."
 
 A new property costs **one line**. It persists automatically, and it binds in QML

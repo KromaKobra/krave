@@ -15,7 +15,7 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 ./build/linux-debug/bin/tst_graph cyclesAreRejected                    # one case
 ```
 
-## The seven targets
+## The eight targets
 
 | Target | Links | Platform plugin | Cases |
 |---|---|---|---|
@@ -24,8 +24,9 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 | `tst_graph` | `krave_document` | `offscreen` | 46 |
 | `tst_project` | `krave_document` | `offscreen` | 21 |
 | `tst_session` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 6 |
+| `tst_history` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 19 |
 | `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 8 |
-| `tst_ui` | `krave_gui` | `offscreen` | 25 |
+| `tst_ui` | `krave_gui` | `offscreen` | 38 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
@@ -46,7 +47,7 @@ temporary folder, so it neither reads nor changes your own panel layout.
 
 ## The suite as an executable spec
 
-The 121 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 154 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -130,6 +131,18 @@ Links: `drivesRoundTrip`, `savingMidBeatWritesTheQuietValue`, `version3FilesStil
 `roundTrip`, `missingFileLoadsDefaults`, `malformedFileLoadsDefaults`,
 `unknownVersionIsIgnored`, `loadIsNotAnEdit`, `volumeIsClamped`.
 
+### `tst_history` — 19 cases
+
+Undo without an editor: the graph as data, going back to it, and what counts as a step.
+→ [ADR-0027](../decisions/0027-undo-remembers-the-project.md)
+
+- **`restoringEveryPropertyOfEveryType`** walks them all, so a new property is covered unasked.
+- `restoringASettingTouchesNothingElse`: no topology signal, and the same objects as before.
+- `aGestureWhoseOwnerDiesIsOver`: a slider that goes with its inspector does not leave its gesture
+  open, which would swallow every edit after it.
+- `aLiveValueIsNotAStep`, `aStepThatChangesNothingIsNoStep`, `undoingToTheSavedStateClearsTheDot`,
+  `newAndLoadClearTheHistory` are what their names say.
+
 ### `tst_canvas` — 8 cases
 
 `drawsEveryVisualNodeByItself` loads the canvas in a program with **no Quilt and no editor in
@@ -146,7 +159,7 @@ pulsing image must not reload its file on every beat), `stackedBlursNestOneLevel
 loads itself, and must know when to stop), and `aDeletedNodeIsNotRead` (what a binding sees
 between the nodes going and the layers following).
 
-### `tst_ui` — 25 cases
+### `tst_ui` — 38 cases
 
 | Test | Invariant |
 |---|---|
@@ -158,6 +171,12 @@ between the nodes going and the layers following).
 | `everyCommandWithKeysHasItsShortcut` | and no two commands share a key |
 | `keysTypedIntoAFieldStayThere` | Delete and Space, in a text field and in a number field |
 | `deleteRemovesTheNodeOnShow`, `renamingOpensTheGraphPanel` | the keyboard, end to end |
+| **`everyEditInTheInspectorIsOneUndo`** | for every row of every node type, a slow edit included |
+| `aDragInTheInspectorIsOneUndo`, `draggingACardIsOneUndo`, `movingAPipeIsOneUndo` | by a real mouse, several frames long |
+| `ctrlZBelongsToWhateverIsBeingTyped` | the field's while typing, the project's after Return |
+| `ctrlZUndoesADelete`, `portsSayWhetherTheyAreConnected` | the node, its card, its lines and its ports |
+| `leavingAsksOnlyWhenThereAreChanges`, `dontSaveGoesOn`, `saveSavesAndGoesOn`, `savingAProjectWithNoFileAsksWhere`, `aSaveThatFailsLeavesTheProject` | New, Open, Quit and closing the window |
+| `undoIsOffDuringAnExport` | **skips its second half without a display** |
 | `closedPanelsCanBeBroughtBack` | the layout is remembered, and there is a way back from an empty one |
 | `theCanvasSurvivesBeingPoppedOut` | blur chain included; the new window has the shortcuts |
 | `everyDrivableSettingOffersALink` | and no other row does |
@@ -173,11 +192,11 @@ between the nodes going and the layers following).
 | `poppedOutPanelsAreLockedDuringAnExport` | **skips without a display**: exporting needs a GPU API the offscreen platform lacks. Makes an MP4 where ffmpeg can |
 | `anExportEndsWhenFfmpegDies` | with its message, rather than at "Rendering…" for good. **Skips without a display** too |
 
-To run those last two, and the one in `tst_canvas`, on a hidden X display:
+To run those last two, the undo one, and the one in `tst_canvas`, on a hidden X display:
 
 ```bash
 QT_QPA_PLATFORM=xcb xvfb-run ./build/linux-debug/bin/tst_ui \
-    poppedOutPanelsAreLockedDuringAnExport anExportEndsWhenFfmpegDies
+    poppedOutPanelsAreLockedDuringAnExport anExportEndsWhenFfmpegDies undoIsOffDuringAnExport
 QT_QPA_PLATFORM=xcb xvfb-run ./build/linux-debug/bin/tst_canvas everyDrivableSettingMovesThePicture
 ```
 

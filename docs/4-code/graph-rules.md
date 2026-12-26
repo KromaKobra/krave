@@ -105,7 +105,7 @@ called from the base constructor.
 
 ## `canLink` — the six checks, in order
 
-`NodeGraph.cpp:250-279`. QML runs this for the hover preview *and* `link()` re-runs it
+`NodeGraph.cpp:255-284`. QML runs this for the hover preview *and* `link()` re-runs it
 on drop, so the two can never disagree.
 
 1. **Self-link** — `fromId == toId` → false.
@@ -140,7 +140,7 @@ is guarded in three separate places because each is reachable without the others
 
 | Guard | Where | Protects against |
 |---|---|---|
-| `reachesUpstream` | `NodeGraph.cpp:233-248`, used by `canLink` | Building a cycle through the editor |
+| `reachesUpstream` | `NodeGraph.cpp:238-253`, used by `canLink` | Building a cycle through the editor |
 | `onPath` path-set | `RenderList::flatten` | A **hand-edited or corrupt file**, which never goes through `canLink`. Unguarded recursion on A→B→A is a hard crash, not a bad picture |
 | `seen` set | `AudioSourceNode::audioRoot` | A separator loop — "an unguarded walk over A→B→A never returns" |
 
@@ -187,7 +187,7 @@ to a node that is not one, and nothing runs back.
 
 ## The deletion cascade
 
-`NodeGraph.cpp:186-229`, in order:
+`NodeGraph.cpp:189-236`, in order. Steps 3 to 6 are `takeNode`, which undo shares:
 
 1. `canRemove` gate — the node exists **and** is not `essential`.
 2. **Drop its drives**, from either end, while both nodes are still there to be told.
@@ -216,12 +216,12 @@ This is the most load-bearing line of design in the class.
 |---|---|---|
 | `topologyChanged` | nodes or edges added/removed | **`RenderList::rebuild` — and nothing else** |
 | `drivesChanged` | a drive added, removed or given another source | `driveLines`, and the inspector's rows |
-| `graphChanged` | anything at all, including a property edit or a drag | `Project::setModified(true)` |
+| `graphChanged` | anything at all, including a property edit or a drag | `Project::setModified(true)`, and `History` |
 
 Editing a drive's numbers is `graphChanged` alone, so the dashed lines are not rebuilt under a
 drag. A **live value** is none of the three: it is not an edit, and it arrives every frame.
 
-From `NodeGraph.h:189-203`:
+From `NodeGraph.h:213-228`:
 
 > "Kept separate from graphChanged because dragging a node writes graphX at 60 Hz, and a
 > render list that re-flattened on that would reset the canvas model every frame of every
@@ -231,6 +231,39 @@ From `NodeGraph.h:189-203`:
 `connections` re-emits on `topologyChanged` only, so edge delegates rebuild on a rewire
 and never on a drag.
 → [ADR-0006](../decisions/0006-topology-vs-graph-changed.md)
+
+---
+
+## Undo
+
+`History` keeps up to 200 `Snapshot`s, the graph as the plain data a project file holds.
+→ [ADR-0027](../decisions/0027-undo-remembers-the-project.md)
+
+**What is one step.** It hears `graphChanged`, and takes a snapshot when the turn of the event loop
+is over. Between `begin(item)` and `end(item)` it waits. A step that changed nothing, like a pipe
+picked up and put back, is not kept.
+
+| Gesture | Who says so |
+|---|---|
+| Any row of the inspector, and the numbers of a link | `EditRow`, from Quilt's `editStarted` and `editFinished` |
+| Dragging a card, the snap at the end included | `NodeCard` |
+| Drawing or moving a pipe | `PortDot`, before it takes the old one out |
+
+**Going back** is `NodeGraph::restore(snapshot)`. A node in both states stays the same object, and
+only the properties that differ are written. In order:
+
+1. Drop the drives the other state does not have, while their nodes are still there.
+2. `takeNode` each node it does not have.
+3. Go down its nodes: write what differs on those that stayed, and insert the missing ones in
+   their old row, under their old id.
+4. Set every input slot straight from its edges. **Not through `link()`**, which would check each
+   pipe against a graph that is half one state and half the other.
+5. Make or update the drives, in its order.
+6. Emit `countChanged`, `topologyChanged` and `drivesChanged`, each once and only if that kind of
+   thing changed, then `graphChanged`.
+
+It returns the ids it changed. After an undo the one that changed is selected, or the one that
+came back if a node did.
 
 ---
 
@@ -251,7 +284,7 @@ behaviour; there is no code on the class.
 
 ## Loading: defensive at every level
 
-`resetNodes` (`NodeGraph.cpp:604-689`) takes ownership of parsed nodes and resolves
+`resetNodes` (`NodeGraph.cpp:616-701`) takes ownership of parsed nodes and resolves
 edges. Its policy is that **a slightly wrong file should open and be fixable rather than
 refuse**:
 
@@ -340,6 +373,9 @@ Model roles: `nodeObject`, `name`, `typeId`, `layerVisible`.
 | `aSettingHasOneDrive` | a second source replaces the first and keeps the numbers |
 | `deletingEitherEndRemovesTheDrive` | no drive outlives a node; the setting is handed back |
 | `drivesAreNotTopology` | which signal each kind of change sends |
+| `restoringASettingTouchesNothingElse` | undoing a number rebuilds nothing |
+| `restoringADeletedNodeBringsBackItsPipesAndLinks` | id, row, pipes, links and their numbers |
+| `restoringEveryPropertyOfEveryType` | whatever is saved can be undone |
 
 ---
 

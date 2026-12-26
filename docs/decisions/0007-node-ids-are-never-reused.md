@@ -1,6 +1,6 @@
 # ADR-0007 — Node ids are never reused within a session
 
-**Status:** Accepted · **Source:** commit `3281a95`, `src/document/NodeGraph.h:220-224` · **Pinned by:** `nodeIdsAreNotReusedAfterDeletion`, `nodeIdsAreStableAcrossSaveAndLoad`
+**Status:** Accepted · **Source:** commit `3281a95`, `src/document/NodeGraph.h:251-255` · **Pinned by:** `nodeIdsAreNotReusedAfterDeletion`, `nodeIdsAreStableAcrossSaveAndLoad`, `aRestoredGraphNeverReusesAnId`
 
 ## Context
 
@@ -39,7 +39,13 @@ frame is harmless.
 Visible evidence: `examples/SyrexAttemptv3-lightweight.mvproj` contains node ids 1–7 and
 9–13. **Id 8 is simply gone**, and the file round-trips that way.
 
-Two related resets are wired in `main.cpp`:
+**Undo brings a node back under its old id, and that is not reuse**: it is the same node. What
+would be is the other way round. Add a node, undo it, add another: if undo had wound
+`m_nextNodeId` back, the second would get the id that redo can still bring back. So
+`NodeGraph::restore` never lowers it, and undoing an addition leaves a gap like any deletion.
+→ [ADR-0027](0027-undo-remembers-the-project.md)
+
+Two related resets are wired in `EditorContext.cpp`:
 - `Project::loaded` → `SpectrumEngine::reset()`, because a freshly loaded file restarts ids
   from *its own* numbering — the one case where the never-reused invariant does not hold
   across documents. Without it, node 3 of the new project inherits node 3 of the old one's

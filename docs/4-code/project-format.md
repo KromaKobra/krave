@@ -1,6 +1,6 @@
 # 4 · File formats — `.mvproj` and `session.json`
 
-**Sources:** `src/document/Project.h`, `src/document/Project.cpp`, `src/document/Session.h`, `src/document/Session.cpp`, `examples/*.mvproj`
+**Sources:** `src/document/Project.h`, `src/document/Project.cpp`, `src/document/Snapshot.*`, `src/document/Session.h`, `src/document/Session.cpp`, `examples/*.mvproj`
 
 Two files, deliberately holding different kinds of state.
 
@@ -71,7 +71,8 @@ that produces `props`.
 
 ### Serialization is a `QMetaObject` walk
 
-`Project.cpp:21-44`:
+`serializeNode` in `Snapshot.cpp`. An undo step is made of the same data, so what is saved can be
+undone → [ADR-0027](../decisions/0027-undo-remembers-the-project.md).
 
 ```cpp
 for (int i = Node::staticMetaObject.propertyOffset(); i < meta->propertyCount(); ++i) {

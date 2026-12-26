@@ -25,12 +25,13 @@ descend only into the branch you need.
 | **Understand why export matches preview** | [1 · Context § the founding idea](1-context/README.md#the-founding-idea) → [ADR-0010](decisions/0010-smoothing-is-a-time-constant.md), [ADR-0011](decisions/0011-fixed-step-animation-driver.md) |
 | **Work on the node editor UI** | [3 · editor-ui](3-components/editor-ui.md) → [4 · qml-kit](4-code/qml-kit.md) → [4 · qt-quirks](4-code/qt-quirks.md) |
 | **Add or change a visual effect / shader** | [guides/add-a-shader-effect](guides/add-a-shader-effect.md) → [4 · shaders](4-code/shaders.md) |
+| **Add something the user drags, and have it undo as one step** | [ADR-0027](decisions/0027-undo-remembers-the-project.md) → [4 · graph-rules § Undo](4-code/graph-rules.md#undo) |
 | **Make a setting move with the music** | [ADR-0026](decisions/0026-a-drive-moves-a-live-value.md) → [4 · graph-rules § Drives](4-code/graph-rules.md#drives) |
 | **Change the save-file format** | [4 · project-format](4-code/project-format.md) → [ADR-0017](decisions/0017-no-audio-path-in-project.md) |
 | **Understand the draw order / layering** | [4 · render-list](4-code/render-list.md) → [ADR-0001](decisions/0001-graph-replaces-layer-stack.md) |
 | **Make a release** | [guides/release](guides/release.md) |
 | **Write or run tests** | [guides/testing-and-debugging](guides/testing-and-debugging.md) |
-| **Know why something is the way it is** | [decisions/](decisions/README.md) — 26 architecture decision records |
+| **Know why something is the way it is** | [decisions/](decisions/README.md) — 27 architecture decision records |
 | **Avoid the traps** | [4 · qt-quirks](4-code/qt-quirks.md) — read this before touching QML |
 
 ---
@@ -98,7 +99,7 @@ here would create a second source of truth that silently rots.
 Every page opens with a `**Sources:**` line naming the files it describes. If those
 files change, that page is the one to check.
 
-**2. Decisions are pinned by tests.** The suite is 121 named cases, and the names are
+**2. Decisions are pinned by tests.** The suite is 154 named cases, and the names are
 invariants rather than descriptions — `analyzerSmoothingIsFrameRateIndependent`,
 `nodeIdsAreNotReusedAfterDeletion`, `projectFileContainsNoAudioPath`. Each ADR names
 the test enforcing it. Break the decision and `ctest` says so; the failing name leads

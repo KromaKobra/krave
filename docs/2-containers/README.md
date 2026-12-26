@@ -68,7 +68,7 @@ private Gui headers and is required by the export path. See
 - There are two QML modules, `krave` (`gui/`) and `krave.canvas` (`gui/canvas/`). A file's
   path in its folder is its path in the module, so `gui/panels/TimelinePanel.qml` is
   `qrc:/qt/qml/krave/panels/TimelinePanel.qml`.
-- **All 59 `.qml` files are listed explicitly. There is no glob.** Adding a file without
+- **All 61 `.qml` files are listed explicitly. There is no glob.** Adding a file without
   adding it to its folder's `CMakeLists.txt` is the single easiest way to break this build.
 - The four singletons (`Appearance`, `Fonts`, `NodeTypes`, `GraphLayout`) are QML files
   marked `QT_QML_SINGLETON_TYPE TRUE` in CMake plus `pragma Singleton` in the file —
@@ -83,8 +83,8 @@ private Gui headers and is required by the export path. See
 ## How C++ reaches QML
 
 **One mechanism only: `QQmlContext::setContextProperty`.** There is no `QML_ELEMENT`,
-no `qmlRegisterType`, and no C++ singleton anywhere in `src/`. Eight names are
-registered in `src/engine/EditorContext.cpp:34-42`:
+no `qmlRegisterType`, and no C++ singleton anywhere in `src/`. Nine names are
+registered in `src/engine/EditorContext.cpp:34-43`:
 
 | QML name | C++ type |
 |---|---|
@@ -92,6 +92,7 @@ registered in `src/engine/EditorContext.cpp:34-42`:
 | `nodeGraph` | `mv::NodeGraph` (a `QAbstractListModel`) |
 | `spectrumEngine` | `mv::SpectrumEngine` |
 | `project` | `mv::Project` |
+| `history` | `mv::History`: undo and redo |
 | `exportController` | `mv::ExportController` |
 | `ffmpegAvailable` | `bool` snapshot |
 | `ffmpegPath` | `QString` snapshot (currently unused by QML) |
@@ -100,7 +101,7 @@ registered in `src/engine/EditorContext.cpp:34-42`:
 `mv::Session` is deliberately **not** exposed — it is a pure C++ collaborator wired up
 in `main.cpp`.
 
-Node objects are set to `CppOwnership` (`NodeGraph.cpp:135`) so QML can never garbage
+Node objects are set to `CppOwnership` (`NodeGraph.cpp:137`) so QML can never garbage
 collect one.
 
 > **Nothing in `gui/canvas/` reads a context property.** Those files are driven purely by the data handed to them. That self-containment is exactly
