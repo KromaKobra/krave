@@ -2385,9 +2385,9 @@ void TestUi::aFrameFromBeforeASeekLeavesNothingBehind()
 
     seek = true;
     QTRY_VERIFY(!seek);
-    QTest::qWait(100);
-    engine.stop();
-    QCOMPARE(scale(), 1.0);
+    // As long as it takes: the stale frame shows until the next one, and on a busy machine that
+    // can be a while. Had it been kept, the fall from it would take a hundred seconds.
+    QTRY_COMPARE(scale(), 1.0);
 }
 
 void TestUi::scrubbingKeepsThePictureMoving()
