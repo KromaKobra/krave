@@ -21,13 +21,14 @@ Item {
 
     /// Emitted when a node card is double-clicked.
     signal renameRequested(int nodeId)
+    /// The background was right-clicked, at this point of it.
+    signal menuRequested(real x, real y)
 
     readonly property alias content: content
 
     /// What the nodes are drawn as: a key of GraphLayout.looks.
     property string look: "names"
     readonly property var metrics: GraphLayout.looks[viewport.look]
-    property bool squaredPipes: false
 
     property real zoom: 1
     readonly property real smallestZoom: 0.2
@@ -74,6 +75,8 @@ Item {
     /// What the pointer is on. A port counts before its card.
     property Item hoveredCard: null
     property Item hoveredPort: null
+    /// The node under the pointer, by its card or by one of its ports, or 0.
+    readonly property int hoveredId: (viewport.hoveredPort ?? viewport.hoveredCard)?.node?.nodeId ?? 0
 
     // ------------------------------------------------------- in-flight link
     //
@@ -97,11 +100,19 @@ Item {
         return Qt.point((x - content.x) / viewport.zoom, (y - content.y) / viewport.zoom)
     }
 
-    /// The graphX/graphY for a new node with its card centred on this point of the viewport.
+    /// The graphX/graphY for a new node with its corner at this point of the viewport, or at
+    /// the nearest step of the grid.
     function savedAt(x, y) {
-        const at = viewport.toLayout(x, y)
-        return GraphLayout.toSaved(at.x - viewport.metrics.width / 2,
-                                   at.y - viewport.metrics.height / 2, viewport.metrics)
+        const at = viewport.snapped(viewport.toLayout(x, y))
+        return GraphLayout.toSaved(at.x, at.y, viewport.metrics)
+    }
+
+    /// Where a card at `at` lands when it is let go.
+    function snapped(at) {
+        const step = GraphLayout.snapStep
+        return GraphSettings.snap ? Qt.point(Math.round(at.x / step) * step,
+                                             Math.round(at.y / step) * step)
+                                  : at
     }
 
     // ---------------------------------------------------------------- moving
@@ -137,10 +148,8 @@ Item {
         const held = viewport.moving ? nodeGraph.nodeById(viewport.moving[0].id) : null
         if (held) {
             const from = GraphLayout.nodePos(viewport.moving[0], viewport.metrics)
-            const at = GraphLayout.nodePos(held, viewport.metrics)
-            const step = GraphLayout.snapStep
-            viewport.moveBy(Math.round(at.x / step) * step - from.x,
-                            Math.round(at.y / step) * step - from.y)
+            const to = viewport.snapped(GraphLayout.nodePos(held, viewport.metrics))
+            viewport.moveBy(to.x - from.x, to.y - from.y)
         }
         viewport.moving = null
     }
@@ -297,6 +306,10 @@ Item {
         anchors.fill: parent
         color: Appearance.colors.stage
     }
+    GraphGrid {
+        anchors.fill: parent
+        canvas: viewport
+    }
 
     // Gives up the box that is being drawn, or else selects nothing.
     Keys.onEscapePressed: {
@@ -319,7 +332,7 @@ Item {
         id: panArea
 
         anchors.fill: parent
-        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         cursorShape: panning ? Qt.ClosedHandCursor : Qt.ArrowCursor
 
         property bool panning: false
@@ -337,6 +350,12 @@ Item {
             // keyboard. Without this it would keep it, and the Delete meant for the node
             // just clicked would go to the field instead.
             viewport.forceActiveFocus(Qt.MouseFocusReason)
+            if (mouse.button === Qt.RightButton) {
+                // Not in the middle of another gesture.
+                if (!panArea.panning && !panArea.boxing)
+                    viewport.menuRequested(mouse.x, mouse.y)
+                return
+            }
             panArea.origin = Qt.point(mouse.x, mouse.y)
             if (mouse.button === Qt.MiddleButton) {
                 panArea.panning = true
@@ -461,7 +480,7 @@ Item {
 
                 PathSvg {
                     path: GraphLayout.pipePath(viewport.linkStart, viewport.linkEnd,
-                                               viewport.squaredPipes, viewport.metrics)
+                                               GraphSettings.squaredPipes, viewport.metrics)
                 }
             }
         }

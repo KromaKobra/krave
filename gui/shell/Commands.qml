@@ -20,7 +20,8 @@ QtObject {
     signal exportDialogRequested()
     signal renameRequested(int nodeId)
     signal arrangeRequested()
-    signal resetGraphViewRequested()
+    signal fitGraphRequested()
+    signal zoomGraphToFullRequested()
 
     // Nothing may change the document while it is being exported. The export dialog is
     // modal, which is enough for its own window, but a panel popped out into another one
@@ -121,9 +122,17 @@ QtObject {
         enabled: root.unlocked
         onTriggered: root.arrangeRequested()
     }
-    readonly property Command resetGraphView: Command {
-        text: qsTr("Reset the view")
-        onTriggered: root.resetGraphViewRequested()
+    readonly property Command fitGraph: Command {
+        text: qsTr("Fit all")
+        keys: ["F"]
+        typable: true
+        onTriggered: root.fitGraphRequested()
+    }
+    readonly property Command zoomGraphToFull: Command {
+        text: qsTr("Zoom to 100%")
+        keys: ["1"]
+        typable: true
+        onTriggered: root.zoomGraphToFullRequested()
     }
 
     // --------------------------------------------------------------- playback
@@ -149,6 +158,6 @@ QtObject {
     /// works from its menu, and its keys silently do nothing -- tst_ui checks that none is.
     readonly property list<Command> all: [
         newProject, open, save, saveAs, importAudio, exportVideo, quit,
-        undo, redo, deleteNodes, selectAll, rename, playPause
+        undo, redo, deleteNodes, selectAll, rename, fitGraph, zoomGraphToFull, playPause
     ]
 }

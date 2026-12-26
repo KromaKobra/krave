@@ -38,7 +38,7 @@ Shape {
         joinStyle: ShapePath.RoundJoin
 
         PathSvg {
-            path: GraphLayout.pipePath(link.p1, link.p2, link.canvas.squaredPipes,
+            path: GraphLayout.pipePath(link.p1, link.p2, GraphSettings.squaredPipes,
                                        link.canvas.metrics)
         }
     }

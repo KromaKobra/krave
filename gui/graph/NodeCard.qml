@@ -122,7 +122,10 @@ Part {
         font.weight: card.selected ? Font.Medium : Font.Normal
         // Native text is set for one size of pixel, and comes out blurred at any other zoom.
         renderType: Text.QtRendering
-        maximumLineCount: nameLabel.size * 2.3 <= card.look.height ? 2 : 1
+        // Set tight, or two lines are taller than the card and end up behind its ports.
+        lineHeightMode: Text.FixedHeight
+        lineHeight: nameLabel.size * 1.08
+        maximumLineCount: nameLabel.lineHeight * 2 <= card.look.height - 2 ? 2 : 1
         wrapMode: nameLabel.maximumLineCount > 1 ? Text.Wrap : Text.NoWrap
         elide: Text.ElideRight
     }
@@ -222,6 +225,12 @@ Part {
         }
 
         onDoubleClicked: card.canvas.renameRequested(card.node.nodeId)
+    }
+
+    // A right-click on the graph is about its background, and this is not that.
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
     }
 
     // Deleted, or undone away, with the button still down. There will be no release.

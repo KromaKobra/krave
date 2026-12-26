@@ -65,7 +65,8 @@ TitleBar {
         CommandItem { command: bar.commands.rename }
         MenuSeparator { }
         CommandItem { command: bar.commands.arrange }
-        CommandItem { command: bar.commands.resetGraphView }
+        CommandItem { command: bar.commands.fitGraph }
+        CommandItem { command: bar.commands.zoomGraphToFull }
     }
 
     Menu {

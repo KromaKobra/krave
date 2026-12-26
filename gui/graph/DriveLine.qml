@@ -7,6 +7,10 @@
 // One line however many settings it stands for, or two nodes with five links between them
 // would be joined by a rope.
 //
+// Faint and without a word until one of the two nodes is the one being looked at, by being
+// selected or by the pointer resting on it. A project that moves has a dozen of these, and
+// all of them lit at once is a web over everything else.
+//
 // Arithmetic over graphX/graphY throughout, like EdgeLink and for the same reason.
 import QtQuick
 import QtQuick.Shapes
@@ -29,9 +33,11 @@ Shape {
     readonly property point p2: root.ends.p2
     readonly property point c1: GraphLayout.driveControl(root.ends, 1)
     readonly property point c2: GraphLayout.driveControl(root.ends, 2)
-    readonly property bool touchesSelection:
+    readonly property bool lit:
         root.canvas.selection[root.line.fromId] === true
         || root.canvas.selection[root.line.toId] === true
+        || root.canvas.hoveredId === root.line.fromId
+        || root.canvas.hoveredId === root.line.toId
 
     /// What it moves: the first two settings by name, and how many more there are.
     readonly property string text: {
@@ -44,8 +50,8 @@ Shape {
 
     ShapePath {
         strokeColor: Theme.alpha(Appearance.colors.portColor("audio"),
-                                 root.touchesSelection ? 1.0 : 0.6)
-        strokeWidth: (root.touchesSelection ? 2 : 1.5) / root.canvas.zoom
+                                 root.lit ? 1.0 : 0.25)
+        strokeWidth: (root.lit ? 2 : 1.25) / root.canvas.zoom
         fillColor: "transparent"
         strokeStyle: ShapePath.DashLine
         dashPattern: [4, 4]
@@ -65,12 +71,17 @@ Shape {
     // A ground of its own under the label, which is see-through: the dashes would run
     // through the words.
     Rectangle {
-        readonly property point centre:
-            GraphLayout.driveLabel(root.line.fromNode, root.line.toNode, width, height,
-                                   root.canvas.metrics)
+        id: ground
 
-        x: centre.x - width / 2
-        y: centre.y - height / 2
+        readonly property point centre:
+            GraphLayout.driveLabel(root.line.fromNode, root.line.toNode, width * ground.scale,
+                                   height * ground.scale, root.canvas.metrics)
+
+        visible: root.lit
+        // Its words are on screen what they are at 90%, or larger.
+        scale: Math.max(1, 0.9 / root.canvas.zoom)
+        x: ground.centre.x - width / 2
+        y: ground.centre.y - height / 2
         width: tag.implicitWidth
         height: tag.implicitHeight
         radius: Theme.metrics.controlRadius
@@ -80,6 +91,7 @@ Shape {
             id: tag
             anchors.fill: parent
             text: root.text
+            renderType: Text.QtRendering
         }
         MouseArea {
             anchors.fill: parent

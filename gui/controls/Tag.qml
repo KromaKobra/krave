@@ -9,6 +9,8 @@ Part {
     property string text: ""
     /// Drawn in the accent, for the one that names what is being edited.
     property bool accent: false
+    /// Text.QtRendering for one that is drawn scaled, where native text blurs.
+    property alias renderType: label.renderType
 
     kind: Part.Button
     name: "tag"

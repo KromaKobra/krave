@@ -7,11 +7,13 @@ add_subdirectory(canvas)
 qt_add_library(krave_gui STATIC)
 
 # Singletons, so every QML file reads one instance of each rather than constructing its
-# own: the theme, the fonts it is set in, the node-type table and the graph's geometry.
+# own: the theme, the fonts it is set in, the node-type table, and the graph's geometry and
+# preferences.
 set(gui_singletons
     theme/Appearance.qml
     theme/Fonts.qml
     graph/GraphLayout.qml
+    graph/GraphSettings.qml
     graph/NodeTypes.qml
 )
 set_source_files_properties(${gui_singletons} PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -43,6 +45,8 @@ qt_add_qml_module(krave_gui
         graph/DriveLine.qml
         graph/EdgeLink.qml
         graph/GraphCanvas.qml
+        graph/GraphGrid.qml
+        graph/GraphMenu.qml
         graph/NodeCard.qml
         graph/PortDot.qml
         inspectors/BackgroundInspector.qml

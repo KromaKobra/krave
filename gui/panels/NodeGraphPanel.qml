@@ -20,7 +20,14 @@ Item {
     /// Add a node in the middle of whatever the user is looking at -- not at the graph's
     /// origin, which they may have panned away from -- and select it.
     function addNode(typeId) {
-        const at = canvas.savedAt(canvas.width / 2, canvas.height / 2)
+        const look = canvas.metrics
+        root.addNodeAt(typeId, Qt.point((canvas.width - look.width * canvas.zoom) / 2,
+                                        (canvas.height - look.height * canvas.zoom) / 2))
+    }
+
+    /// Add a node with its corner at this point of the graph's panel, and select it.
+    function addNodeAt(typeId, corner) {
+        const at = canvas.savedAt(corner.x, corner.y)
         nodeGraph.selectedNodeId = nodeGraph.addNode(typeId, at.x, at.y)
     }
 
@@ -38,7 +45,8 @@ Item {
     Connections {
         target: root.commands
         function onRenameRequested(nodeId) { root.rename(nodeId) }
-        function onResetGraphViewRequested() { canvas.fit() }
+        function onFitGraphRequested() { canvas.fit() }
+        function onZoomGraphToFullRequested() { canvas.zoomToFull() }
         function onArrangeRequested() {
             nodeGraph.autoLayout()
             canvas.fit()
@@ -50,6 +58,19 @@ Item {
 
         anchors { left: parent.left; right: parent.right; top: parent.top; bottom: bar.top }
         onRenameRequested: (nodeId) => root.rename(nodeId)
+        onMenuRequested: (x, y) => {
+            backgroundMenu.openedAt = Qt.point(x, y)
+            backgroundMenu.popup(canvas, x, y)
+        }
+
+        GraphMenu {
+            id: backgroundMenu
+
+            property point openedAt: Qt.point(0, 0)
+
+            commands: root.commands
+            onAddRequested: typeId => root.addNodeAt(typeId, backgroundMenu.openedAt)
+        }
     }
 
     Item {
@@ -87,7 +108,8 @@ Item {
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 rightPadding: Theme.metrics.spacingSmall
-                text: qsTr("%1 nodes").arg(nodeGraph.count)
+                text: qsTr("%1 nodes · %2%").arg(nodeGraph.count)
+                                             .arg(Math.round(canvas.zoom * 100))
                 textStyle: "hint"
             }
             IconButton {
@@ -97,8 +119,8 @@ Item {
             }
             IconButton {
                 iconName: "frame-corners"
-                tip: qsTr("Reset the view")
-                onClicked: root.commands.resetGraphView.trigger()
+                tip: qsTr("Fit all of the graph (F)")
+                onClicked: root.commands.fitGraph.trigger()
             }
         }
     }

@@ -10,7 +10,7 @@ import Quilt.Style
 Action {
     /// Key sequences: strings, or StandardKey values. The first is the one menus show.
     property var keys: []
-    /// The keys mean something to a text field too (Space, Delete), so they stand down
+    /// The keys mean something to a text field too (Space, Delete, F), so they stand down
     /// while one is being typed into.
     property bool typable: false
 }

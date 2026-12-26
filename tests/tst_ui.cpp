@@ -208,6 +208,13 @@ private Q_SLOTS:
     void aSelectionMovesTogether();
     void aClickMovesNothing();
     void aDragSurvivesItsNodeGoing();
+    void theBackgroundMenuDoesWhatItSays();
+    void graphSettingsAreRemembered();
+    void snappingCanBeTurnedOff();
+    void squaredPipesGoStraightDownIntoTheirPorts();
+    void theSquaresLineUpWithTheCards();
+    void audioLinksLightUpWithTheirNodes();
+    void fAndOneAreKeys();
 
     void leavingAsksOnlyWhenThereAreChanges();
     void dontSaveGoesOn();
@@ -265,6 +272,10 @@ private:
     void loadExample(const QString &file);
     /// The panels take a moment to reach their sizes, and the graph's view follows its own.
     void waitForThePanels();
+    /// Graph preferences that are kept on this computer, or the graph's arithmetic.
+    QObject *graphSingleton(const char *name) const;
+    /// A menu's item by its text, which must be there.
+    QQuickItem *menuItem(QObject *menu, const QString &text) const;
     void wheel(QPointF at, QPoint angle, Qt::KeyboardModifiers modifiers = {});
 
     std::unique_ptr<EditorContext> m_editor;
@@ -474,6 +485,22 @@ void TestUi::loadExample(const QString &file)
     const QStringList messages = takeMessages();
     for (const QString &message : messages)
         QVERIFY2(message.contains(QLatin1String("Cannot open")), qPrintable(file + message));
+}
+
+QObject *TestUi::graphSingleton(const char *name) const
+{
+    return m_engine->singletonInstance<QObject *>("krave", name);
+}
+
+QQuickItem *TestUi::menuItem(QObject *menu, const QString &text) const
+{
+    for (int i = 0; menu && i < menu->property("count").toInt(); ++i) {
+        QQuickItem *item = nullptr;
+        QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, i));
+        if (item && item->property("text").toString() == text)
+            return item;
+    }
+    return nullptr;
 }
 
 void TestUi::wheel(QPointF at, QPoint angle, Qt::KeyboardModifiers modifiers)
@@ -1370,6 +1397,17 @@ void TestUi::namesStayReadable()
         QVERIFY2(size >= 8.5 && size < 23, qPrintable(QStringLiteral("%1: %2").arg(zoom).arg(size)));
         QVERIFY(name()->isVisible());
     }
+    // Two lines where there is room for two, and never past the edge of the card.
+    Node *node = m_editor->nodeGraph.nodeById(id);
+    node->setProperty("name", QStringLiteral("Low mids: sway to the side and back"));
+    for (const double zoom : {0.35, 0.5, 0.71, 0.8, 1.0, 1.25}) {
+        lookAt(id, zoom);
+        const int lines = name()->property("lineCount").toInt();
+        QCOMPARE(lines, zoom < 0.7 ? 1 : 2);
+        if (lines > 1)
+            QVERIFY2(name()->property("lineHeight").toDouble() * lines <= cardOf(id)->height() - 2,
+                     qPrintable(QString::number(zoom)));
+    }
     // Six pixels high. A name there would be a smear, or stick out of its card.
     lookAt(id, 0.2);
     QVERIFY(!name()->isVisible());
@@ -1605,6 +1643,259 @@ void TestUi::aDragSurvivesItsNodeGoing()
         history().undo();
         QVERIFY2(Snapshot::of(graph) == gone, how);
     }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theBackgroundMenuDoesWhatItSays()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    QObject *settings = graphSingleton("GraphSettings");
+    QVERIFY(settings);
+    QObject *menu = declared(QStringLiteral("GraphMenu"));
+    QVERIFY(menu);
+    const auto rightClick = [this](QPointF at) {
+        QTest::mouseClick(m_window, Qt::RightButton, {}, at.toPoint());
+        QTest::qWait(40);
+    };
+    const QPointF empty = canvas->mapToScene(QPointF(9, 60));
+    const auto choose = [&](const QString &text) {
+        rightClick(empty);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        click(menuItem(menu, text));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+    };
+
+    // Not on a card: what is in it is about the background.
+    QQuickItem *card = cardOf(nodeOfType(QStringLiteral("spectrum")));
+    rightClick(card->mapToScene(card->boundingRect().center()));
+    QVERIFY(!menu->property("visible").toBool());
+
+    for (const auto &[text, name, first] :
+         {std::tuple("Snap to grid", "snap", true), std::tuple("Squared pipes", "squaredPipes", false),
+          std::tuple("Overview map", "overviewMap", true)}) {
+        QCOMPARE(settings->property(name).toBool(), first);
+        for (const bool expected : {!first, first}) {
+            choose(QString::fromLatin1(text));
+            QCOMPARE(settings->property(name).toBool(), expected);
+            QCOMPARE(menuItem(menu, QString::fromLatin1(text))->property("checked").toBool(),
+                     expected);
+        }
+    }
+
+    choose(QStringLiteral("Zoom to 100%"));
+    QCOMPARE(canvas->property("zoom").toDouble(), 1.0);
+    choose(QStringLiteral("Fit all"));
+    QCOMPARE(canvas->property("zoom").toDouble(), 1.25);
+
+    // A new node, where the menu was opened and not in the middle of the view.
+    const QPointF corner = canvas->mapToScene(QPointF(200, canvas->height() - 60));
+    rightClick(corner);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QQuickItem *add = menuItem(menu, QStringLiteral("Add node"));
+    QVERIFY(add);
+    click(add);
+    QObject *types = add->property("subMenu").value<QObject *>();
+    QVERIFY(types);
+    QTRY_VERIFY(types->property("opened").toBool());
+    const int before = graph.count();
+    click(menuItem(types, QStringLiteral("Text")));
+    QCOMPARE(graph.count(), before + 1);
+    QTest::qWait(30);
+    const int added = graph.selectedNodeId();
+    QCOMPARE(graph.nodeById(added)->typeId(), QStringLiteral("text"));
+    // To the nearest step of the grid, which is 16 px at 100%.
+    const QPointF off = cardOf(added)->mapToScene(QPointF(0, 0)) - corner;
+    QVERIFY2(qAbs(off.x()) <= 8 * 1.25 + 1 && qAbs(off.y()) <= 8 * 1.25 + 1,
+             qPrintable(QStringLiteral("%1,%2").arg(off.x()).arg(off.y())));
+
+    graph.nodeById(added)->setProperty("graphX", 3000.0);
+    choose(QStringLiteral("Arrange in rows"));
+    QVERIFY(graph.nodeById(added)->property("graphX").toDouble() < 1000.0);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::graphSettingsAreRemembered()
+{
+    for (const char *name : {"snap", "squaredPipes", "overviewMap"}) {
+        const bool first = graphSingleton("GraphSettings")->property(name).toBool();
+        QVERIFY(graphSingleton("GraphSettings")->setProperty(name, !first));
+        open();
+        QCOMPARE(graphSingleton("GraphSettings")->property(name).toBool(), !first);
+    }
+    // On this computer, and not in the project.
+    QVERIFY(!m_editor->project.isModified());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::snappingCanBeTurnedOff()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    QMetaObject::invokeMethod(graphCanvas(), "zoomToFull");
+    graphSingleton("GraphSettings")->setProperty("snap", false);
+    const int id = nodeOfType(QStringLiteral("spectrum"));
+    QQuickItem *card = cardOf(id);
+    const QPointF rest = card->position();
+    const QPointF from = card->mapToScene(card->boundingRect().center());
+    drag({from, from + QPointF(9, 2), from + QPointF(21, 13)});
+    QVERIFY(QLineF(card->position(), rest + QPointF(21, 13)).length() < 0.01);
+
+    // Nor is a new one put anywhere but where it was asked for.
+    const QPointF asked(133, 77);
+    QMetaObject::invokeMethod(item(QStringLiteral("NodeGraphPanel")), "addNodeAt",
+                              Q_ARG(QVariant, QStringLiteral("text")), Q_ARG(QVariant, asked));
+    QTest::qWait(20);
+    QQuickItem *added = cardOf(graph.selectedNodeId());
+    QVERIFY(QLineF(added->mapToItem(graphCanvas(), QPointF(0, 0)), asked).length() < 0.01);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::squaredPipesGoStraightDownIntoTheirPorts()
+{
+    QObject *layout = graphSingleton("GraphLayout");
+    const QVariant look = layout->property("looks").toMap().value(QStringLiteral("names"));
+    const QPointF from(100, 50);
+    // Below, right below, barely below, level, above, and above in the same column.
+    for (const QPointF &to : {QPointF(300, 200), QPointF(100, 200), QPointF(180, 63),
+                              QPointF(400, 50), QPointF(-80, -90), QPointF(100, -200)}) {
+        QVariant path;
+        QVERIFY(QMetaObject::invokeMethod(layout, "pipePath", Q_RETURN_ARG(QVariant, path),
+                                          Q_ARG(QVariant, from), Q_ARG(QVariant, to),
+                                          Q_ARG(QVariant, true), Q_ARG(QVariant, look)));
+        const QStringList words = path.toString().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        const auto point = [&words](int i) {
+            return QPointF(words.value(i).toDouble(), words.value(i + 1).toDouble());
+        };
+        QCOMPARE(point(1), from);
+        QPointF at = from;
+        QList<QPointF> lines;
+        for (int i = 3; i < words.size();) {
+            const bool corner = words.at(i) == QLatin1String("Q");
+            QVERIFY2(corner || words.at(i) == QLatin1String("L"), qPrintable(path.toString()));
+            const QPointF next = point(corner ? i + 3 : i + 1);
+            if (!corner && next != at)
+                lines << next - at;
+            at = next;
+            i += corner ? 5 : 3;
+        }
+        QCOMPARE(at, to);
+        QVERIFY(!lines.isEmpty());
+        for (const QPointF &line : std::as_const(lines))
+            QVERIFY2(line.x() == 0.0 || line.y() == 0.0, qPrintable(path.toString()));
+        // Out of the bottom of one card and into the top of the other, always.
+        QVERIFY2(lines.first().x() == 0.0 && lines.first().y() > 0.0, qPrintable(path.toString()));
+        QVERIFY2(lines.last().x() == 0.0 && lines.last().y() > 0.0, qPrintable(path.toString()));
+    }
+
+    // And on screen, without a word of complaint from the renderer.
+    graphSingleton("GraphSettings")->setProperty("squaredPipes", true);
+    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    const auto pipes = itemsOf(graphCanvas(), QStringLiteral("EdgeLink"));
+    QVERIFY(!pipes.isEmpty());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theSquaresLineUpWithTheCards()
+{
+    // What makes them a grid to put nodes on and not a pattern behind them.
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    QQuickItem *grid = item(QStringLiteral("GraphGrid"));
+    QVERIFY(grid);
+    m_editor->nodeGraph.autoLayout();
+    for (const double zoom : {0.3, 1.0, 2.0}) {
+        lookAt(nodeOfType(QStringLiteral("separator")), zoom);
+        QList<double> xs;
+        QList<double> ys;
+        for (QQuickItem *line : itemsOf(grid, QStringLiteral("QQuickRectangle"))) {
+            if (line->isVisible())
+                (line->width() < line->height() ? xs : ys) << (line->width() < line->height()
+                                                                   ? line->x() : line->y());
+        }
+        const auto onALine = [](const QList<double> &lines, double at) {
+            return std::any_of(lines.begin(), lines.end(),
+                               [at](double line) { return qAbs(line - at) <= 1.0; });
+        };
+        int seen = 0;
+        for (QQuickItem *card : itemsOf(canvas, QStringLiteral("NodeCard"))) {
+            const QPointF corner = card->mapToItem(canvas, QPointF(0, 0));
+            if (!canvas->boundingRect().contains(corner))
+                continue;
+            ++seen;
+            QVERIFY2(onALine(xs, corner.x()) && onALine(ys, corner.y()),
+                     qPrintable(QStringLiteral("%1,%2 at %3").arg(corner.x()).arg(corner.y()).arg(zoom)));
+        }
+        QVERIFY(seen > 0);
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::audioLinksLightUpWithTheirNodes()
+{
+    // A project full of them is a web of dashed lines and labels over everything else, so they
+    // stay in the background until one of their nodes is the one being looked at.
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    const int separator = nodeOfType(QStringLiteral("separator"));
+    const int background = nodeOfType(QStringLiteral("background"));
+    const int transform = graph.addNode(QStringLiteral("transform"), 264, 490);
+    QVERIFY(graph.addDrive(separator, transform, QStringLiteral("scale")));
+    QMetaObject::invokeMethod(graphCanvas(), "fit");
+    QTest::qWait(30);
+    QQuickItem *line = itemsOf(graphCanvas(), QStringLiteral("DriveLine")).value(0);
+    QVERIFY(line);
+    QQuickItem *label = itemsOf(line, QStringLiteral("Tag")).value(0);
+
+    graph.setSelectedNodeId(background);
+    QVERIFY(!label->isVisible());
+    for (const int id : {separator, transform}) {
+        graph.setSelectedNodeId(id);
+        QVERIFY(label->isVisible());
+        graph.setSelectedNodeId(0);
+        QVERIFY(!label->isVisible());
+        // The same for the pointer resting on it.
+        const QPoint on = cardOf(id)->mapToScene(cardOf(id)->boundingRect().center()).toPoint();
+        QTest::mouseMove(m_window, on);
+        QTRY_VERIFY(label->isVisible());
+        QTest::mouseMove(m_window, graphCanvas()->mapToScene(QPointF(4, 4)).toPoint());
+        QTRY_VERIFY(!label->isVisible());
+    }
+
+    // Readable however far out.
+    graph.setSelectedNodeId(separator);
+    lookAt(separator, 0.3);
+    const double height = label->mapRectToScene(label->boundingRect()).height();
+    QVERIFY2(height >= label->height() * 0.85, qPrintable(QString::number(height)));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::fAndOneAreKeys()
+{
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    const auto zoom = [canvas] { return canvas->property("zoom").toDouble(); };
+    canvas->forceActiveFocus(Qt::MouseFocusReason);
+    const double fitted = zoom();
+    QVERIFY(fitted != 1.0);
+    QTest::keyClick(m_window, Qt::Key_1);
+    QCOMPARE(zoom(), 1.0);
+    QTest::keyClick(m_window, Qt::Key_F);
+    QCOMPARE(zoom(), fitted);
+
+    // In a field they are a letter and a digit.
+    const int id = m_editor->nodeGraph.addNode(QStringLiteral("text"), 40, 640);
+    QQuickItem *inspector = inspectorFor(id);
+    rowFor(inspector, QStringLiteral("text"))
+        ->property("control").value<QQuickItem *>()->forceActiveFocus(Qt::TabFocusReason);
+    for (const Qt::Key key : {Qt::Key_1, Qt::Key_F}) {
+        QTest::keyClick(m_window, key);
+        QTest::qWait(10);
+    }
+    QCOMPARE(m_editor->nodeGraph.nodeById(id)->property("text").toString().toLower(),
+             QStringLiteral("1f"));
+    QCOMPARE(zoom(), fitted);
     NO_QML_WARNINGS();
 }
 
