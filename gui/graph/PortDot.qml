@@ -107,6 +107,9 @@ Item {
         cursorShape: Qt.CrossCursor
 
         onPressed: (mouse) => {
+            // Before anything is taken out: moving a pipe is a pipe gone and a pipe made, and
+            // one thing to undo.
+            history.begin(dot)
             const at = mapToItem(dot.canvas.content, mouse.x, mouse.y)
             if (dot.isOutput) {
                 dot.canvas.beginLink(dot.node.nodeId, dot.port.kind, at)
@@ -135,7 +138,13 @@ Item {
             dot.canvas.dragLink(mapToItem(dot.canvas.content, mouse.x, mouse.y))
         }
 
-        onReleased: dot.canvas.finishLink()
-        onCanceled: dot.canvas.cancelLink()
+        onReleased: {
+            dot.canvas.finishLink()
+            history.end(dot)
+        }
+        onCanceled: {
+            dot.canvas.cancelLink()
+            history.end(dot)
+        }
     }
 }

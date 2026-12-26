@@ -22,7 +22,11 @@ Item {
     property real quietAt: 0
     property real loudAt: 1
 
+    /// The three signals of a Quilt value control: from the press to the letting go is one
+    /// edit, however many times `edited` comes in between.
+    signal editStarted()
     signal edited(real quietAt, real loudAt)
+    signal editFinished()
 
     /// Read by PropertyRow: stretch to the width of the field column.
     readonly property bool fillsRow: true
@@ -109,12 +113,15 @@ Item {
                 area.held = at < root.quietAt || root.loudAt >= 1 ? "quiet" : "loud"
             else
                 area.held = toQuiet < toLoud ? "quiet" : "loud"
+            root.editStarted()
             area.move(mouse.x)
         }
         onPositionChanged: mouse => {
             if (pressed)
                 area.move(mouse.x)
         }
+        onReleased: root.editFinished()
+        onCanceled: root.editFinished()
     }
 
     Item {

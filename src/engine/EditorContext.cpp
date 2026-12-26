@@ -36,6 +36,7 @@ void EditorContext::install(QQmlEngine &engine, const QString &notice)
     ctx->setContextProperty(QStringLiteral("nodeGraph"), &nodeGraph);
     ctx->setContextProperty(QStringLiteral("spectrumEngine"), &spectrumEngine);
     ctx->setContextProperty(QStringLiteral("project"), &project);
+    ctx->setContextProperty(QStringLiteral("history"), &history);
     ctx->setContextProperty(QStringLiteral("exportController"), &exportController);
     ctx->setContextProperty(QStringLiteral("ffmpegAvailable"), ffmpeg::isAvailable());
     ctx->setContextProperty(QStringLiteral("ffmpegPath"), ffmpeg::ffmpegPath());

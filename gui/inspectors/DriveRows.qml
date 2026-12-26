@@ -9,7 +9,7 @@ import "../controls"
 //
 // The row above stays what it was: the value when quiet. These are the rest of it.
 //
-// Plain PropertyRows and not NumberRows, because each NumberRow is a property of the node.
+// Plain EditRows and not NumberRows, because each NumberRow is a property of the node.
 //
 // `?.` on every read of the drive. Its node can be deleted, or the whole project replaced,
 // while this is on screen, and then it is null for the moment until these rows are gone.
@@ -72,7 +72,7 @@ Item {
                 .arg(root.source?.name ?? "")
         }
 
-        PropertyRow {
+        EditRow {
             label: qsTr("At loudest")
             description: qsTr("Where this setting goes when the source is loud. Lower than "
                               + "the setting itself makes it shrink on hits.")
@@ -90,7 +90,7 @@ Item {
             }
         }
 
-        PropertyRow {
+        EditRow {
             label: qsTr("Volume range")
             description: qsTr("The volume that counts as quiet, and the volume that counts as "
                               + "loud. If quiet sections move as much as loud ones, turn down "
@@ -109,7 +109,7 @@ Item {
             }
         }
 
-        PropertyRow {
+        EditRow {
             label: qsTr("Rise")
             description: qsTr("Extra smoothing on the way up, on top of the source's own.")
 
@@ -125,7 +125,7 @@ Item {
             }
         }
 
-        PropertyRow {
+        EditRow {
             label: qsTr("Fall")
             description: qsTr("Extra smoothing on the way down, on top of the source's own.")
 

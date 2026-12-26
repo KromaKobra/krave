@@ -52,6 +52,7 @@ qt_add_qml_module(krave_gui
         inspectors/ColorRow.qml
         inspectors/ComboRow.qml
         inspectors/DriveRows.qml
+        inspectors/EditRow.qml
         inspectors/ImageInspector.qml
         inspectors/InspectorNote.qml
         inspectors/LayerInspector.qml

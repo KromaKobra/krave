@@ -1,5 +1,6 @@
 #include "EditorContext.h"
 #include "NodePorts.h"
+#include "Snapshot.h"
 
 #include <FfmpegLocator.h>
 #include <H264Encoder.h>
@@ -182,6 +183,15 @@ private Q_SLOTS:
     void deleteRemovesTheNodeOnShow();
     void renamingOpensTheGraphPanel();
 
+    void everyEditInTheInspectorIsOneUndo_data();
+    void everyEditInTheInspectorIsOneUndo();
+    void aDragInTheInspectorIsOneUndo();
+    void draggingACardIsOneUndo();
+    void movingAPipeIsOneUndo();
+    void ctrlZBelongsToWhateverIsBeingTyped();
+    void ctrlZUndoesADelete();
+    void undoIsOffDuringAnExport();
+
     void closedPanelsCanBeBroughtBack();
     void theCanvasSurvivesBeingPoppedOut();
     void poppedOutPanelsAreLockedDuringAnExport();
@@ -210,6 +220,12 @@ private:
     QQuickItem *inspectorFor(int nodeId);
     QQuickItem *rowFor(QQuickItem *inspector, const QString &setting) const;
     void click(QQuickItem *target);
+    /// Presses at the first of `path`, goes along the rest, and lets go at the last. In scene
+    /// coordinates, with a frame between the moves as there is under a real hand.
+    void drag(const QList<QPointF> &path);
+    /// Gives a row's setting another value through its control, by the road a paste takes.
+    void changeValue(QQuickItem *row);
+    History &history() const { return m_editor->history; }
 
     std::unique_ptr<EditorContext> m_editor;
     std::unique_ptr<QQmlApplicationEngine> m_engine;
@@ -293,6 +309,58 @@ QQuickItem *TestUi::rowFor(QQuickItem *inspector, const QString &setting) const
             return row;
     }
     return nullptr;
+}
+
+void TestUi::drag(const QList<QPointF> &path)
+{
+    QTest::mousePress(m_window, Qt::LeftButton, {}, path.constFirst().toPoint());
+    for (const QPointF &point : path.mid(1)) {
+        QTest::mouseMove(m_window, point.toPoint());
+        QTest::qWait(20);
+    }
+    QTest::mouseRelease(m_window, Qt::LeftButton, {}, path.constLast().toPoint());
+    QTest::qWait(20);
+}
+
+void TestUi::changeValue(QQuickItem *row)
+{
+    const QByteArray name = row->property("name").toString().toLatin1();
+    const QVariant old = row->property("held");
+    auto *field = row->property("control").value<QQuickItem *>();
+    QVERIFY2(field, name);
+    const QString kind = qmlType(row);
+
+    // The text is parsed, the control reports it with `edited`, and the row writes the node.
+    QString typed;
+    if (kind == QLatin1String("NumberRow")) {
+        const double from = row->property("from").toDouble();
+        const double to = row->property("to").toDouble();
+        double value = from + (to - from) * 0.25;
+        if (field->property("integer").toBool())
+            value = std::floor(value);
+        if (qFuzzyCompare(1 + value, 1 + old.toDouble()))
+            value = to;
+        typed = QString::number(value, 'g', 6);
+    } else if (kind == QLatin1String("CheckRow") || kind == QLatin1String("SwitchRow")) {
+        typed = old.toBool() ? QStringLiteral("false") : QStringLiteral("true");
+    } else if (kind == QLatin1String("ColorRow")) {
+        typed = QStringLiteral("#ff123456");
+    } else if (kind == QLatin1String("TextRow")) {
+        typed = QStringLiteral("typed");
+    } else {
+        // The last option, or the first if that is the one it has.
+        const QVariantList options = row->property("options").toList();
+        QVERIFY2(options.size() > 1, name);
+        QVariant other = options.constLast().toMap().value(QStringLiteral("value"));
+        if (other == old)
+            other = options.constFirst().toMap().value(QStringLiteral("value"));
+        for (const QVariant &option : options)
+            QVERIFY2(!option.toMap().value(QStringLiteral("text")).toString().isEmpty(), name);
+        QMetaObject::invokeMethod(row, "write", Q_ARG(QVariant, other));
+        QCOMPARE(row->property("held"), other);
+    }
+    if (!typed.isEmpty())
+        QVERIFY2(QMetaObject::invokeMethod(field, "pasteText", Q_ARG(QString, typed)), name);
 }
 
 /// A real click, so that anything lying over `target` gets it instead.
@@ -401,39 +469,9 @@ void TestUi::anEditReachesTheNodeAndResetUndoesIt()
         QVERIFY2(field, name);
         const QString kind = qmlType(row);
 
-        // Through the control, by the same road a paste takes: the text is parsed, the
-        // control reports it with `edited`, and the row writes the node.
-        QString typed;
-        if (kind == QLatin1String("NumberRow")) {
-            const double from = row->property("from").toDouble();
-            const double to = row->property("to").toDouble();
-            double value = from + (to - from) * 0.25;
-            if (field->property("integer").toBool())
-                value = std::floor(value);
-            if (qFuzzyCompare(1 + value, 1 + initial.toDouble()))
-                value = to;
-            typed = QString::number(value, 'g', 6);
-        } else if (kind == QLatin1String("CheckRow") || kind == QLatin1String("SwitchRow")) {
-            typed = initial.toBool() ? QStringLiteral("false") : QStringLiteral("true");
-        } else if (kind == QLatin1String("ColorRow")) {
-            typed = QStringLiteral("#ff123456");
-        } else if (kind == QLatin1String("TextRow")) {
-            typed = QStringLiteral("typed");
-        } else {
-            // The last option, or the first if that is the default.
-            const QVariantList options = row->property("options").toList();
-            QVERIFY2(options.size() > 1, name);
-            QVariant other = options.constLast().toMap().value(QStringLiteral("value"));
-            if (other == initial)
-                other = options.constFirst().toMap().value(QStringLiteral("value"));
-            for (const QVariant &option : options)
-                QVERIFY2(!option.toMap().value(QStringLiteral("text")).toString().isEmpty(), name);
-            QMetaObject::invokeMethod(row, "write", Q_ARG(QVariant, other));
-            QCOMPARE(node->property(name), other);
-        }
-        if (!typed.isEmpty())
-            QVERIFY2(QMetaObject::invokeMethod(field, "pasteText", Q_ARG(QString, typed)), name);
-
+        changeValue(row);
+        if (QTest::currentTestFailed())
+            return;
         QVERIFY2(node->property(name) != initial, name);
         if (kind == QLatin1String("TextRow"))
             continue; // free text has no default to go back to
@@ -602,6 +640,290 @@ void TestUi::renamingOpensTheGraphPanel()
     QTest::keyClick(m_window, Qt::Key_Return);
     QCOMPARE(m_editor->nodeGraph.nodeById(id)->property("name").toString(), QStringLiteral("Lyrics"));
     NO_QML_WARNINGS();
+}
+
+// ------------------------------------------------------------------------ undo
+
+void TestUi::everyEditInTheInspectorIsOneUndo_data()
+{
+    everyPropertyHasARow_data();
+}
+
+void TestUi::everyEditInTheInspectorIsOneUndo()
+{
+    QFETCH(QString, type);
+
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int id = nodeOfType(type);
+    const auto rows = rowsIn(inspectorFor(id));
+    QVERIFY(!rows.isEmpty());
+    for (QQuickItem *row : rows) {
+        const QByteArray name = row->property("name").toString().toLatin1();
+        const Snapshot before = Snapshot::of(graph);
+        changeValue(row);
+        if (QTest::currentTestFailed())
+            return;
+        const QVariant other = row->property("held");
+        QVERIFY2(Snapshot::of(graph) != before, name);
+        QCoreApplication::processEvents();
+        history().undo();
+        QVERIFY2(Snapshot::of(graph) == before, name);
+
+        // And one that takes its time, whatever kind of control it is: the row passes on the
+        // start and the end that all of Quilt's controls announce. The move stands in for the
+        // values on the way, which a check box does not have.
+        auto *field = row->property("control").value<QQuickItem *>();
+        QVERIFY2(QMetaObject::invokeMethod(field, "editStarted"), name);
+        Node *node = graph.nodeById(id);
+        node->setProperty("graphX", node->property("graphX").toDouble() + 1.0);
+        QCoreApplication::processEvents();
+        const QVariant old = row->property("held");
+        node->setProperty(name, other);
+        QVERIFY2(row->property("held") != old, name);
+        QCoreApplication::processEvents();
+        QVERIFY2(QMetaObject::invokeMethod(field, "editFinished", Q_ARG(bool, true)), name);
+        QCoreApplication::processEvents();
+        history().undo();
+        QVERIFY2(Snapshot::of(graph) == before, name);
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aDragInTheInspectorIsOneUndo()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    Drive *drive = graph.addDrive(graph.audioNode()->nodeId(), transform, QStringLiteral("scale"));
+    drive->setProperty("quietAt", 0.3);
+    drive->setProperty("loudAt", 0.8);
+    QQuickItem *inspector = inspectorFor(transform);
+    const Snapshot before = Snapshot::of(graph);
+
+    // By the label, which is dragged sideways to scrub the number beside it.
+    QQuickItem *row = rowFor(inspector, QStringLiteral("rotation"));
+    QVERIFY(row);
+    const auto along = [&](double x) { return row->mapToScene(QPointF(20 + x, 12)); };
+    drag({along(0), along(10), along(20), along(30), along(40)});
+    QVERIFY(graph.nodeById(transform)->property("rotation").toDouble() != 0.0);
+    history().undo();
+    QVERIFY(Snapshot::of(graph) == before);
+
+    // A handle of the volume range, which is Krave's own and writes two numbers at a time.
+    QQuickItem *range = itemsOf(inspector, QStringLiteral("VolumeRange")).value(0);
+    auto *track = range->property("track").value<QQuickItem *>();
+    const auto at = [&](double value) {
+        return track->mapToScene(QPointF(value * track->width(), track->height() / 2));
+    };
+    drag({at(0.3), at(0.35), at(0.4), at(0.5), at(0.6)});
+    QVERIFY2(qAbs(drive->quietAt() - 0.6) < 0.03, qPrintable(QString::number(drive->quietAt())));
+    history().undo();
+    QVERIFY(Snapshot::of(graph) == before);
+    QCOMPARE(range->property("quietAt").toDouble(), 0.3);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::draggingACardIsOneUndo()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    QTest::qWait(60);
+    QVERIFY(!history().canUndo());
+    const Snapshot before = Snapshot::of(graph);
+    const int id = nodeOfType(QStringLiteral("background"));
+
+    QQuickItem *card = nullptr;
+    for (QQuickItem *one : itemsOf(item(QStringLiteral("GraphCanvas")), QStringLiteral("NodeCard"))) {
+        if (one->property("node").value<Node *>()->nodeId() == id)
+            card = one;
+    }
+    QVERIFY(card);
+    const QPointF from = card->mapToScene(QPointF(card->width() / 2, card->height() / 2));
+    drag({from, from + QPointF(7, 5), from + QPointF(20, 9), from + QPointF(33, 21),
+          from + QPointF(41, 38)});
+    QVERIFY(Snapshot::of(graph) != before);
+
+    history().undo();
+    QVERIFY(Snapshot::of(graph) == before);
+    // The snap to the grid on letting go is part of it.
+    QVERIFY(!history().canUndo());
+    // And the card is where its node is, not where the mouse left it.
+    QCOMPARE(card->x(), graph.nodeById(id)->property("graphX").toDouble());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::movingAPipeIsOneUndo()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    QTest::qWait(60);
+    const Snapshot before = Snapshot::of(graph);
+    const int background = nodeOfType(QStringLiteral("background"));
+    const int spectrum = nodeOfType(QStringLiteral("spectrum"));
+    const int output = nodeOfType(QStringLiteral("output"));
+
+    QQuickItem *canvas = item(QStringLiteral("GraphCanvas"));
+    const auto input = [&](int id) -> QQuickItem * {
+        for (QQuickItem *dot : itemsOf(canvas, QStringLiteral("PortDot"))) {
+            if (dot->property("node").value<Node *>()->nodeId() == id
+                && !dot->property("isOutput").toBool()
+                && dot->property("port").toMap().value(QStringLiteral("name"))
+                       == QLatin1String("visual"))
+                return dot;
+        }
+        return nullptr;
+    };
+    const auto centre = [](QQuickItem *dot) {
+        return dot->mapToScene(QPointF(dot->width() / 2, dot->height() / 2));
+    };
+    // The graph is taller than its panel, and the output is at the bottom of it.
+    canvas->property("content").value<QQuickItem *>()->setY(-300);
+    QTest::qWait(20);
+
+    // Off the spectrum's input and onto the output's: one pipe taken out, one put in, and the
+    // one that was there replaced.
+    const QPointF from = centre(input(spectrum));
+    const QPointF to = centre(input(output));
+    drag({from, from + QPointF(20, 20), (from + to) / 2, to - QPointF(2, 2), to});
+    QCOMPARE(graph.nodeById(output)->sourceId(QStringLiteral("visual")), background);
+    QCOMPARE(graph.nodeById(spectrum)->sourceId(QStringLiteral("visual")), 0);
+
+    history().undo();
+    QVERIFY(Snapshot::of(graph) == before);
+    QVERIFY(!history().canUndo());
+    QCOMPARE(itemsOf(canvas, QStringLiteral("EdgeLink")).size(), before.edges.size());
+    QVERIFY(input(spectrum)->property("connected").toBool());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::ctrlZBelongsToWhateverIsBeingTyped()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int id = graph.addNode(QStringLiteral("text"), 0, 0);
+    Node *node = graph.nodeById(id);
+    node->setProperty("text", QStringLiteral("before"));
+    QQuickItem *inspector = inspectorFor(id);
+    node->setProperty("graphX", 160.0);
+    QTest::qWait(20);
+
+    const auto focus = [&](const char *setting) {
+        rowFor(inspector, QString::fromLatin1(setting))
+            ->property("control").value<QQuickItem *>()->forceActiveFocus(Qt::TabFocusReason);
+    };
+    const auto type = [this](const char *keys) {
+        for (const char *key = keys; *key; ++key) {
+            QTest::keyClick(m_window, *key);
+            QTest::qWait(5);
+        }
+    };
+    const auto ctrlZ = [this] {
+        QTest::keyClick(m_window, Qt::Key_Z, Qt::ControlModifier);
+        QTest::qWait(20);
+    };
+
+    // In the middle of a word it is the field's. The node was moved just before, and must
+    // not jump back because of a typo.
+    focus("text");
+    type("after");
+    QCOMPARE(node->property("text").toString(), QStringLiteral("after"));
+    ctrlZ();
+    QVERIFY(node->property("text").toString() != QStringLiteral("after"));
+    QCOMPARE(node->property("graphX").toDouble(), 160.0);
+
+    // Once it is entered it is the project's, and one step for the whole word.
+    const QString named = node->name();
+    focus("name");
+    type("Lyrics");
+    QTest::keyClick(m_window, Qt::Key_Return);
+    QTest::qWait(20);
+    QCOMPARE(node->name(), QStringLiteral("Lyrics"));
+    const QString typed = node->property("text").toString();
+    ctrlZ();
+    QCOMPARE(node->name(), named);
+    QCOMPARE(node->property("text").toString(), typed);
+    // The project's own undo, and not the field taking its letters back, which would be
+    // one more edit and leave every step before it out of reach.
+    QVERIFY(history().canRedo());
+
+    // A number field keeps the keyboard after Return, and any key would start typing in it.
+    focus("posX");
+    type("0.25");
+    QTest::keyClick(m_window, Qt::Key_Return);
+    QTest::qWait(20);
+    QCOMPARE(node->property("posX").toDouble(), 0.25);
+    ctrlZ();
+    QCOMPARE(node->property("posX").toDouble(), 0.5);
+    // Ctrl+Shift+Z, and Ctrl+Y for whoever comes from Windows.
+    QTest::keyClick(m_window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    QTest::qWait(20);
+    QCOMPARE(node->property("posX").toDouble(), 0.25);
+    ctrlZ();
+    QTest::keyClick(m_window, Qt::Key_Y, Qt::ControlModifier);
+    QTest::qWait(20);
+    QCOMPARE(node->property("posX").toDouble(), 0.25);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::ctrlZUndoesADelete()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int separator = nodeOfType(QStringLiteral("separator"));
+    const int transform = graph.addNode(QStringLiteral("transform"), 0, 0);
+    QVERIFY(graph.addDrive(separator, transform, QStringLiteral("scale")));
+    QVERIFY(inspectorFor(separator));
+    const Snapshot before = Snapshot::of(graph);
+
+    QQuickItem *canvas = item(QStringLiteral("GraphCanvas"));
+    canvas->forceActiveFocus(Qt::MouseFocusReason);
+    QTest::keyClick(m_window, Qt::Key_Delete);
+    QTest::qWait(60);
+    QVERIFY(!graph.nodeById(separator));
+    const auto cards = itemsOf(canvas, QStringLiteral("NodeCard")).size();
+
+    QTest::keyClick(m_window, Qt::Key_Z, Qt::ControlModifier);
+    QTest::qWait(60);
+    QVERIFY(Snapshot::of(graph) == before);
+    QCOMPARE(itemsOf(canvas, QStringLiteral("NodeCard")).size(), cards + 1);
+    QCOMPARE(itemsOf(canvas, QStringLiteral("DriveLine")).size(), 1);
+    // Back on show, with its settings beside it.
+    QCOMPARE(graph.selectedNodeId(), separator);
+    QVERIFY(item(QStringLiteral("PropertyPanel"))->property("inspector").value<QQuickItem *>());
+
+    QTest::keyClick(m_window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    QTest::qWait(60);
+    QVERIFY(!graph.nodeById(separator));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::undoIsOffDuringAnExport()
+{
+    auto *undo = commands()->property("undo").value<QObject *>();
+    auto *redo = commands()->property("redo").value<QObject *>();
+    QVERIFY(undo && redo);
+    QVERIFY(!undo->property("enabled").toBool());
+
+    Node *node = m_editor->nodeGraph.nodeById(nodeOfType(QStringLiteral("background")));
+    node->setProperty("graphX", 160.0);
+    QVERIFY(undo->property("enabled").toBool());
+    QTest::qWait(20);
+    QMetaObject::invokeMethod(undo, "trigger");
+    QVERIFY(!undo->property("enabled").toBool());
+    QVERIFY(redo->property("enabled").toBool());
+
+    if (!ffmpeg::isAvailable())
+        QSKIP("no ffmpeg on this machine");
+    node->setProperty("graphX", 160.0);
+    QTemporaryDir dir;
+    const QString track = dir.filePath(QStringLiteral("tone.wav"));
+    writeTone(track, 1);
+    m_editor->audioEngine.importFile(QUrl::fromLocalFile(track));
+    QTRY_VERIFY(m_editor->audioEngine.hasTrack());
+    ExportController &exporter = m_editor->exportController;
+    exporter.setProperty("width", 320);
+    exporter.setProperty("height", 180);
+    exporter.setProperty("videoCodec", QStringLiteral("prores"));
+    if (!exporter.start(QUrl::fromLocalFile(dir.filePath(QStringLiteral("out.mov")))))
+        QSKIP(qPrintable(QStringLiteral("cannot export here: ") + exporter.lastError()));
+    QVERIFY(!undo->property("enabled").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(!exporter.isExporting(), 60000);
+    QVERIFY(undo->property("enabled").toBool());
 }
 
 // ---------------------------------------------------------------------- panels
@@ -1071,7 +1393,7 @@ void TestUi::editingALinkReachesTheDrive()
     } fields[] = {{"At loudest", "loudest", 1.12}, {"Rise", "riseMs", 15}, {"Fall", "fallMs", 200}};
     for (const auto &field : fields) {
         QQuickItem *control = nullptr;
-        for (QQuickItem *row : itemsOf(rows, QStringLiteral("PropertyRow"))) {
+        for (QQuickItem *row : itemsOf(rows, QStringLiteral("EditRow"))) {
             if (row->property("label").toString() == QLatin1String(field.label)) {
                 control = row->property("control").value<QQuickItem *>();
                 QVERIFY2(!row->property("description").toString().isEmpty(), field.label);

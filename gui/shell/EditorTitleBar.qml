@@ -45,6 +45,15 @@ TitleBar {
     }
 
     Menu {
+        title: qsTr("&Edit")
+
+        CommandItem { command: bar.commands.undo }
+        CommandItem { command: bar.commands.redo }
+        MenuSeparator { }
+        CommandItem { command: bar.commands.deleteNode }
+    }
+
+    Menu {
         title: qsTr("&Graph")
 
         AddNodeMenu {
@@ -53,7 +62,6 @@ TitleBar {
             onPicked: typeId => bar.addNodeRequested(typeId)
         }
         CommandItem { command: bar.commands.rename }
-        CommandItem { command: bar.commands.deleteNode }
         MenuSeparator { }
         CommandItem { command: bar.commands.arrange }
         CommandItem { command: bar.commands.resetGraphView }

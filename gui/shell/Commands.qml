@@ -68,13 +68,23 @@ QtObject {
         onTriggered: Qt.quit()
     }
 
-    // ------------------------------------------------------------------ graph
-    readonly property Command rename: Command {
-        text: qsTr("Rename node…")
-        keys: ["F2"]
-        typable: true
-        enabled: root.unlocked && root.selectedId !== 0
-        onTriggered: root.renameRequested(root.selectedId)
+    // ------------------------------------------------------------------- edit
+    //
+    // Neither is `typable`. A text cursor takes Ctrl+Z for itself before any shortcut sees it,
+    // and a number field that is only focused must not hold them back: that is where the
+    // keyboard still is after a number has been entered.
+    readonly property Command undo: Command {
+        text: qsTr("Undo")
+        keys: [StandardKey.Undo]
+        enabled: root.unlocked && history.canUndo
+        onTriggered: history.undo()
+    }
+    readonly property Command redo: Command {
+        text: qsTr("Redo")
+        // Both by name: StandardKey.Redo is one or the other, depending on the desktop.
+        keys: ["Ctrl+Shift+Z", "Ctrl+Y"]
+        enabled: root.unlocked && history.canRedo
+        onTriggered: history.redo()
     }
     readonly property Command deleteNode: Command {
         text: qsTr("Delete node")
@@ -83,6 +93,15 @@ QtObject {
         // canRemove refuses the essential Output and Audio nodes.
         enabled: root.unlocked && nodeGraph.canRemove(root.selectedId)
         onTriggered: nodeGraph.removeNode(root.selectedId)
+    }
+
+    // ------------------------------------------------------------------ graph
+    readonly property Command rename: Command {
+        text: qsTr("Rename node…")
+        keys: ["F2"]
+        typable: true
+        enabled: root.unlocked && root.selectedId !== 0
+        onTriggered: root.renameRequested(root.selectedId)
     }
     readonly property Command arrange: Command {
         text: qsTr("Arrange in rows")
@@ -117,6 +136,6 @@ QtObject {
     /// works from its menu, and its keys silently do nothing -- tst_ui checks that none is.
     readonly property list<Command> all: [
         newProject, open, save, saveAs, importAudio, exportVideo, quit,
-        rename, deleteNode, playPause
+        undo, redo, deleteNode, rename, playPause
     ]
 }

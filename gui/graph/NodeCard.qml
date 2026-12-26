@@ -162,6 +162,8 @@ Part {
             dragArea.grab = mapToItem(card.canvas.content, mouse.x, mouse.y)
             dragArea.startX = card.node.graphX
             dragArea.startY = card.node.graphY
+            // The whole drag is one thing to undo, and the snap at the end of it too.
+            history.begin(card)
         }
 
         // Deliberately NOT drag.target. That assigns card.x/card.y directly, which
@@ -182,7 +184,11 @@ Part {
 
         // Snap on release only. Snapping during the drag makes the node feel
         // notchy and makes the edges twitch with it.
-        onReleased: card.canvas.snapToGrid(card.node)
+        onReleased: {
+            card.canvas.snapToGrid(card.node)
+            history.end(card)
+        }
+        onCanceled: history.end(card)
 
         onDoubleClicked: card.canvas.renameRequested(card.node.nodeId)
     }

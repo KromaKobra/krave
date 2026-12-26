@@ -2,6 +2,7 @@
 
 #include "AudioEngine.h"
 #include "ExportController.h"
+#include "History.h"
 #include "NodeGraph.h"
 #include "Project.h"
 #include "SpectrumEngine.h"
@@ -35,6 +36,7 @@ public:
     AudioEngine audioEngine;
     SpectrumEngine spectrumEngine;
     Project project;
+    History history{nodeGraph, project};
     ExportController exportController;
 };
 

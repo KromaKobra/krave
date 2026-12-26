@@ -1,5 +1,4 @@
 import QtQuick
-import Quilt.Controls
 
 import "../controls"
 
@@ -13,7 +12,7 @@ import "../controls"
 //
 // There is no apply step. A node's properties notify, so a write is on the canvas the same
 // frame and comes back here through `held`.
-PropertyRow {
+EditRow {
     id: row
 
     /// The node being edited. Null only while the selection is going away.
