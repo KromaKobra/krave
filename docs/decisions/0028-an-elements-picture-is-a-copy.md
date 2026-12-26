@@ -62,6 +62,13 @@ cost was not the graphics card but the main thread: looking through the pixels o
 for every card took 68 ms. They are looked through once
 (`manyCardsOfOneElementAreAsQuickAsOne`).
 
+With the canvas at its full 1920×1080 that is still so. On the processor's own graphics (Radeon 610M,
+two compute units) it is 55 to 60 fps, but 31 with the canvas at full size and all nine elements
+outlined at once.
+
+The copies on a sheet do not touch. It arrives in pixels of the screen, and at 125% the edge of one
+copy lies in the middle of a pixel (`aSheetIsCutCleanlyOnAnyScreen`).
+
 ## Revisiting it
 
 A card's picture is at most half a second behind the music. Live ones would need the graph and the

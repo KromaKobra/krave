@@ -100,7 +100,7 @@ here would create a second source of truth that silently rots.
 Every page opens with a `**Sources:**` line naming the files it describes. If those
 files change, that page is the one to check.
 
-**2. Decisions are pinned by tests.** The suite is 228 named cases, and the names are
+**2. Decisions are pinned by tests.** The suite is 230 named cases, and the names are
 invariants rather than descriptions — `analyzerSmoothingIsFrameRateIndependent`,
 `nodeIdsAreNotReusedAfterDeletion`, `projectFileContainsNoAudioPath`. Each ADR names
 the test enforcing it. Break the decision and `ctest` says so; the failing name leads

@@ -75,15 +75,11 @@ struct Fixture
     {
         const QVariantList cells = pictures.cells();
         const int count = int(cells.size());
-        const int columns = pictures.columns(count);
-        const QSize cell = pictures.cellSize(count);
-        QImage sheet(cell.width() * columns, cell.height() * ((count + columns - 1) / columns),
-                     QImage::Format_ARGB32_Premultiplied);
+        QImage sheet(pictures.sheetSize(count), QImage::Format_ARGB32_Premultiplied);
         sheet.fill(0);
         QPainter painter(&sheet);
         for (int i = 0; i < count; ++i)
-            painter.fillRect(QRect(cell.width() * (i % columns) + 40,
-                                   cell.height() * (i / columns) + 40, 60, 60),
+            painter.fillRect(QRect(pictures.cellPlace(i, count) + QPoint(40, 40), QSize(60, 60)),
                              QColor::fromRgba(colour));
         painter.end();
         return pictures.store(sheet, cells, ticket < 0 ? pictures.ticket() : ticket, false);
@@ -121,6 +117,8 @@ private Q_SLOTS:
     void nobodyIsToldWhileTheGraphIsHalfWay();
     void aSheetNeverGrowsPastItsLimit();
     void eachCardShowsItsOwnElements();
+    void aSheetIsCutCleanlyOnAnyScreen_data();
+    void aSheetIsCutCleanlyOnAnyScreen();
     void theOutputShowsTheWholePicture();
     void aHiddenNodeIsAbsentAndStillHasAPicture();
     void aNodeThatLostItsInputsLosesItsPicture();
@@ -293,12 +291,10 @@ void TestPictures::aSheetNeverGrowsPastItsLimit()
 {
     Fixture f;
     for (int count : {1, 9, 16, 17, 64, RenderList::kMaxDrawCalls}) {
-        const int columns = f.pictures.columns(count);
-        const int rows = (count + columns - 1) / columns;
-        const QSize cell = f.pictures.cellSize(count);
-        const int pixels = cell.width() * columns * cell.height() * rows;
-        QVERIFY2(pixels <= 2'700'000, qPrintable(QStringLiteral("%1: %2").arg(count).arg(pixels)));
-        QVERIFY(cell.width() * columns <= 4096 && cell.height() * rows <= 4096);
+        const QSize sheet = f.pictures.sheetSize(count);
+        const int pixels = sheet.width() * sheet.height();
+        QVERIFY2(pixels <= 2'800'000, qPrintable(QStringLiteral("%1: %2").arg(count).arg(pixels)));
+        QVERIFY(sheet.width() <= 4096 && sheet.height() <= 4096);
     }
 }
 
@@ -312,11 +308,13 @@ void TestPictures::eachCardShowsItsOwnElements()
 
     // The background red and the text blue.
     const QSize cell = f.pictures.cellSize(2);
-    QImage sheet(cell.width() * 2, cell.height(), QImage::Format_RGBA8888_Premultiplied);
+    QImage sheet(f.pictures.sheetSize(2), QImage::Format_RGBA8888_Premultiplied);
     sheet.fill(Qt::transparent);
     QPainter painter(&sheet);
-    painter.fillRect(QRect(QPoint(0, 0), cell), Qt::red);
-    painter.fillRect(QRect(cell.width() + cell.width() / 2 - 20, cell.height() / 2 - 20, 40, 40),
+    painter.fillRect(QRect(f.pictures.cellPlace(0, 2), cell), Qt::red);
+    painter.fillRect(QRect(f.pictures.cellPlace(1, 2)
+                               + QPoint(cell.width() / 2 - 20, cell.height() / 2 - 20),
+                           QSize(40, 40)),
                      Qt::blue);
     painter.end();
     QVERIFY(f.pictures.store(sheet, f.pictures.cells(), f.pictures.ticket(), false));
@@ -328,6 +326,62 @@ void TestPictures::eachCardShowsItsOwnElements()
     QCOMPARE(f.card(f.merge).pixelColor(middle), QColor(Qt::blue));
     QCOMPARE(f.card(f.merge).pixelColor(middle - QPoint(80, 0)), QColor(Qt::red));
     QVERIFY(!f.pictures.isAbsent(f.back));
+}
+
+void TestPictures::aSheetIsCutCleanlyOnAnyScreen_data()
+{
+    QTest::addColumn<qreal>("scale");
+    for (const qreal scale : {1.0, 1.1, 1.25, 1.5, 1.75, 2.0})
+        QTest::addRow("%d%%", qRound(scale * 100)) << scale;
+}
+
+void TestPictures::aSheetIsCutCleanlyOnAnyScreen()
+{
+    // A copied sheet comes in pixels of the screen, and as a whole number of them. So at 125% a
+    // copy can start in the middle of one, and the pixel is half its neighbour's.
+    QFETCH(qreal, scale);
+    Fixture f;
+    // Seven, so that there is one beside, above and below another.
+    QList<int> fills{f.back};
+    int below = f.merge;
+    for (int i = 0; i < 6; ++i) {
+        fills.append(f.graph.addNode(QStringLiteral("background"), 0, 0));
+        const int merge = f.graph.addNode(QStringLiteral("merge"), 0, 0);
+        QVERIFY(f.graph.link(below, merge, QStringLiteral("background")));
+        QVERIFY(f.graph.link(fills.last(), merge, QStringLiteral("foreground")));
+        below = merge;
+    }
+    QVERIFY(f.graph.link(below, f.output, QStringLiteral("visual")));
+    for (int id : std::as_const(fills))
+        f.pictures.want(id, true);
+    const int count = int(f.pictures.cells().size());
+    QCOMPARE(count, 7);
+
+    // Every other one is full to its edges and the rest are empty.
+    const QSize whole = f.pictures.sheetSize(count);
+    QImage sheet(qRound(whole.width() * scale), qRound(whole.height() * scale),
+                 QImage::Format_ARGB32_Premultiplied);
+    sheet.fill(0);
+    QPainter painter(&sheet);
+    painter.scale(qreal(sheet.width()) / whole.width(), qreal(sheet.height()) / whole.height());
+    painter.setRenderHint(QPainter::Antialiasing);
+    for (int i = 0; i < count; i += 2)
+        painter.fillRect(QRectF(f.pictures.cellPlace(i, count), f.pictures.cellSize(count)),
+                         QColor(Qt::red));
+    painter.end();
+    QVERIFY(f.pictures.store(sheet, f.pictures.cells(), f.pictures.ticket(), false));
+
+    for (int i = 0; i < count; ++i) {
+        const QImage card = f.card(fills[i]);
+        for (int y = 0; y < card.height(); ++y) {
+            for (int x = 0; x < card.width(); ++x) {
+                const QColor pixel = card.pixelColor(x, y);
+                QVERIFY2(i % 2 ? pixel.alpha() == 0 : pixel.alpha() > 250 && pixel.red() > 250,
+                         qPrintable(QStringLiteral("card %1 at %2, %3: %4").arg(i).arg(x).arg(y)
+                                        .arg(pixel.name(QColor::HexArgb))));
+            }
+        }
+    }
 }
 
 void TestPictures::theOutputShowsTheWholePicture()
@@ -457,6 +511,13 @@ void TestPictures::whatIsUnderThePointerFrontToBack()
     strip.setPixel(18 + 0, 0, kRed);
     strip.setPixel(27 + 4, 4, kLight);
     QCOMPARE(pictures::hits(strip, 5), (QList<int>{3, 1, 0}));
+
+    // With room between them, at 150%: a line that is one copy's own, and nothing in the next.
+    QImage apart(20 * 2, 14, QImage::Format_ARGB32_Premultiplied);
+    apart.fill(0);
+    for (int y = 0; y < apart.height(); ++y)
+        apart.setPixel(16, y, kRed);
+    QCOMPARE(pictures::hits(apart, 2), (QList<int>{0}));
     QCOMPARE(pictures::hits({}, 0), QList<int>());
 }
 

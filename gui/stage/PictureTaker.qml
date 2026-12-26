@@ -45,14 +45,15 @@ Item {
             return
         const ticket = elementPictures.ticket()
         const size = elementPictures.cellSize(cells.length)
-        const columns = elementPictures.columns(cells.length)
-        sheet.width = size.width * columns
-        sheet.height = size.height * Math.ceil(cells.length / columns)
+        const whole = elementPictures.sheetSize(cells.length)
+        sheet.width = whole.width
+        sheet.height = whole.height
         copies.model = cells.length
         for (let i = 0; i < cells.length; ++i) {
             const copy = copies.itemAt(i)
-            copy.x = size.width * (i % columns)
-            copy.y = size.height * Math.floor(i / columns)
+            const place = elementPictures.cellPlace(i, cells.length)
+            copy.x = place.x
+            copy.y = place.y
             copy.width = size.width
             copy.height = size.height
             // Looked up every time: after the graph is rewired, the same row is another item.

@@ -58,10 +58,12 @@ public:
     /// The elements to copy for the cards in view, as [{ loose, row }]: a row of the graph's
     /// renderList, or with `loose` of its looseList.
     Q_INVOKABLE QVariantList cells() const;
-    /// How large to copy each, when there are `count`, and how many go side by side. As large
-    /// as a card can use, until the sheet would be more than about two million pixels.
+    /// How large to copy each, when there are `count`. As large as a card can use, until the
+    /// sheet would be more than about two million pixels.
     Q_INVOKABLE QSize cellSize(int count) const;
-    Q_INVOKABLE int columns(int count) const;
+    /// How large the sheet is then, and where on it copy `index` has its corner.
+    Q_INVOKABLE QSize sheetSize(int count) const;
+    Q_INVOKABLE QPoint cellPlace(int index, int count) const;
     /// What a row means changes when the graph is rewired, and a sheet arrives a frame or two
     /// after it was asked for. store() takes only one that was asked for under this number.
     Q_INVOKABLE int ticket() const { return m_ticket; }
@@ -166,8 +168,9 @@ QRect steadyBox(const QRect &last, const QRect &now);
 QImage compose(const QVector<QImage> &layers, const QColor &ground, const QRect &box,
                QSize size);
 
-/// Which of `count` squares, side by side, have something drawn within 4 px of their middle
-/// (when a square is 9 px), from the last to the first: front to back.
+/// Which of `count` parts of a strip, side by side and equally wide, have something drawn
+/// within 4 px of their middle (when the strip is 9 px high), from the last to the first:
+/// front to back.
 QList<int> hits(const QImage &strip, int count);
 
 } // namespace pictures

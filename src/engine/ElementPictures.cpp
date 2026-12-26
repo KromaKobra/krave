@@ -19,6 +19,15 @@ namespace {
 /// Below this, of 255, an element is not there. See pictures::drawnBox.
 constexpr int kSeen = 20;
 
+/// Between two copies on a sheet. On a screen at 125% a copy can end in the middle of a pixel,
+/// and side by side the next one would have the other half of it.
+constexpr int kGap = 2;
+
+int columnsFor(int count)
+{
+    return std::max(1, int(std::ceil(std::sqrt(count))));
+}
+
 /// How much of an element a premultiplied pixel is: its opacity, or its light.
 int strength(QRgb pixel)
 {
@@ -93,6 +102,13 @@ QRect pictures::framed(const QRect &drawn, QSize canvas)
     qreal height = wide(box.height(), canvas.height());
     width = std::max(width, height * shape);
     height = width / shape;
+    // A canvas in the shape of a card can be a pixel off it once it is copied. That pixel would
+    // be an empty line along an edge.
+    const auto fitted = [](qreal length, qreal all) {
+        return length > all && length < all + 2 ? all : length;
+    };
+    width = fitted(width, canvas.width());
+    height = fitted(height, canvas.height());
     // In the middle, unless that would show what is past an edge. When it has to be shown,
     // because the canvas is of another shape, as much of it on both sides.
     const auto start = [](qreal middle, qreal length, qreal all) {
@@ -343,9 +359,19 @@ QSize ElementPictures::cellSize(int count) const
         .toSize().expandedTo(QSize(1, 1));
 }
 
-int ElementPictures::columns(int count) const
+QSize ElementPictures::sheetSize(int count) const
 {
-    return std::max(1, int(std::ceil(std::sqrt(count))));
+    const int across = columnsFor(count);
+    const int down = (std::max(1, count) + across - 1) / across;
+    const QSize cell = cellSize(count);
+    return {across * (cell.width() + kGap), down * (cell.height() + kGap)};
+}
+
+QPoint ElementPictures::cellPlace(int index, int count) const
+{
+    const int across = columnsFor(count);
+    const QSize cell = cellSize(count);
+    return {index % across * (cell.width() + kGap), index / across * (cell.height() + kGap)};
 }
 
 void ElementPictures::rewired()
@@ -364,13 +390,24 @@ bool ElementPictures::store(const QImage &sheet, const QVariantList &cells, int 
         return false;
     if (!sheet.isNull() && !cells.isEmpty()) {
         const QImage image = readable(sheet);
-        const int across = columns(int(cells.size()));
-        const int down = (int(cells.size()) + across - 1) / across;
-        const QSize size(image.width() / across, image.height() / down);
-        for (int i = 0; i < cells.size(); ++i) {
+        const int count = int(cells.size());
+        // It comes in pixels of the screen. Only those that are a copy's alone are taken, and
+        // as many of each copy, wherever on the sheet it is: cards are compared by size.
+        const QSize whole = sheetSize(count);
+        const auto pixels = [](int length, int of, int in) {
+            return std::max(1, length * in / of - (in % of ? 1 : 0));
+        };
+        const auto firstPixel = [](int place, int of, int in) {
+            return (place * in + of - 1) / of;
+        };
+        const QSize size(pixels(cellSize(count).width(), whole.width(), image.width()),
+                         pixels(cellSize(count).height(), whole.height(), image.height()));
+        for (int i = 0; i < count; ++i) {
             const QVariantMap cell = cells.at(i).toMap();
-            const QImage element = image.copy(QRect(QPoint(i % across * size.width(),
-                                                           i / across * size.height()), size));
+            const QPoint place = cellPlace(i, count);
+            const QImage element = image.copy(
+                QRect(QPoint(firstPixel(place.x(), whole.width(), image.width()),
+                             firstPixel(place.y(), whole.height(), image.height())), size));
             Copy &copy = m_copies[{cell.value(QStringLiteral("loose")).toBool(),
                                    cell.value(QStringLiteral("row")).toInt()}];
             // The old one if it is the same, which the cards then see at a glance.

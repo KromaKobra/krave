@@ -25,9 +25,9 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 | `tst_project` | `krave_document` | `offscreen` | 21 |
 | `tst_session` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 6 |
 | `tst_history` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 19 |
-| `tst_pictures` | `krave_engine` | `offscreen` | 17 |
+| `tst_pictures` | `krave_engine` | `offscreen` | 18 |
 | `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 10 |
-| `tst_ui` | `krave_gui` | `offscreen` | 85 |
+| `tst_ui` | `krave_gui` | `offscreen` | 86 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
@@ -49,7 +49,7 @@ temporary folder, so it neither reads nor changes your own panel layout.
 
 ## The suite as an executable spec
 
-The 228 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 230 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -151,14 +151,15 @@ Undo without an editor: the graph as data, going back to it, and what counts as 
 - `aLiveValueIsNotAStep`, `aStepThatChangesNothingIsNoStep`, `undoingToTheSavedStateClearsTheDot`,
   `newAndLoadClearTheHistory` are what their names say.
 
-### `tst_pictures` — 17 cases
+### `tst_pictures` — 18 cases
 
 The pictures on the graph's cards, from a sheet of copies on.
 → [ADR-0028](../decisions/0028-an-elements-picture-is-a-copy.md)
 
 - Which elements a card needs: `onlyCardsInViewAreCopied`, `eachCardShowsItsOwnElements`,
   `theOutputShowsTheWholePicture`, `aHiddenNodeIsAbsentAndStillHasAPicture`,
-  `aNodeThatLostItsInputsLosesItsPicture`, `aSheetFromBeforeARewireIsDropped`.
+  `aNodeThatLostItsInputsLosesItsPicture`, `aSheetFromBeforeARewireIsDropped`,
+  `aSheetIsCutCleanlyOnAnyScreen`.
 - What it shows of them: `theBoxHoldsWhatIsDrawn`, `aCardZoomsInOnWhatIsDrawn`,
   `aCardStaysInsideTheCanvas`, `aTallPictureIsNotSquashed`, `addedLightDoesNotOverflow`,
   `theBoxIsSteadyWhilePlaying`, `theSamePictureIsNotANewOne`.
@@ -184,7 +185,7 @@ loads itself, and must know when to stop), `aHiddenLayerCanStillBeCopied` and
 `aCopyHasTheWholePlacement` (what the editor takes textures of; both skip without a display), and
 `aDeletedNodeIsNotRead` (what a binding sees between the nodes going and the layers following).
 
-### `tst_ui` — 85 cases
+### `tst_ui` — 86 cases
 
 | Test | Invariant |
 |---|---|
@@ -226,6 +227,7 @@ loads itself, and must know when to stop), `aHiddenLayerCanStillBeCopied` and
 | ⌧ **`anExportedFrameHasNoMarks`** | the same clip with and without a node selected and pointed at, frame by frame |
 | ⌧ `aClickReachesEachElementInTurn`, `aClickOnNothingSelectsNothing`, `seeThroughPartsAreNotHit` | clicking the canvas |
 | ⌧ `theCaptionListsWhatIsUnderTheClick`, `aPickedNodeIsBroughtIntoView`, `draggingTheCanvasAtFullSizeStillScrolls` | and what follows from it |
+| ⌧ `allOfThisWorksInAWindowOfItsOwn` | clicks, marks and pictures with the canvas popped out |
 | ⌧ `undoIsOffDuringAnExport` | only its second half |
 | `closedPanelsCanBeBroughtBack` | the layout is remembered, and there is a way back from an empty one |
 | `theCanvasSurvivesBeingPoppedOut` | blur chain included; the new window has the shortcuts |
@@ -255,6 +257,10 @@ for t in $(QT_QPA_PLATFORM=offscreen $bin/tst_ui | grep -oP '^SKIP\s*: TestUi::\
 done
 QT_QPA_PLATFORM=xcb xvfb-run -a $bin/tst_canvas
 ```
+
+Anything that copies what is on the canvas gets it in pixels of the screen, so run its tests with
+`QT_SCALE_FACTOR=1.25`, `1.5` and `1.75` as well, on a display of 3200×2000. A whole 2 hides the
+mistakes: there every edge is still on a pixel.
 
 ---
 

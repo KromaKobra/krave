@@ -29,6 +29,9 @@ Item {
     /// Pixels on screen, about the one that was clicked. The slack that makes a thin line
     /// something one can click is in elementPictures.hits(), and this is just enough for it.
     readonly property int side: 9
+    /// Empty pixels on both sides of each. On a screen at 150% they do not end where a pixel
+    /// does, and one would have some of the next one's.
+    readonly property int room: 2
 
     // Out of sight, and still something to take a texture of.
     visible: false
@@ -50,7 +53,7 @@ Item {
             picker.answer(at, [])
             return
         }
-        strip.width = picker.side * rows.length
+        strip.width = (picker.side + 2 * picker.room) * rows.length
         copies.model = rows.length
         for (let i = 0; i < rows.length; ++i) {
             const copy = copies.itemAt(i)
@@ -90,7 +93,7 @@ Item {
             delegate: ShaderEffectSource {
                 required property int index
 
-                x: index * picker.side
+                x: index * (picker.side + 2 * picker.room) + picker.room
                 width: picker.side
                 height: picker.side
                 live: false
