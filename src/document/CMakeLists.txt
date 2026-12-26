@@ -15,6 +15,7 @@ add_library(krave_document STATIC
     Project.h          Project.cpp
     RenderList.h       RenderList.cpp
     Session.h          Session.cpp
+    Snapshot.h         Snapshot.cpp
 )
 
 target_include_directories(krave_document PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

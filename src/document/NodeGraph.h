@@ -21,6 +21,11 @@ struct NodeEdge
     int fromId = 0;
     int toId = 0;
     QString port;
+
+    bool operator==(const NodeEdge &o) const
+    {
+        return fromId == o.fromId && toId == o.toId && port == o.port;
+    }
 };
 
 /// One drive, as it appears on disk and when loading.
@@ -36,6 +41,13 @@ struct DriveRecord
     qreal loudAt = 1.0;
     qreal riseMs = 0.0;
     qreal fallMs = 0.0;
+
+    bool operator==(const DriveRecord &o) const
+    {
+        return fromId == o.fromId && toId == o.toId && setting == o.setting
+               && loudest == o.loudest && quietAt == o.quietAt && loudAt == o.loudAt
+               && riseMs == o.riseMs && fallMs == o.fallMs;
+    }
 };
 
 /// The node graph: the document.

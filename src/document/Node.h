@@ -21,7 +21,7 @@ class NodeGraph;
 /// Base class for everything in the node graph.
 ///
 /// Properties are declared with Q_PROPERTY(... MEMBER ...) on purpose: it gives
-/// QML two-way bindings and lets Project.cpp serialize by walking the meta-object,
+/// QML two-way bindings and lets Snapshot.cpp serialize by walking the meta-object,
 /// so adding a property here costs no serialization code and no panel plumbing.
 ///
 /// They all share one `changed` NOTIFY signal. QML re-evaluates the affected
@@ -72,7 +72,7 @@ class Node : public QObject
     Q_PROPERTY(QString name MEMBER m_name NOTIFY changed)
 
     /// Position in graph space. MEMBER so the drag handler writes it directly and
-    /// Project.cpp's meta-walk persists it with no extra code -- the same bargain
+    /// Snapshot.cpp's meta-walk persists it with no extra code -- the same bargain
     /// the rest of the property set already makes.
     Q_PROPERTY(qreal graphX MEMBER m_graphX NOTIFY changed)
     Q_PROPERTY(qreal graphY MEMBER m_graphY NOTIFY changed)

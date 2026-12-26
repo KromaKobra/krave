@@ -27,6 +27,12 @@ target_link_libraries(tst_graph PRIVATE krave_document Qt6::Test)
 set_target_properties(tst_graph PROPERTIES WIN32_EXECUTABLE FALSE)
 add_test(NAME tst_graph COMMAND tst_graph)
 
+# Undo. Headless like the two above; that a drag in the editor is one step is tst_ui's.
+qt_add_executable(tst_history tst_history.cpp)
+target_link_libraries(tst_history PRIVATE krave_document Qt6::Test)
+set_target_properties(tst_history PROPERTIES WIN32_EXECUTABLE FALSE)
+add_test(NAME tst_history COMMAND tst_history)
+
 # What the editor reopens on launch. Qt Core only, so unlike the two above this
 # one needs no platform plugin.
 qt_add_executable(tst_session tst_session.cpp)

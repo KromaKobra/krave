@@ -1,66 +1,15 @@
 #include "Project.h"
 #include "NodeGraph.h"
+#include "Snapshot.h"
 
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QMetaProperty>
 #include <QSaveFile>
 
 namespace mv {
-namespace {
-
-/// Write every writable, stored property a Node subclass declares.
-///
-/// Starting at Node's property offset skips QObject's own `objectName`; the loop
-/// runs to the concrete class's property count so subclass properties come along
-/// for free. Read-only properties (typeId, nodeId, bands) are skipped because they
-/// are either derived or live data.
-QJsonObject serializeNode(const Node *node)
-{
-    QJsonObject props;
-    const QMetaObject *meta = node->metaObject();
-
-    for (int i = Node::staticMetaObject.propertyOffset(); i < meta->propertyCount(); ++i) {
-        const QMetaProperty prop = meta->property(i);
-        if (!prop.isWritable() || !prop.isStored())
-            continue;
-
-        const QVariant value = prop.read(node);
-        if (value.typeId() == QMetaType::QColor)
-            props.insert(QString::fromUtf8(prop.name()),
-                         value.value<QColor>().name(QColor::HexArgb));
-        else
-            props.insert(QString::fromUtf8(prop.name()), QJsonValue::fromVariant(value));
-    }
-
-    QJsonObject obj;
-    obj.insert(QStringLiteral("id"), node->nodeId());
-    obj.insert(QStringLiteral("type"), node->typeId());
-    obj.insert(QStringLiteral("props"), props);
-    return obj;
-}
-
-Node *deserializeNode(const QJsonObject &obj)
-{
-    const QString type = obj.value(QStringLiteral("type")).toString();
-    const int id = obj.value(QStringLiteral("id")).toInt();
-    Node *node = NodeGraph::createNode(type, id);
-    if (!node)
-        return nullptr;
-
-    const QJsonObject props = obj.value(QStringLiteral("props")).toObject();
-    for (auto it = props.constBegin(); it != props.constEnd(); ++it) {
-        // setProperty converts through the property system, so a "#ff4488"
-        // string lands correctly in a QColor property.
-        node->setProperty(it.key().toUtf8().constData(), it.value().toVariant());
-    }
-    return node;
-}
-
-} // namespace
 
 Project::Project(QObject *parent)
     : QObject(parent)
@@ -124,38 +73,32 @@ bool Project::save(const QUrl &url)
     canvas.insert(QStringLiteral("height"), m_canvasHeight);
     canvas.insert(QStringLiteral("color"), m_canvasColor.name(QColor::HexArgb));
 
-    QJsonArray nodes;
-    QJsonArray connections;
-    for (const Node *node : m_graph->nodes()) {
-        nodes.append(serializeNode(node));
+    const Snapshot graph = Snapshot::of(*m_graph);
 
-        // Edges are written as a flat list keyed by port NAME rather than as a
-        // nested "inputs" object per node: it is readable, diffable, and survives
-        // the port table being reordered.
-        const QVector<PortSpec> &ports = node->spec().inputs;
-        for (int port = 0; port < ports.size(); ++port) {
-            const Node *source = node->input(port);
-            if (!source)
-                continue;
-            QJsonObject edge;
-            edge.insert(QStringLiteral("from"), source->nodeId());
-            edge.insert(QStringLiteral("to"), node->nodeId());
-            edge.insert(QStringLiteral("port"), ports.at(port).name);
-            connections.append(edge);
-        }
+    QJsonArray nodes;
+    for (const QJsonObject &node : graph.nodes)
+        nodes.append(node);
+
+    QJsonArray connections;
+    for (const NodeEdge &edge : graph.edges) {
+        QJsonObject entry;
+        entry.insert(QStringLiteral("from"), edge.fromId);
+        entry.insert(QStringLiteral("to"), edge.toId);
+        entry.insert(QStringLiteral("port"), edge.port);
+        connections.append(entry);
     }
 
     QJsonArray drives;
-    for (const Drive *drive : m_graph->drives()) {
+    for (const DriveRecord &drive : graph.drives) {
         QJsonObject entry;
-        entry.insert(QStringLiteral("from"), drive->sourceId());
-        entry.insert(QStringLiteral("to"), drive->targetId());
-        entry.insert(QStringLiteral("property"), drive->setting());
-        entry.insert(QStringLiteral("loudest"), drive->loudest());
-        entry.insert(QStringLiteral("quietAt"), drive->quietAt());
-        entry.insert(QStringLiteral("loudAt"), drive->loudAt());
-        entry.insert(QStringLiteral("riseMs"), drive->riseMs());
-        entry.insert(QStringLiteral("fallMs"), drive->fallMs());
+        entry.insert(QStringLiteral("from"), drive.fromId);
+        entry.insert(QStringLiteral("to"), drive.toId);
+        entry.insert(QStringLiteral("property"), drive.setting);
+        entry.insert(QStringLiteral("loudest"), drive.loudest.value_or(0.0));
+        entry.insert(QStringLiteral("quietAt"), drive.quietAt);
+        entry.insert(QStringLiteral("loudAt"), drive.loudAt);
+        entry.insert(QStringLiteral("riseMs"), drive.riseMs);
+        entry.insert(QStringLiteral("fallMs"), drive.fallMs);
         drives.append(entry);
     }
 
