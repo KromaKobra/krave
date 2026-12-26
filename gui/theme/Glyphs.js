@@ -36,6 +36,11 @@ var all = {
     // Two boxes feeding a third: the graph itself, and any type without its own.
     "nodes": "M4.5 4 H10 V8.5 H4.5 Z M14 4 H19.5 V8.5 H14 Z M9.2 15.5 H14.8 V20 H9.2 Z M7.2 8.5 V12 H16.8 V8.5 M12 12 V15.5",
 
+    // A card that is a name, one with a picture beside the name, and one with it on top.
+    "look-names": "M3 8 H21 V16 H3 Z M7 12 H17",
+    "look-small": "M3 7 H21 V17 H3 Z M11 7 V17 M14 12 H18",
+    "look-big": "M4 3.5 H20 V20.5 H4 Z M4 14.5 H20 M9 17.5 H15",
+
     // ------------------------------------------------------------- node types
     // A screen on a stand: the one node whose input is what gets rendered.
     "output": "M3.8 5 H20.2 V16.5 H3.8 Z M9 20 H15 M12 16.5 V20",

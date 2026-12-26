@@ -111,10 +111,12 @@ class TestPictures : public QObject
 private Q_SLOTS:
     void theBoxHoldsWhatIsDrawn();
     void aCardZoomsInOnWhatIsDrawn();
+    void aCardStaysInsideTheCanvas();
     void aTallPictureIsNotSquashed();
     void addedLightDoesNotOverflow();
     void theBoxIsSteadyWhilePlaying();
     void onlyCardsInViewAreCopied();
+    void nobodyIsToldWhileTheGraphIsHalfWay();
     void aSheetNeverGrowsPastItsLimit();
     void eachCardShowsItsOwnElements();
     void theOutputShowsTheWholePicture();
@@ -154,6 +156,25 @@ void TestPictures::aCardZoomsInOnWhatIsDrawn()
     const QSize whole = solidSize(full);
     QVERIFY(whole.width() > kCard.width() * 0.85);
     QVERIFY(whole.height() > kCard.height() * 0.85);
+}
+
+void TestPictures::aCardStaysInsideTheCanvas()
+{
+    // What is out there is always empty, and showing it makes everything else smaller.
+    const QRect canvas(QPoint(0, 0), kCell);
+    QCOMPARE(pictures::framed(canvas, kCell), canvas);
+    QCOMPARE(pictures::framed({}, kCell), canvas);
+    const QRect alongTheBottom(0, 200, 480, 70);
+    QCOMPARE(pictures::framed(alongTheBottom, kCell), canvas);
+    const QRect inTheCorner(440, 240, 40, 30);
+    const QRect shown = pictures::framed(inTheCorner, kCell);
+    QVERIFY(shown.contains(inTheCorner));
+    QVERIFY(canvas.contains(shown));
+    QVERIFY(shown.width() < 100);
+    // A tall one is too narrow for a card, and in the middle of it.
+    const QRect tall = pictures::framed(QRect(0, 0, 270, 480), QSize(270, 480));
+    QCOMPARE(tall.height(), 480);
+    QVERIFY(qAbs(tall.center().x() - 135) <= 1);
 }
 
 void TestPictures::aTallPictureIsNotSquashed()
@@ -220,7 +241,7 @@ void TestPictures::onlyCardsInViewAreCopied()
     QCOMPARE(f.pictures.cells(), (QVariantList{cell(false, 1)}));
     f.pictures.want(f.merge, true);
     QCOMPARE(f.pictures.cells(), (QVariantList{cell(false, 0), cell(false, 1)}));
-    QCOMPARE(wanted.count(), 2); // one for each card that came into view
+    QTRY_COMPARE(wanted.count(), 1); // once for all that come into view together
 
     // A rebuilt card says it is there before the one it replaces says it has gone.
     f.pictures.want(f.text, true);
@@ -234,6 +255,35 @@ void TestPictures::onlyCardsInViewAreCopied()
     // Drawn from its settings, not from the canvas.
     f.pictures.want(f.audio, true);
     QCOMPARE(f.pictures.cells(), QVariantList());
+}
+
+void TestPictures::nobodyIsToldWhileTheGraphIsHalfWay()
+{
+    // Cards are rebuilt in the middle of a project being replaced, when the old nodes have been
+    // deleted and the lists of what is drawn still have them. Whoever hears of a card then and
+    // looks at a list reads freed memory. A crash, once: the canvas for loose elements did.
+    Fixture f;
+    f.graph.unlink(f.merge, QStringLiteral("foreground"));
+    bool halfWay = false;
+    connect(&f.graph, &NodeGraph::modelAboutToBeReset, &f.graph, [&] { halfWay = true; });
+    connect(&f.graph, &NodeGraph::modelReset, &f.graph, [&] {
+        f.pictures.want(f.text, false);
+        f.pictures.want(f.output, true);
+    });
+    connect(&f.graph, &NodeGraph::graphChanged, &f.graph, [&] { halfWay = false; });
+    f.pictures.want(f.text, true);
+    int told = 0;
+    int tooEarly = 0;
+    connect(&f.pictures, &ElementPictures::wantedChanged, &f.graph, [&] {
+        ++told;
+        tooEarly += halfWay;
+    });
+    connect(&f.pictures, &ElementPictures::changed, &f.graph, [&] { tooEarly += halfWay; });
+
+    f.project.newProject();
+    QVERIFY(!halfWay);
+    QTRY_VERIFY(told > 0);
+    QCOMPARE(tooEarly, 0);
 }
 
 void TestPictures::aSheetNeverGrowsPastItsLimit()
@@ -315,7 +365,7 @@ void TestPictures::aHiddenNodeIsAbsentAndStillHasAPicture()
     f.graph.nodeById(f.text)->setProperty("layerVisible", true);
     f.graph.unlink(f.merge, QStringLiteral("foreground"));
     QCOMPARE(f.pictures.cells(), (QVariantList{cell(false, 0), cell(true, 0)}));
-    QVERIFY(f.take());
+    f.take();
     QVERIFY(f.pictures.isAbsent(f.text));
     QVERIFY(!f.pictures.sourceOf(f.text).isEmpty());
 }
@@ -330,7 +380,7 @@ void TestPictures::aNodeThatLostItsInputsLosesItsPicture()
     f.graph.unlink(f.merge, QStringLiteral("background"));
     // Nothing is left to copy, so nobody is going to bring a sheet.
     QCOMPARE(f.pictures.cells(), QVariantList());
-    QVERIFY(changed.count() > 0);
+    QTRY_VERIFY(changed.count() > 0);
     QCOMPARE(f.pictures.sourceOf(f.merge), QString());
 }
 

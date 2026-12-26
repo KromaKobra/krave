@@ -255,6 +255,14 @@ private Q_SLOTS:
     void nothingIsCopiedForNoCard();
     void thePreviewEndsAtTheFrame();
 
+    void aNewProjectShowsSmallPictures();
+    void theLookIsKeptPerProject();
+    void theLookCanBeSwitchedTwoWays();
+    void switchingTheLookStaysWhereYouAre();
+    void aCardInViewWantsItsPicture();
+    void theHeardRangeIsLit();
+    void aNarrowBarKeepsItsButtons();
+
 private:
     void open();
     int nodeOfType(const QString &type);
@@ -1676,6 +1684,7 @@ void TestUi::theBackgroundMenuDoesWhatItSays()
     NodeGraph &graph = m_editor->nodeGraph;
     waitForThePanels();
     QQuickItem *canvas = graphCanvas();
+    canvas->setProperty("look", QStringLiteral("names")); // small enough to fit at the limit
     QObject *settings = graphSingleton("GraphSettings");
     QVERIFY(settings);
     QObject *menu = declared(QStringLiteral("GraphMenu"));
@@ -1727,7 +1736,8 @@ void TestUi::theBackgroundMenuDoesWhatItSays()
     const int before = graph.count();
     click(menuItem(types, QStringLiteral("Text")));
     QCOMPARE(graph.count(), before + 1);
-    QTest::qWait(30);
+    // A click while it is still fading out only finishes that.
+    QTRY_VERIFY(!menu->property("visible").toBool() && !types->property("visible").toBool());
     const int added = graph.selectedNodeId();
     QCOMPARE(graph.nodeById(added)->typeId(), QStringLiteral("text"));
     // To the nearest step of the grid, which is 16 px at 100%.
@@ -1829,6 +1839,7 @@ void TestUi::theSquaresLineUpWithTheCards()
     QQuickItem *canvas = graphCanvas();
     QQuickItem *grid = item(QStringLiteral("GraphGrid"));
     QVERIFY(grid);
+    canvas->setProperty("look", QStringLiteral("names")); // two squares to a column
     m_editor->nodeGraph.autoLayout();
     for (const double zoom : {0.3, 1.0, 2.0}) {
         lookAt(nodeOfType(QStringLiteral("separator")), zoom);
@@ -2214,8 +2225,13 @@ void TestUi::theCanvasSurvivesBeingPoppedOut()
     // between windows by themselves.
     const QString example = QStringLiteral(MV_EXAMPLES_DIR "/SyrexAttemptv3-lightweight.mvproj");
     QVERIFY(m_editor->project.load(QUrl::fromLocalFile(example)));
+    // Its picture is not in the repository, and would be asked for again for the cards.
+    for (Node *node : m_editor->nodeGraph.nodes()) {
+        if (node->typeId() == QLatin1String("image"))
+            node->setProperty("source", QUrl());
+    }
     QTest::qWait(60);
-    takeMessages(); // its picture is not in the repository
+    takeMessages();
 
     QQuickItem *stagePanel = panel(QStringLiteral("canvas"));
     QQuickItem *canvas = itemsOf(stagePanel, QStringLiteral("VisualizerCanvas")).value(0);
@@ -2736,6 +2752,7 @@ void TestUi::sourcesWithOneNameCanBeToldApart()
 void TestUi::dashedLinesFollowTheirNodes()
 {
     NodeGraph &graph = m_editor->nodeGraph;
+    graphCanvas()->setProperty("look", QStringLiteral("names"));
     // Well below the nodes a new project has, so that only these two are in play.
     const int separator = graph.addNode(QStringLiteral("separator"), 0, 2000);
     const int transform = graph.addNode(QStringLiteral("transform"), 640, 2080);
@@ -2874,6 +2891,7 @@ void TestUi::nothingIsCopiedForNoCard()
 {
     const QObject *taker = item(QStringLiteral("PictureTaker"));
     QVERIFY(taker);
+    graphCanvas()->setProperty("look", QStringLiteral("names"));
     QVERIFY(!m_editor->elementPictures.isWanted());
     QTest::qWait(300);
     const int taken = taker->property("taken").toInt();
@@ -2905,6 +2923,216 @@ void TestUi::thePreviewEndsAtTheFrame()
     QCOMPARE(at(frame.topLeft() + QPointF(6, 6)), QColor(Qt::red));
     QVERIFY(at(frame.topLeft() - QPointF(6, -6)) != QColor(Qt::red));
     QVERIFY(at(frame.topLeft() - QPointF(-6, 6)) != QColor(Qt::red));
+}
+
+void TestUi::aNewProjectShowsSmallPictures()
+{
+    QCOMPARE(graphCanvas()->property("look").toString(), QStringLiteral("small"));
+    const int id = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+    QVERIFY(itemsOf(cardOf(id), QStringLiteral("CardPicture")).size() == 1);
+    graphCanvas()->setProperty("look", QStringLiteral("names"));
+    QTRY_VERIFY(itemsOf(cardOf(id), QStringLiteral("CardPicture")).isEmpty());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theLookIsKeptPerProject()
+{
+    QTemporaryDir dir;
+    Project &project = m_editor->project;
+    const auto look = [this] { return graphCanvas()->property("look").toString(); };
+    const auto setLook = [this](const char *to) {
+        QMetaObject::invokeMethod(graphCanvas(), "setLook",
+                                  Q_ARG(QVariant, QString::fromLatin1(to)));
+    };
+    const auto file = [&dir](const char *name) {
+        return QUrl::fromLocalFile(dir.filePath(QString::fromLatin1(name)));
+    };
+
+    // Chosen before there is a file: saving keeps it.
+    setLook("big");
+    QVERIFY(project.save(file("a.mvproj")));
+    project.newProject();
+    QCOMPARE(look(), QStringLiteral("small"));
+    QVERIFY(project.save(file("b.mvproj")));
+    setLook("names");
+    QVERIFY(!project.isModified());
+
+    QVERIFY(project.load(file("a.mvproj")));
+    QCOMPARE(look(), QStringLiteral("big"));
+    QVERIFY(project.load(file("b.mvproj")));
+    QCOMPARE(look(), QStringLiteral("names"));
+    // Save as takes it along, and leaves the old one as it was.
+    QVERIFY(project.save(file("c.mvproj")));
+    setLook("small");
+    QVERIFY(project.load(file("b.mvproj")));
+    QCOMPARE(look(), QStringLiteral("names"));
+
+    // On this computer, which is not in the file and is still there next time.
+    QFile saved(dir.filePath(QStringLiteral("a.mvproj")));
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    QVERIFY(!saved.readAll().contains("look"));
+    open();
+    QVERIFY(m_editor->project.load(file("a.mvproj")));
+    QCOMPARE(look(), QStringLiteral("big"));
+    QVERIFY(m_editor->project.load(file("c.mvproj")));
+    QCOMPARE(look(), QStringLiteral("small"));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theLookCanBeSwitchedTwoWays()
+{
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    QObject *menu = declared(QStringLiteral("GraphMenu"));
+    QVERIFY(menu);
+    const auto ticked = [&] {
+        QStringList found;
+        for (const char *text : {"Names only", "Small pictures", "Big pictures"}) {
+            const QQuickItem *line = menuItem(menu, QString::fromLatin1(text));
+            if (line && line->property("checked").toBool())
+                found << QString::fromLatin1(text);
+        }
+        return found;
+    };
+    QCOMPARE(ticked(), QStringList{QStringLiteral("Small pictures")});
+    QMetaObject::invokeMethod(menuItem(menu, QStringLiteral("Big pictures")), "triggered");
+    QCOMPARE(canvas->property("look").toString(), QStringLiteral("big"));
+    QCOMPARE(ticked(), QStringList{QStringLiteral("Big pictures")});
+
+    QQuickItem *buttons = itemsOf(item(QStringLiteral("NodeGraphPanel")),
+                                  QStringLiteral("SegmentedButton")).value(0);
+    QVERIFY(buttons);
+    QCOMPARE(buttons->property("currentIndex").toInt(), 2);
+    const QPointF first = buttons->mapToScene(QPointF(buttons->width() / 6, buttons->height() / 2));
+    QTest::mouseClick(m_window, Qt::LeftButton, {}, first.toPoint());
+    QCOMPARE(canvas->property("look").toString(), QStringLiteral("names"));
+    QCOMPARE(ticked(), QStringList{QStringLiteral("Names only")});
+    QCOMPARE(buttons->property("currentIndex").toInt(), 0);
+    // Choosing the one that is on does not turn it off.
+    QMetaObject::invokeMethod(menuItem(menu, QStringLiteral("Names only")), "triggered");
+    QCOMPARE(ticked(), QStringList{QStringLiteral("Names only")});
+    NO_QML_WARNINGS();
+}
+
+void TestUi::switchingTheLookStaysWhereYouAre()
+{
+    waitForThePanels();
+    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    const int id = m_editor->nodeGraph.nodes().last()->nodeId();
+    lookAt(id, 1.0);
+    QQuickItem *canvas = graphCanvas();
+    const QPointF middle(canvas->width() / 2, canvas->height() / 2);
+    for (const char *look : {"big", "names", "small"}) {
+        QMetaObject::invokeMethod(canvas, "setLook", Q_ARG(QVariant, QString::fromLatin1(look)));
+        const QQuickItem *card = cardOf(id);
+        const QPointF at = card->mapToItem(canvas, QPointF(card->width() / 2, card->height() / 2));
+        QVERIFY2(QLineF(at, middle).length() < 60,
+                 qPrintable(QStringLiteral("%1: %2, %3").arg(QLatin1String(look)).arg(at.x()).arg(at.y())));
+        QCOMPARE(canvas->property("zoom").toDouble(), 1.0);
+    }
+}
+
+void TestUi::aCardInViewWantsItsPicture()
+{
+    waitForThePanels();
+    NodeGraph &graph = m_editor->nodeGraph;
+    const ElementPictures &pictures = m_editor->elementPictures;
+    const int text = graph.addNode(QStringLiteral("text"), 40, 40);
+    QVERIFY(graph.link(text, graph.outputNode()->nodeId(), QStringLiteral("visual")));
+    lookAt(text, 1.0);
+    QTRY_VERIFY(pictures.isWanted());
+
+    // Out of view.
+    QQuickItem *content = graphCanvas()->property("content").value<QQuickItem *>();
+    const qreal x = content->x();
+    content->setX(5000);
+    QVERIFY(!pictures.isWanted());
+    content->setX(x);
+    QVERIFY(pictures.isWanted());
+    // In a panel nobody sees.
+    graphCanvas()->setVisible(false);
+    QVERIFY(!pictures.isWanted());
+    graphCanvas()->setVisible(true);
+    QVERIFY(pictures.isWanted());
+
+    graphCanvas()->setProperty("look", QStringLiteral("names"));
+    QTRY_VERIFY(!pictures.isWanted());
+    graphCanvas()->setProperty("look", QStringLiteral("big"));
+    QTRY_VERIFY(pictures.isWanted());
+    // Gone, and with it all that asked for it.
+    graph.selectAll();
+    trigger("deleteNodes");
+    QCOMPARE(graph.count(), 2);
+    QTRY_VERIFY(pictures.cells().isEmpty());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theHeardRangeIsLit()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int separator = graph.addNode(QStringLiteral("separator"), 0, 0);
+    const auto lit = [this](int id) {
+        QList<int> found;
+        const QQuickItem *bars = itemsOf(cardOf(id), QStringLiteral("HeardRange")).value(0);
+        const int count = bars ? bars->property("count").toInt() : 0;
+        for (int i = 0; i < count; ++i) {
+            QVariant on;
+            QMetaObject::invokeMethod(const_cast<QQuickItem *>(bars), "isLit",
+                                      Q_RETURN_ARG(QVariant, on), Q_ARG(QVariant, i));
+            if (on.toBool())
+                found << i;
+        }
+        return found;
+    };
+    const QList<int> all = lit(graph.audioNode()->nodeId());
+    QVERIFY(all.size() >= 10);
+
+    Node *node = graph.nodeById(separator);
+    node->setProperty("minHz", 20.0);
+    node->setProperty("maxHz", 200.0);
+    const QList<int> low = lit(separator);
+    QVERIFY2(low.size() >= 3 && low.size() <= all.size() / 2,
+             qPrintable(QString::number(low.size())));
+    QCOMPARE(low.first(), 0);
+    QCOMPARE(low.last(), int(low.size()) - 1);
+
+    // Narrower than any bar is still somewhere.
+    node->setProperty("minHz", 9000.0);
+    node->setProperty("maxHz", 9100.0);
+    QCOMPARE(lit(separator).size(), 1);
+    QVERIFY(lit(separator).first() > all.size() / 2);
+    QVERIFY(itemsOf(cardOf(graph.outputNode()->nodeId()), QStringLiteral("HeardRange")).isEmpty());
+}
+
+void TestUi::aNarrowBarKeepsItsButtons()
+{
+    waitForThePanels();
+    // It fills whatever it is in, and 280 px is as narrow as the dock makes that.
+    QQuickItem *graphPanel = item(QStringLiteral("NodeGraphPanel"));
+    QQuickItem *dockPanel = graphPanel->parentItem();
+    QQuickItem holder(m_window->contentItem());
+    holder.setHeight(400);
+    graphPanel->setParentItem(&holder);
+    const auto putBack = qScopeGuard([&] { graphPanel->setParentItem(dockPanel); });
+    for (const qreal width : {280.0, 330.0, 600.0}) {
+        holder.setWidth(width);
+        QTest::qWait(20);
+        QCOMPARE(graphPanel->width(), width);
+        qreal last = 0;
+        for (const char *type : {"Button", "Label", "SegmentedButton", "IconButton"}) {
+            for (const QQuickItem *part : itemsOf(graphPanel, QString::fromLatin1(type))) {
+                if (!part->isVisible()
+                    || part->mapToItem(graphPanel, QPointF()).y() < graphPanel->height() - 60)
+                    continue;
+                const qreal left = part->mapToItem(graphPanel, QPointF()).x();
+                QVERIFY2(left >= last - 0.5,
+                         qPrintable(QStringLiteral("%1 px wide: a %2 at %3 is over something")
+                                        .arg(width).arg(QLatin1String(type)).arg(left)));
+                last = left + part->width();
+            }
+        }
+        QVERIFY2(last <= width, qPrintable(QStringLiteral("%1 > %2").arg(last).arg(width)));
+    }
 }
 
 int main(int argc, char *argv[])

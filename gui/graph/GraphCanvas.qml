@@ -26,8 +26,9 @@ Item {
 
     readonly property alias content: content
 
-    /// What the nodes are drawn as: a key of GraphLayout.looks.
-    property string look: "names"
+    /// What the nodes are drawn as: a key of GraphLayout.looks. setLook() is how the user
+    /// changes it.
+    property string look: GraphSettings.firstLook
     readonly property var metrics: GraphLayout.looks[viewport.look]
 
     property real zoom: 1
@@ -152,6 +153,26 @@ Item {
             viewport.moveBy(to.x - from.x, to.y - from.y)
         }
         viewport.moving = null
+    }
+
+    // ------------------------------------------------------------------ the look
+
+    /// Draw the nodes another way, and the same next time this project is opened.
+    ///
+    /// What was in the middle of the panel stays there: the same positions are further apart in
+    /// one look than in another.
+    function setLook(look) {
+        if (look === viewport.look || !GraphLayout.looks[look])
+            return
+        const at = viewport.toLayout(viewport.width / 2, viewport.height / 2)
+        const middle = GraphLayout.toSaved(at.x, at.y, viewport.metrics)
+        viewport.look = look
+        if (viewport.viewMoved) {
+            const now = GraphLayout.nodePos({ graphX: middle.x, graphY: middle.y },
+                                            viewport.metrics)
+            viewport.centreOn(now.x, now.y)
+        }
+        GraphSettings.rememberLook(project.filePath, look)
     }
 
     // -------------------------------------------------------------- box select
@@ -564,8 +585,15 @@ Item {
     // them off screen. All of it rather than leave the user looking at nothing.
     Connections {
         target: project
-        function onLoaded() { viewport.fit() }
+        function onLoaded() { viewport.open() }
+        // Also under another name, which takes the look along.
+        function onSaved() { GraphSettings.rememberLook(project.filePath, viewport.look) }
     }
 
-    Component.onCompleted: viewport.fit()
+    function open() {
+        viewport.look = GraphSettings.lookOf(project.filePath)
+        viewport.fit()
+    }
+
+    Component.onCompleted: viewport.open()
 }

@@ -1,4 +1,5 @@
-// One node: a small card with a typed port on each edge it uses.
+// One node: a small card with a typed port on each edge it uses. What is on it is up to the
+// look: a coloured edge and a name, or a picture beside the name or over it.
 //
 // x and y are BOUND to node.graphX/graphY and must stay bound. See the drag
 // handler below for what assigning them instead would cost.
@@ -35,6 +36,16 @@ Part {
     /// What the node puts out, as a colour. The Output puts out nothing and takes that of
     /// the picture, which is what it is given.
     readonly property color kindColor: Appearance.colors.portColor(card.outputKind)
+
+    /// Whether any of it is in the panel, and the panel is not behind another. Arithmetic, like
+    /// everything here: mapToItem would be right once and then never again.
+    readonly property bool inView: card.canvas.visible
+        && card.canvas.content.x + (card.x + card.width) * card.zoom > 0
+        && card.canvas.content.x + card.x * card.zoom < card.canvas.width
+        && card.canvas.content.y + (card.y + card.height) * card.zoom > 0
+        && card.canvas.content.y + card.y * card.zoom < card.canvas.height
+
+    readonly property bool pictured: card.look.beside > 0 || card.look.above > 0
 
     /// What the tooltip says. The type is nowhere on the card, and the name may be cut short.
     readonly property string tip: {
@@ -84,21 +95,45 @@ Part {
     Rectangle {
         id: face
 
+        // Three pixels on screen at the least: zoomed out, this colour is most of what a card
+        // that is only a name still says. Beside a picture it is a line.
+        readonly property real edge: card.pictured ? Math.max(2, 1.5 / card.zoom)
+                                                   : Math.max(4, 3 / card.zoom)
+
         anchors.fill: parent
         anchors.margins: 1
-        // Three pixels on screen at the least: zoomed out, this colour is most of what a
-        // card still says.
-        anchors.leftMargin: 1 + Math.max(4, 3 / card.zoom)
-        topRightRadius: 6
+        anchors.leftMargin: card.look.above > 0 ? 1 : 1 + card.look.beside + face.edge
+        anchors.topMargin: card.look.above > 0 ? card.height - 1 - nameLabel.strip : 1
+        topRightRadius: card.look.above > 0 ? 0 : 6
         bottomRightRadius: 6
+        bottomLeftRadius: card.look.above > 0 ? 6 : 0
         color: Theme.palette.surface
+    }
+
+    Loader {
+        active: card.pictured
+        x: 1
+        y: 1
+        width: card.look.above > 0 ? card.width - 2 : card.look.beside
+        height: card.look.above > 0
+            ? card.height - 2 - (nameLabel.strip > 0 ? nameLabel.strip + face.edge : 0)
+            : card.height - 2
+
+        sourceComponent: CardPicture {
+            node: card.node
+            inView: card.inView
+            zoom: card.zoom
+            corners: card.look.above > 0
+                ? { topLeft: 6, topRight: 6, bottomLeft: nameLabel.strip > 0 ? 0 : 6 }
+                : { topLeft: 6, topRight: 0, bottomLeft: 6 }
+        }
     }
 
     Icon {
         id: glyph
 
         // Too small to be told apart is only in the way of the name.
-        visible: glyph.size * card.zoom >= 8
+        visible: !card.pictured && glyph.size * card.zoom >= 8
         anchors { left: face.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
         size: 14
         name: card.node ? NodeTypes.icon(card.node.typeId) : ""
@@ -111,11 +146,19 @@ Part {
         // Never under 8.5 px on screen. It gets fewer words in rather than words nobody can
         // read, down to where the card is lower than one line of them.
         readonly property int size: Math.max(11, Math.ceil(8.5 / card.zoom))
+        /// Under a picture: how much of the card is the name's. It takes from the picture what
+        /// it needs, up to where the picture would be the smaller part.
+        readonly property real strip: {
+            const height = Math.max(card.look.height - card.look.above - 4, nameLabel.size * 1.35)
+            return card.look.above > 0 && height <= card.look.height * 0.45 ? height : 0
+        }
 
-        visible: nameLabel.size <= card.look.height
+        visible: card.look.above > 0 ? nameLabel.strip > 0 : nameLabel.size <= card.look.height
         anchors { left: glyph.visible ? glyph.right : face.left; leftMargin: glyph.visible ? 6 : 4
-                  right: hiddenMark.visible ? hiddenMark.left : face.right; rightMargin: 4
-                  verticalCenter: parent.verticalCenter }
+                  right: hiddenMark.visible && !card.pictured ? hiddenMark.left : face.right
+                  rightMargin: 4
+                  verticalCenter: face.verticalCenter }
+        horizontalAlignment: card.look.above > 0 ? Text.AlignHCenter : Text.AlignLeft
         text: card.node ? card.node.name : ""
         textStyle: card.hidden ? "secondary" : "body"
         font.pixelSize: nameLabel.size
@@ -125,7 +168,7 @@ Part {
         // Set tight, or two lines are taller than the card and end up behind its ports.
         lineHeightMode: Text.FixedHeight
         lineHeight: nameLabel.size * 1.08
-        maximumLineCount: nameLabel.lineHeight * 2 <= card.look.height - 2 ? 2 : 1
+        maximumLineCount: nameLabel.lineHeight * 2 <= face.height ? 2 : 1
         wrapMode: nameLabel.maximumLineCount > 1 ? Text.Wrap : Text.NoWrap
         elide: Text.ElideRight
     }
@@ -134,10 +177,14 @@ Part {
         id: hiddenMark
 
         visible: card.hidden
-        anchors { right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter }
+        // On the picture, which is dimmed for the same reason, or else at the end of the name.
+        x: card.look.beside > 0 ? 1 + (card.look.beside - width) / 2
+         : card.look.above > 0 ? (card.width - width) / 2
+         : card.width - width - 5
+        y: ((card.look.above > 0 ? card.height - nameLabel.strip : card.height) - height) / 2
         name: "eye-off"
         size: Math.min(card.look.height * 0.6, Math.max(12, 9 / card.zoom))
-        color: Theme.palette.textTertiary
+        color: card.pictured ? Theme.palette.text : Theme.palette.textTertiary
     }
 
     // Selection is a RING, never a fill: `accent` is a near neighbour of portVisual, and an

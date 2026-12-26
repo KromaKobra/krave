@@ -12,6 +12,11 @@ Colors {
     /// An edge that has to be noticed: a hovered field, a hovered node, a dialog.
     property color borderStrong: border
 
+    /// Under the picture on a card: somewhere between black and white, so that neither of them
+    /// is lost on it.
+    property color checkerLight: "#5b5f76"
+    property color checkerDark: "#4c5065"
+
     // Connection types are colour-coded and the colour IS the type: a port, an edge and
     // a rubber band for the same kind of data are the same hue.
     //

@@ -69,6 +69,7 @@ Item {
             property point openedAt: Qt.point(0, 0)
 
             commands: root.commands
+            canvas: canvas
             onAddRequested: typeId => root.addNodeAt(typeId, backgroundMenu.openedAt)
         }
     }
@@ -100,17 +101,48 @@ Item {
             }
         }
 
+        // As much of this as there is room for. How far in it is zoomed is worth more than how
+        // many nodes there are.
         Row {
+            id: facts
+
+            readonly property real room: buttons.x - addButton.x - addButton.width
+                                         - Theme.metrics.spacing * 2
+
+            anchors { right: buttons.left; rightMargin: Theme.metrics.spacing
+                      verticalCenter: parent.verticalCenter }
+
+            Label {
+                visible: facts.room >= implicitWidth + zoomLabel.implicitWidth
+                text: qsTr("%1 nodes · ").arg(nodeGraph.count)
+                textStyle: "hint"
+            }
+            Label {
+                id: zoomLabel
+
+                visible: facts.room >= implicitWidth
+                text: qsTr("%1%").arg(Math.round(canvas.zoom * 100))
+                textStyle: "hint"
+            }
+        }
+
+        Row {
+            id: buttons
+
             anchors { right: parent.right; rightMargin: Theme.metrics.spacing
                       verticalCenter: parent.verticalCenter }
             spacing: Theme.metrics.spacingSmall
 
-            Label {
+            SegmentedButton {
+                width: 84
                 anchors.verticalCenter: parent.verticalCenter
-                rightPadding: Theme.metrics.spacingSmall
-                text: qsTr("%1 nodes · %2%").arg(nodeGraph.count)
-                                             .arg(Math.round(canvas.zoom * 100))
-                textStyle: "hint"
+                value: canvas.look
+                model: [
+                    { text: "", icon: "look-names", value: "names", tip: qsTr("Names only") },
+                    { text: "", icon: "look-small", value: "small", tip: qsTr("Small pictures") },
+                    { text: "", icon: "look-big", value: "big", tip: qsTr("Big pictures") }
+                ]
+                onEdited: value => canvas.setLook(value)
             }
             IconButton {
                 iconName: "nodes"

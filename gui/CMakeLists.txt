@@ -42,11 +42,13 @@ qt_add_qml_module(krave_gui
         controls/Tag.qml
         controls/VolumeRange.qml
         controls/WaveformStrip.qml
+        graph/CardPicture.qml
         graph/DriveLine.qml
         graph/EdgeLink.qml
         graph/GraphCanvas.qml
         graph/GraphGrid.qml
         graph/GraphMenu.qml
+        graph/HeardRange.qml
         graph/NodeCard.qml
         graph/OverviewMap.qml
         graph/PortDot.qml
@@ -90,6 +92,12 @@ qt_add_qml_module(krave_gui
         theme/KraveLook.qml
         theme/KraveTheme.qml
     RESOURCES ${gui_assets}
+)
+
+qt_add_shaders(krave_gui "gui_shaders"
+    PREFIX "/qt/qml/krave"
+    FILES
+        graph/shaders/card_picture.frag
 )
 
 target_link_libraries(krave_gui PUBLIC

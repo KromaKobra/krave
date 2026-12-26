@@ -89,7 +89,9 @@ public:
 
 Q_SIGNALS:
     void changed();
-    /// Cards came into view or went out of it.
+    /// Cards came into view or went out of it. Never from inside want(): cards come and go
+    /// while the graph is between two states, with lists of what is drawn that still have
+    /// nodes in them that were deleted, and whoever hears this is going to read those.
     void wantedChanged();
 
 private:
@@ -117,6 +119,9 @@ private:
     Needs needsOf(const Node *node) const;
 
     void rewired();
+    /// Once the graph is whole again: tell of what has changed since.
+    void settleSoon();
+    void settle();
     /// Bring every card in view up to date with the copies there are.
     bool refresh(bool moving);
 
@@ -125,6 +130,8 @@ private:
     QHash<int, int> m_wanted;
     QHash<std::pair<bool, int>, QImage> m_copies;
     std::shared_ptr<Shelf> m_shelf;
+    bool m_settling = false;
+    bool m_wantedChanged = false;
     int m_ticket = 0;
     int m_revision = 0;
     int m_stamps = 0;
@@ -140,7 +147,7 @@ QRect drawnBox(const QImage &element);
 
 /// What a card shows of a canvas of this size, to have `drawn` in the middle with a little
 /// room around it. In the shape of a card, and never so close that a small thing looks large.
-QRect framed(const QRect &drawn, QSize canvas, qreal room = 1.12);
+QRect framed(const QRect &drawn, QSize canvas);
 
 /// The box to go on with while a track is playing: out at once, back in only when most of it
 /// has become empty.

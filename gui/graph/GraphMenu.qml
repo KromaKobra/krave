@@ -10,6 +10,8 @@ Menu {
     id: menu
 
     required property Commands commands
+    /// The graph this is the menu of.
+    required property GraphCanvas canvas
 
     /// Add a node where the menu was opened.
     signal addRequested(string typeId)
@@ -23,10 +25,24 @@ Menu {
         onTriggered: GraphSettings[setting] = !GraphSettings[setting]
     }
 
+    // One of the looks, ticked when it is the one in use. Not `checkable`: that would let a
+    // click take the tick off again, and there is always one.
+    component LookItem: MenuItem {
+        required property string look
+
+        checked: menu.canvas.look === look
+        onTriggered: menu.canvas.setLook(look)
+    }
+
     AddNodeMenu {
         title: qsTr("Add node")
         onPicked: typeId => menu.addRequested(typeId)
     }
+    MenuSeparator { }
+    MenuItem { text: qsTr("Node look"); enabled: false }
+    LookItem { text: qsTr("Names only"); look: "names" }
+    LookItem { text: qsTr("Small pictures"); look: "small" }
+    LookItem { text: qsTr("Big pictures"); look: "big" }
     MenuSeparator { }
     SettingItem { text: qsTr("Snap to grid"); setting: "snap" }
     SettingItem { text: qsTr("Squared pipes"); setting: "squaredPipes" }

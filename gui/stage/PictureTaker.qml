@@ -37,7 +37,8 @@ Item {
     }
 
     function take() {
-        if (taker.busy || exportController.exporting || !elementPictures.wanted)
+        if (taker.busy || exportController.exporting || !elementPictures.wanted
+                || taker.Window.visibility === Window.Hidden)
             return
         const cells = elementPictures.cells()
         if (cells.length === 0)
@@ -108,6 +109,7 @@ Item {
         taker.busy = false
         taker.kick()
     }
+    Window.onVisibilityChanged: taker.kick()
 
     // What is not connected to the Output, which the preview therefore does not have.
     VisualizerCanvas {

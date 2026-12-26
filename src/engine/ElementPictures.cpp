@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace mv {
 
@@ -69,17 +70,29 @@ QRect pictures::drawnBox(const QImage &element)
     return {QPoint(left, top), QPoint(right, bottom)};
 }
 
-QRect pictures::framed(const QRect &drawn, QSize canvas, qreal room)
+QRect pictures::framed(const QRect &drawn, QSize canvas)
 {
     const qreal shape = qreal(ElementPictures::kCardPicture.width())
         / ElementPictures::kCardPicture.height();
     const QRectF box = drawn.isEmpty() ? QRectF(QPointF(0, 0), canvas) : QRectF(drawn);
+    constexpr qreal room = 1.12;
     constexpr qreal closest = 1.0 / 8.0;
-    qreal width = std::max(box.width() * room, canvas.width() * closest);
-    qreal height = std::max(box.height() * room, canvas.height() * closest);
+    // Room up to the edge of the canvas and no further.
+    const auto wide = [](qreal drawn, qreal all) {
+        return std::min(std::max(drawn * room, all * closest), std::max(drawn, all));
+    };
+    qreal width = wide(box.width(), canvas.width());
+    qreal height = wide(box.height(), canvas.height());
     width = std::max(width, height * shape);
     height = width / shape;
-    return QRectF(box.center().x() - width / 2, box.center().y() - height / 2, width, height)
+    // In the middle, unless that would show what is past an edge. When it has to be shown,
+    // because the canvas is of another shape, as much of it on both sides.
+    const auto start = [](qreal middle, qreal length, qreal all) {
+        return length >= all ? (all - length) / 2
+                             : std::clamp(middle - length / 2, 0.0, all - length);
+    };
+    return QRectF(start(box.center().x(), width, canvas.width()),
+                  start(box.center().y(), height, canvas.height()), width, height)
         .toRect();
 }
 
@@ -178,7 +191,8 @@ struct ElementPictures::Shelf
     QHash<int, Card> cards;
 };
 
-/// "image://elements/<node>/<stamp>", and "image://elements/checker" for what is under them.
+/// "image://elements/<node>/<stamp>". The stamp is only there to make it another address when
+/// it is another picture.
 class ElementProvider : public QQuickImageProvider
 {
 public:
@@ -190,8 +204,7 @@ public:
 
     QImage requestImage(const QString &id, QSize *size, const QSize &) override
     {
-        const QImage image = id == QLatin1String("checker")
-            ? checker() : cardOf(id.section(QLatin1Char('/'), 0, 0).toInt());
+        const QImage image = cardOf(id.section(QLatin1Char('/'), 0, 0).toInt());
         if (size)
             *size = image.size();
         return image;
@@ -208,21 +221,6 @@ private:
         // Deleted since it was asked for. Empty and not null, which QML would warn about.
         return pictures::compose(card.layers, card.ground, card.box,
                                  ElementPictures::kCardPicture);
-    }
-
-    /// Two squares of four, in white, for the theme to tint.
-    static QImage checker()
-    {
-        constexpr int square = 4;
-        QImage tile(square * 2, square * 2, QImage::Format_ARGB32_Premultiplied);
-        tile.fill(Qt::transparent);
-        for (int y = 0; y < tile.height(); ++y) {
-            for (int x = 0; x < tile.width(); ++x) {
-                if ((x / square + y / square) % 2 == 0)
-                    tile.setPixel(x, y, qRgba(255, 255, 255, 255));
-            }
-        }
-        return tile;
     }
 
     std::shared_ptr<ElementPictures::Shelf> m_shelf;
@@ -255,7 +253,31 @@ void ElementPictures::want(int nodeId, bool on)
     const int now = cards;
     if (now == 0)
         m_wanted.remove(nodeId);
-    if ((before > 0) != (now > 0))
+    if ((before > 0) != (now > 0)) {
+        m_wantedChanged = true;
+        settleSoon();
+    }
+}
+
+void ElementPictures::settleSoon()
+{
+    if (m_settling)
+        return;
+    m_settling = true;
+    QMetaObject::invokeMethod(this, &ElementPictures::settle, Qt::QueuedConnection);
+}
+
+void ElementPictures::settle()
+{
+    m_settling = false;
+    {
+        const QMutexLocker lock(&m_shelf->mutex);
+        for (auto it = m_shelf->cards.begin(); it != m_shelf->cards.end();)
+            it = m_graph->nodeById(it.key()) ? std::next(it) : m_shelf->cards.erase(it);
+    }
+    // For the ones that have nothing to show any more. The rest wait for the next sheet.
+    refresh(false);
+    if (std::exchange(m_wantedChanged, false))
         Q_EMIT wantedChanged();
 }
 
@@ -320,15 +342,11 @@ int ElementPictures::columns(int count) const
 
 void ElementPictures::rewired()
 {
+    // One of the two lists is rebuilt and the other may not be yet. Enough to know that no
+    // copy is of what it says any more.
     ++m_ticket;
     m_copies.clear();
-    {
-        const QMutexLocker lock(&m_shelf->mutex);
-        for (auto it = m_shelf->cards.begin(); it != m_shelf->cards.end();)
-            it = m_graph->nodeById(it.key()) ? std::next(it) : m_shelf->cards.erase(it);
-    }
-    // For the ones that have nothing to show any more. The rest wait for the next sheet.
-    refresh(false);
+    settleSoon();
 }
 
 bool ElementPictures::store(const QImage &sheet, const QVariantList &cells, int ticket,
@@ -385,8 +403,7 @@ bool ElementPictures::refresh(bool moving)
             next.drawn |= whole ? layer.rect() : pictures::drawnBox(layer);
         if (moving && !last.layers.isEmpty() && last.layers.first().size() == canvas)
             next.drawn = pictures::steadyBox(last.drawn, next.drawn);
-        next.box = whole ? pictures::framed(next.drawn, canvas, 1)
-                         : pictures::framed(next.drawn, canvas);
+        next.box = pictures::framed(next.drawn, canvas);
         next.stamp = ++m_stamps;
         m_shelf->cards.insert(it.key(), next);
         any = true;

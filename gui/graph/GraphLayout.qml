@@ -36,11 +36,14 @@ import QtQuick
 // centred on the BOTTOM edge. Downstream is down.
 QtObject {
     /// Card size, and how far apart Arrange puts two cards. The steps are whole numbers of
-    /// `square`, so that an arranged graph sits on the squares in every look.
+    /// `snapStep`, so that a node moved in an arranged graph can line up with the rest again.
+    ///
+    /// `beside` is how wide the picture is to the left of the name, and `above` how high it is
+    /// over it. Neither: the card is only a name.
     readonly property var looks: ({
-        names: { width: 112, height: 28, column: 128, row: 64 },
-        small: { width: 138, height: 34, column: 160, row: 64 },
-        big: { width: 104, height: 80, column: 128, row: 112 }
+        names: { width: 112, height: 28, column: 128, row: 64, beside: 0, above: 0 },
+        small: { width: 138, height: 34, column: 160, row: 64, beside: 56, above: 0 },
+        big: { width: 104, height: 80, column: 128, row: 112, beside: 0, above: 58 }
     })
 
     /// A square of the background, and the steps that cards snap to: four in a square.
