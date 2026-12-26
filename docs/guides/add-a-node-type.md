@@ -191,7 +191,7 @@ writable property has a row**, and that each row edits the node and can be reset
 ## Also worth doing
 
 - **An example project.** Both commits updated
-  `examples/SyrexAttemptv3-lightweight.mvproj`. `everyExampleProjectLoads` then covers it.
+  what is now `examples/arc-bars.krv`. `everyExampleProjectLoads` then covers it.
 
 ---
 

@@ -42,7 +42,7 @@ void TestSession::roundTrip()
 
     {
         Session session(path);
-        session.setLastProject(QStringLiteral("/projects/skyline.mvproj"));
+        session.setLastProject(QStringLiteral("/projects/skyline.krv"));
         session.setLastAudio(QStringLiteral("/music/track.mp3"));
         session.setVolume(0.35);
         session.flush();
@@ -52,7 +52,7 @@ void TestSession::roundTrip()
 
     Session restored(path);
     restored.load();
-    QCOMPARE(restored.lastProject(), QStringLiteral("/projects/skyline.mvproj"));
+    QCOMPARE(restored.lastProject(), QStringLiteral("/projects/skyline.krv"));
     QCOMPARE(restored.lastAudio(), QStringLiteral("/music/track.mp3"));
     QCOMPARE(restored.volume(), 0.35);
 }
@@ -92,7 +92,7 @@ void TestSession::unknownVersionIsIgnored()
 
     QJsonObject root;
     root.insert(QStringLiteral("version"), Session::kFormatVersion + 1);
-    root.insert(QStringLiteral("lastProject"), QStringLiteral("/projects/future.mvproj"));
+    root.insert(QStringLiteral("lastProject"), QStringLiteral("/projects/future.krv"));
     root.insert(QStringLiteral("volume"), 0.2);
     QVERIFY(writeRaw(path, QJsonDocument(root).toJson()));
 

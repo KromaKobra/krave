@@ -68,7 +68,7 @@ The reference tier. Exhaustive, and the place to look up an exact value.
 | [dsp-pipeline](4-code/dsp-pipeline.md) | The exact order of operations in `SpectrumAnalyzer` |
 | [graph-rules](4-code/graph-rules.md) | The port table, `canLink`, cycle detection, the deletion cascade |
 | [render-list](4-code/render-list.md) | The flatten algorithm, step by step |
-| [project-format](4-code/project-format.md) | `.mvproj` v4 schema, `session.json`, migration |
+| [project-format](4-code/project-format.md) | `.krv` v4 schema, `session.json`, migration |
 | [export-pipeline](4-code/export-pipeline.md) | `QQuickRenderControl`, `QRhiTexture`, ffmpeg arguments, backpressure |
 | [qml-kit](4-code/qml-kit.md) | Quilt, the theme, the property rows, the commands and the 5 singletons |
 | [shaders](4-code/shaders.md) | The canvas's 4 `.frag` files, mathematically, and the editor's 3 |

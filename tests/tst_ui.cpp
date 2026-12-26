@@ -96,7 +96,7 @@ QList<QQuickItem *> rowsIn(QQuickItem *inspector)
 
 /// Properties of a node that deliberately have no row. Everything else that can be
 /// written must have one, so a property added in Node.h and forgotten in the QML fails
-/// here instead of being editable only by hand in the .mvproj.
+/// here instead of being editable only by hand in the .krv.
 const QSet<QString> withoutARow{
     // Set by dragging the card.
     QStringLiteral("graphX"), QStringLiteral("graphY"),
@@ -234,6 +234,7 @@ private Q_SLOTS:
     void dontSaveGoesOn();
     void saveSavesAndGoesOn();
     void savingAProjectWithNoFileAsksWhere();
+    void projectsCalledMvprojCanStillBeOpened();
     void aSaveThatFailsLeavesTheProject();
 
     void closedPanelsCanBeBroughtBack();
@@ -787,7 +788,7 @@ void TestUi::severalSelectedShowsNoSettings()
 void TestUi::everyExampleOpensInTheEditor()
 {
     const QDir examples(QStringLiteral(MV_EXAMPLES_DIR));
-    const QStringList files = examples.entryList({QStringLiteral("*.mvproj")}, QDir::Files);
+    const QStringList files = examples.entryList({QStringLiteral("*.krv")}, QDir::Files);
     QVERIFY(!files.isEmpty());
     for (const QString &file : files) {
         // Opened while the last one's node is still in the inspector.
@@ -1228,7 +1229,7 @@ void TestUi::pipesAndLinksMeetTheirPorts()
 {
     // Pipes are drawn from numbers and ports by the cards, in two places. Neither knows about
     // the other, so every look and every zoom level has to agree by itself.
-    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    loadExample(QStringLiteral("syrex-visualizer.krv"));
     QQuickItem *canvas = graphCanvas();
     const auto centre = [](QQuickItem *one) {
         return one->mapToScene(one->boundingRect().center());
@@ -1282,7 +1283,7 @@ void TestUi::pipesAndLinksMeetTheirPorts()
 void TestUi::looksAndZoomLeaveTheProjectAlone()
 {
     const QDir examples(QStringLiteral(MV_EXAMPLES_DIR));
-    const QStringList files = examples.entryList({QStringLiteral("*.mvproj")}, QDir::Files);
+    const QStringList files = examples.entryList({QStringLiteral("*.krv")}, QDir::Files);
     QVERIFY(!files.isEmpty());
     QQuickItem *canvas = graphCanvas();
     for (const QString &file : files) {
@@ -1321,7 +1322,7 @@ void TestUi::openingAProjectFitsIt()
     // The one that is there when the editor starts, before there was any size to fit it to.
     waitForThePanels();
     QCOMPARE(outside(), QString());
-    for (const QString &file : examples.entryList({QStringLiteral("*.mvproj")}, QDir::Files)) {
+    for (const QString &file : examples.entryList({QStringLiteral("*.krv")}, QDir::Files)) {
         // Whatever the view was left at.
         wheel(canvas->mapToScene(QPointF(50, 50)), {0, 360}, Qt::ControlModifier);
         loadExample(file);
@@ -1869,7 +1870,7 @@ void TestUi::squaredPipesGoStraightDownIntoTheirPorts()
 
     // And on screen, without a word of complaint from the renderer.
     graphSingleton("GraphSettings")->setProperty("squaredPipes", true);
-    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    loadExample(QStringLiteral("syrex-visualizer.krv"));
     const auto pipes = itemsOf(graphCanvas(), QStringLiteral("EdgeLink"));
     QVERIFY(!pipes.isEmpty());
     NO_QML_WARNINGS();
@@ -2028,7 +2029,7 @@ void TestUi::fAndOneAreKeys()
 
 void TestUi::theMapShowsOnlyWhenSomethingIsOutOfView()
 {
-    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    loadExample(QStringLiteral("syrex-visualizer.krv"));
     waitForThePanels();
     QQuickItem *canvas = graphCanvas();
     QQuickItem *map = item(QStringLiteral("OverviewMap"));
@@ -2060,7 +2061,7 @@ void TestUi::theMapShowsOnlyWhenSomethingIsOutOfView()
 
 void TestUi::theMapMovesTheView()
 {
-    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    loadExample(QStringLiteral("syrex-visualizer.krv"));
     waitForThePanels();
     NodeGraph &graph = m_editor->nodeGraph;
     QQuickItem *canvas = graphCanvas();
@@ -2187,7 +2188,7 @@ void TestUi::dontSaveGoesOn()
 void TestUi::saveSavesAndGoesOn()
 {
     QTemporaryDir dir;
-    const QUrl file = QUrl::fromLocalFile(dir.filePath(QStringLiteral("mine.mvproj")));
+    const QUrl file = QUrl::fromLocalFile(dir.filePath(QStringLiteral("mine.krv")));
     QVERIFY(m_editor->project.save(file));
     const int text = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
 
@@ -2214,7 +2215,7 @@ void TestUi::savingAProjectWithNoFileAsksWhere()
     QObject *files = nullptr;
     const auto objects = m_window->findChildren<QObject *>();
     for (QObject *object : objects) {
-        if (object->property("defaultSuffix").toString() == QLatin1String("mvproj"))
+        if (object->property("defaultSuffix").toString() == QLatin1String("krv"))
             files = object;
     }
     QVERIFY(files);
@@ -2227,7 +2228,7 @@ void TestUi::savingAProjectWithNoFileAsksWhere()
         QMetaObject::invokeMethod(files, "close");
     };
     QTemporaryDir dir;
-    const QString path = dir.filePath(QStringLiteral("mine.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("mine.krv"));
     const int text = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
 
     // Backing out of that one backs out of the whole thing.
@@ -2251,17 +2252,46 @@ void TestUi::savingAProjectWithNoFileAsksWhere()
     answer("save");
     QTRY_VERIFY(files->property("visible").toBool());
     QVERIFY(m_editor->nodeGraph.nodeById(another));
-    pick(dir.filePath(QStringLiteral("b.mvproj")));
+    pick(dir.filePath(QStringLiteral("b.krv")));
     QTRY_VERIFY(!m_editor->nodeGraph.nodeById(another));
-    QVERIFY(QFile::exists(dir.filePath(QStringLiteral("b.mvproj"))));
+    QVERIFY(QFile::exists(dir.filePath(QStringLiteral("b.krv"))));
     QVERIFY(!m_editor->project.isModified());
+}
+
+void TestUi::projectsCalledMvprojCanStillBeOpened()
+{
+    // What a .krv was called before. The dialog is what decides: load() takes any name.
+    QStringList open;
+    QStringList save;
+    const auto objects = m_window->findChildren<QObject *>();
+    for (QObject *object : objects) {
+        const QString title = object->property("title").toString();
+        if (title == QLatin1String("Open visualizer project"))
+            open = object->property("nameFilters").toStringList();
+        else if (title == QLatin1String("Save visualizer project"))
+            save = object->property("nameFilters").toStringList();
+    }
+    QCOMPARE(open.size(), 1);
+    QVERIFY2(open.first().contains(QLatin1String("*.krv ")), qPrintable(open.first()));
+    QVERIFY2(open.first().contains(QLatin1String("*.mvproj ")), qPrintable(open.first()));
+    QCOMPARE(save, QStringList{QStringLiteral("Visualizer projects (*.krv)")});
+
+    // And a save writes it back where it was, rather than leaving a second one beside it.
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("old.mvproj"));
+    QVERIFY(m_editor->project.save(QUrl::fromLocalFile(path)));
+    QVERIFY(m_editor->project.load(QUrl::fromLocalFile(path)));
+    m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
+    trigger("save");
+    QVERIFY(!m_editor->project.isModified());
+    QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList{QStringLiteral("old.mvproj")});
 }
 
 void TestUi::aSaveThatFailsLeavesTheProject()
 {
     QTemporaryDir dir;
     QVERIFY(m_editor->project.save(
-        QUrl::fromLocalFile(dir.filePath(QStringLiteral("mine.mvproj")))));
+        QUrl::fromLocalFile(dir.filePath(QStringLiteral("mine.krv")))));
     const int text = m_editor->nodeGraph.addNode(QStringLiteral("text"), 0, 0);
     QVERIFY(dir.remove());
 
@@ -2314,7 +2344,7 @@ void TestUi::theCanvasSurvivesBeingPoppedOut()
 {
     // The blur node is the one with textures and shaders of its own, which do not move
     // between windows by themselves.
-    const QString example = QStringLiteral(MV_EXAMPLES_DIR "/SyrexAttemptv3-lightweight.mvproj");
+    const QString example = QStringLiteral(MV_EXAMPLES_DIR "/arc-bars.krv");
     QVERIFY(m_editor->project.load(QUrl::fromLocalFile(example)));
     // Its picture is not in the repository, and would be asked for again for the cards.
     for (Node *node : m_editor->nodeGraph.nodes()) {
@@ -2454,7 +2484,7 @@ void TestUi::aLinkMovesThePictureWithoutTouchingTheProject()
     drive->setProperty("fallMs", 300.0);
 
     QTemporaryDir dir;
-    QVERIFY(m_editor->project.save(QUrl::fromLocalFile(dir.filePath(QStringLiteral("a.mvproj")))));
+    QVERIFY(m_editor->project.save(QUrl::fromLocalFile(dir.filePath(QStringLiteral("a.krv")))));
     QVERIFY(!m_editor->project.property("modified").toBool());
 
     engine.stop();
@@ -3041,31 +3071,31 @@ void TestUi::theLookIsKeptPerProject()
 
     // Chosen before there is a file: saving keeps it.
     setLook("big");
-    QVERIFY(project.save(file("a.mvproj")));
+    QVERIFY(project.save(file("a.krv")));
     project.newProject();
     QCOMPARE(look(), QStringLiteral("small"));
-    QVERIFY(project.save(file("b.mvproj")));
+    QVERIFY(project.save(file("b.krv")));
     setLook("names");
     QVERIFY(!project.isModified());
 
-    QVERIFY(project.load(file("a.mvproj")));
+    QVERIFY(project.load(file("a.krv")));
     QCOMPARE(look(), QStringLiteral("big"));
-    QVERIFY(project.load(file("b.mvproj")));
+    QVERIFY(project.load(file("b.krv")));
     QCOMPARE(look(), QStringLiteral("names"));
     // Save as takes it along, and leaves the old one as it was.
-    QVERIFY(project.save(file("c.mvproj")));
+    QVERIFY(project.save(file("c.krv")));
     setLook("small");
-    QVERIFY(project.load(file("b.mvproj")));
+    QVERIFY(project.load(file("b.krv")));
     QCOMPARE(look(), QStringLiteral("names"));
 
     // On this computer, which is not in the file and is still there next time.
-    QFile saved(dir.filePath(QStringLiteral("a.mvproj")));
+    QFile saved(dir.filePath(QStringLiteral("a.krv")));
     QVERIFY(saved.open(QIODevice::ReadOnly));
     QVERIFY(!saved.readAll().contains("look"));
     open();
-    QVERIFY(m_editor->project.load(file("a.mvproj")));
+    QVERIFY(m_editor->project.load(file("a.krv")));
     QCOMPARE(look(), QStringLiteral("big"));
-    QVERIFY(m_editor->project.load(file("c.mvproj")));
+    QVERIFY(m_editor->project.load(file("c.krv")));
     QCOMPARE(look(), QStringLiteral("small"));
     NO_QML_WARNINGS();
 }
@@ -3108,7 +3138,7 @@ void TestUi::theLookCanBeSwitchedTwoWays()
 void TestUi::switchingTheLookStaysWhereYouAre()
 {
     waitForThePanels();
-    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    loadExample(QStringLiteral("syrex-visualizer.krv"));
     const int id = m_editor->nodeGraph.nodes().last()->nodeId();
     lookAt(id, 1.0);
     QQuickItem *canvas = graphCanvas();
@@ -3412,7 +3442,7 @@ void TestUi::marksSurviveADeletedNode()
 
     // All of them at once, for others.
     graph.selectAll();
-    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    loadExample(QStringLiteral("syrex-visualizer.krv"));
     QTRY_COMPARE(outlines(), 0);
     graph.selectAll();
     QTRY_VERIFY(outlines() > 0);
@@ -3576,7 +3606,7 @@ QStringList TestUi::namesUnderTheClick() const
 void TestUi::aClickReachesEachElementInTurn()
 {
     NEEDS_A_DISPLAY();
-    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    loadExample(QStringLiteral("syrex-visualizer.krv"));
     waitForThePanels();
     const NodeGraph &graph = m_editor->nodeGraph;
     // Down on the hill, at the left of it: three spectrums draw it, over the picture.

@@ -167,7 +167,7 @@ Nothing but the cards of unconnected nodes is made from it.
 
 ## A worked example
 
-`examples/SyrexAttemptv3-lightweight.mvproj` — 12 nodes, 9 edges:
+`examples/arc-bars.krv` — 12 nodes, 9 edges:
 
 ```
 ids present: 1 2 3 4 5 6 7 _ 9 10 11 12 13      ← id 8 is absent

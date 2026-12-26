@@ -8,7 +8,7 @@ namespace mv {
 
 /// What the editor was doing last time, so a relaunch picks it back up.
 ///
-/// Deliberately separate from Project. A .mvproj is a portable template and
+/// Deliberately separate from Project. A .krv is a portable template and
 /// stores no audio path (see Project's header comment); the track, and where the
 /// volume was left, belong to this machine's session rather than to the document.
 ///

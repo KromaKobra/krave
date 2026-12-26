@@ -73,7 +73,7 @@ broken. The ones that fail *silently* are marked.
   undos to reverse. *Silent.* → [ADR-0027](docs/decisions/0027-undo-remembers-the-project.md)
 - **All geometry is normalized 0..1**, never pixels — preview and 4K export must agree.
   → [ADR-0019](docs/decisions/0019-normalized-geometry.md)
-- **`.mvproj` must never contain an audio path.** It is a portable template; `session.json`
+- **`.krv` must never contain an audio path.** It is a portable template; `session.json`
   holds machine state. → [ADR-0017](docs/decisions/0017-no-audio-path-in-project.md)
 - **Every new `.qml` must be listed in `gui/CMakeLists.txt`** (`gui/canvas/CMakeLists.txt`
   for a layer view). All 73 are listed explicitly; there is no glob.

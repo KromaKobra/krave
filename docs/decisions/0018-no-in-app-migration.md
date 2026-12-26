@@ -68,7 +68,7 @@ Because it does structurally what the app no longer can, it duplicates knowledge
 It drops particle layers loudly, and refuses to guess at background images — "a judgement
 call rather than a mechanical rewrite".
 
-`everyExampleProjectLoads` is the cheap guard on all of it: every bundled `.mvproj` must
+`everyExampleProjectLoads` is the cheap guard on all of it: every bundled `.krv` must
 open with a non-empty render list.
 
 ## Revisiting it

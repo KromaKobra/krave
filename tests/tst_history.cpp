@@ -54,7 +54,7 @@ struct Editing : Fixture
         project.save(file());
         project.load(file());
     }
-    QUrl file() const { return QUrl::fromLocalFile(dir.filePath(QStringLiteral("p.mvproj"))); }
+    QUrl file() const { return QUrl::fromLocalFile(dir.filePath(QStringLiteral("p.krv"))); }
 
     void moveTo(double x) { node(spectrum)->setProperty("graphX", x); }
     double x() const { return node(spectrum)->property("graphX").toDouble(); }

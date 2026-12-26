@@ -15,7 +15,7 @@ graph TB
     node["<b>Node</b> + 10 subclasses<br/>properties, and one input<br/>SLOT per port"]
     graph["<b>NodeGraph</b><br/>the document: an UNORDERED set<br/>of nodes. Validation, cascade."]
     rl["<b>RenderList</b><br/>derived draw order"]
-    proj["<b>Project</b><br/>.mvproj save/load<br/>via QMetaObject walk"]
+    proj["<b>Project</b><br/>.krv save/load<br/>via QMetaObject walk"]
     snap["<b>Snapshot</b><br/>the graph as plain data"]
     hist["<b>History</b><br/>undo and redo"]
     sess["<b>Session</b><br/>session.json<br/>last project, track, volume"]
@@ -182,7 +182,7 @@ cyclic in-memory graph.
 
 ## Two files, two jobs
 
-`.mvproj` is a portable **template** and stores no audio path; `session.json` remembers
+`.krv` is a portable **template** and stores no audio path; `session.json` remembers
 the track, the last project and the volume for *this machine*. That split is what keeps a
 project shareable.
 → [ADR-0017](../decisions/0017-no-audio-path-in-project.md)

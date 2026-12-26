@@ -36,7 +36,7 @@ longer live — "load-bearing now that ids are never reused: without it a delete
 envelope would linger forever". Because ids never collide, an analyzer surviving one extra
 frame is harmless.
 
-Visible evidence: `examples/SyrexAttemptv3-lightweight.mvproj` contains node ids 1–7 and
+Visible evidence: `examples/arc-bars.krv` contains node ids 1–7 and
 9–13. **Id 8 is simply gone**, and the file round-trips that way.
 
 **Undo brings a node back under its old id, and that is not reuse**: it is the same node. What

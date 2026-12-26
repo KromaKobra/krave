@@ -68,7 +68,7 @@ All three concern rendered pixels. The one test that looks at any,
 
 | # | Decision | Pinned by |
 |---|---|---|
-| [0017](0017-no-audio-path-in-project.md) | A `.mvproj` stores no audio path; `session.json` does | `projectFileContainsNoAudioPath` |
+| [0017](0017-no-audio-path-in-project.md) | A `.krv` stores no audio path; `session.json` does | `projectFileContainsNoAudioPath` |
 | [0018](0018-no-in-app-migration.md) | No in-app migration; a one-shot script instead | `rejectsNewerFormatVersion` |
 | [0020](0020-member-properties-and-meta-walk.md) | Properties are `MEMBER`, so serialization walks the meta-object | `roundTripPreservesEveryProperty` |
 | [0027](0027-undo-remembers-the-project.md) | Undo remembers the project, not the actions | `restoringEveryPropertyOfEveryType`, `aGestureIsOneStep` |

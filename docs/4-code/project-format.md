@@ -1,6 +1,6 @@
-# 4 · File formats — `.mvproj` and `session.json`
+# 4 · File formats — `.krv` and `session.json`
 
-**Sources:** `src/document/Project.h`, `src/document/Project.cpp`, `src/document/Snapshot.*`, `src/document/Session.h`, `src/document/Session.cpp`, `examples/*.mvproj`
+**Sources:** `src/document/Project.h`, `src/document/Project.cpp`, `src/document/Snapshot.*`, `src/document/Session.h`, `src/document/Session.cpp`, `examples/*.krv`
 
 Two files, deliberately holding different kinds of state.
 
@@ -10,7 +10,7 @@ Two files, deliberately holding different kinds of state.
 
 | File | Holds | Portable |
 |---|---|---|
-| **`.mvproj`** | The scene — nodes, properties, graph positions, edges, canvas settings | **Yes.** It stores **no audio path** |
+| **`.krv`** | The scene — nodes, properties, graph positions, edges, canvas settings | **Yes.** It stores **no audio path** |
 | **`session.json`** | Last project, last track, playback volume | No — it is about *this machine* |
 
 A project is a reusable **template**; the user re-links a track after loading one. That
@@ -19,7 +19,11 @@ library. → [ADR-0017](../decisions/0017-no-audio-path-in-project.md)
 
 ---
 
-## `.mvproj` — format version 4
+## `.krv` — format version 4
+
+It was called `.mvproj` before. Only the name changed, so the version did not: **Open…** still
+lists the old files, and **Save** writes one back under the name it has. **Save as…** gives a
+`.krv`.
 
 Written with `QJsonDocument::Indented` through a **`QSaveFile`**, so a failed write
 cannot destroy the previous file.
@@ -195,7 +199,7 @@ Format version **1**, under the platform app-config directory
 (`~/.config/kroma/Krave/session.json` on Linux).
 
 ```json
-{ "version": 1, "lastProject": "/path/to/x.mvproj",
+{ "version": 1, "lastProject": "/path/to/x.krv",
   "lastAudio": "/path/to/track.mp3", "volume": 0.8 }
 ```
 
@@ -285,7 +289,7 @@ What it does:
 | `rejectsNewerFormatVersion` | forward-version refusal |
 | `loadingAFileWithoutAnOutputSynthesizesOne` | synthesized ids do not steal one the file already used |
 | `loadingAFileWithAnInvalidConnectionDropsOnlyThatEdge` | exactly three warnings, one good edge survives |
-| `everyExampleProjectLoads` | every bundled `.mvproj` opens with a non-empty render list — the cheapest guard on the migration script's output |
+| `everyExampleProjectLoads` | every bundled `.krv` opens with a non-empty render list — the cheapest guard on the migration script's output |
 | `tst_session::*` | round-trip, missing/malformed/unknown-version fallbacks, `loadIsNotAnEdit`, volume clamping |
 
 ---

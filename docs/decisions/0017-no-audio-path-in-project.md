@@ -1,4 +1,4 @@
-# ADR-0017 — A `.mvproj` stores no audio path; `session.json` does
+# ADR-0017 — A `.krv` stores no audio path; `session.json` does
 
 **Status:** Accepted · **Source:** `src/document/Project.h:20-21`, `src/document/Session.h:9-16` · **Pinned by:** `projectFileContainsNoAudioPath`, `tst_session::roundTrip`, `tst_session::loadIsNotAnEdit`
 
@@ -16,7 +16,7 @@ Split them across two files.
 
 | File | Holds | Portable |
 |---|---|---|
-| `.mvproj` | Nodes, properties, graph positions, edges, canvas settings | **Yes** — no audio path, no absolute paths |
+| `.krv` | Nodes, properties, graph positions, edges, canvas settings | **Yes** — no audio path, no absolute paths |
 | `session.json` | Last project, last track, playback volume | No — it is about this machine |
 
 `session.json` lives under the platform app-config directory
@@ -27,7 +27,7 @@ Split them across two files.
 > "The project file intentionally stores NO audio path. Projects are meant to be reusable
 > templates; the user re-links a track after loading one."
 
-And from `Session.h`: a `.mvproj` is a portable template, while "the track, and where the
+And from `Session.h`: a `.krv` is a portable template, while "the track, and where the
 volume was left, belong to this machine's session rather than to the document".
 
 So you can hand someone a project file without also handing them your music library, and

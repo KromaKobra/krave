@@ -45,7 +45,7 @@ a property edit reaches the canvas the same frame with no apply step.
 **Nothing validates a property value.** Enum properties are plain `QString` with the
 fallback applied at *use* time, and numeric ranges exist only as the range an
 inspector field drags over. `setProperty` from a loaded file bypasses both — the bundled
-`examples/SyrexAttemptv3-lightweight.mvproj` stores `minHz: -72`, well outside the
+`examples/arc-bars.krv` stores `minHz: -72`, well outside the
 field's 10..500. See [Enums and their fallbacks](#enums-and-their-fallbacks).
 
 Column meanings: **Default** is the C++ member initializer. **Range** is the inspector
@@ -412,7 +412,7 @@ function — the fallback will otherwise hide the omission.
 
 ## Properties with no interface
 
-Set only by hand-editing a `.mvproj`. Each is real, serialized, and read by the
+Set only by hand-editing a `.krv`. Each is real, serialized, and read by the
 renderer:
 
 | Property | Node | What it does |

@@ -25,7 +25,7 @@ graph TB
 
     audio[("Audio files<br/>mp3 wav flac aac m4a ogg")]
     images[("Image files<br/>for Image nodes")]
-    projects[(".mvproj projects<br/>Portable scene templates")]
+    projects[(".krv projects<br/>Portable scene templates")]
     session[("session.json<br/>Per-machine state")]
     video[("Exported video<br/>MP4 H.264 · MOV ProRes")]
 
@@ -116,11 +116,11 @@ This separation is deliberate and is the thing most often gotten wrong by newcom
 
 | File | Holds | Portable? |
 |---|---|---|
-| **`.mvproj`** | The scene: nodes, their properties, their graph positions, the edges between them, and the canvas settings. | **Yes, by design** — it stores **no audio path**. A project is a reusable template. |
+| **`.krv`** | The scene: nodes, their properties, their graph positions, the edges between them, and the canvas settings. | **Yes, by design** — it stores **no audio path**. A project is a reusable template. |
 | **`session.json`** | What to reopen on launch: last project, last track, playback volume. Lives under the platform config dir (`~/.config/kroma/Krave/` on Linux). | No — it is about *this machine*. |
 | **Exported video** | Output. Never read back. | — |
 
-From `src/document/Session.h:9-16`: a `.mvproj` is a portable template, while "the track,
+From `src/document/Session.h:9-16`: a `.krv` is a portable template, while "the track,
 and where the volume was left, belong to this machine's session rather than to the
 document." That split is what lets you hand someone a project file without also
 handing them your music library.

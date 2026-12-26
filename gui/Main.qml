@@ -210,7 +210,8 @@ ApplicationWindow {
     FileDialog {
         id: openDialog
         title: qsTr("Open visualizer project")
-        nameFilters: [qsTr("Visualizer projects (*.mvproj *.json)")]
+        // .mvproj is what a .krv was called before; what is in one is the same.
+        nameFilters: [qsTr("Visualizer projects (*.krv *.mvproj *.json)")]
         onAccepted: {
             if (!project.load(selectedFile))
                 window.showError(project.lastError)
@@ -225,8 +226,8 @@ ApplicationWindow {
 
         title: qsTr("Save visualizer project")
         fileMode: FileDialog.SaveFile
-        defaultSuffix: "mvproj"
-        nameFilters: [qsTr("Visualizer projects (*.mvproj)")]
+        defaultSuffix: "krv"
+        nameFilters: [qsTr("Visualizer projects (*.krv)")]
         onAccepted: {
             const then = saveDialog.then
             saveDialog.then = null

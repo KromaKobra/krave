@@ -31,7 +31,7 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
-`tst_project` also gets `MV_EXAMPLES_DIR` and smoke-loads every bundled `.mvproj`.
+`tst_project` also gets `MV_EXAMPLES_DIR` and smoke-loads every bundled `.krv`.
 
 They are kept as two separate binaries "so a broken flatten and a broken round-trip report
 separately".

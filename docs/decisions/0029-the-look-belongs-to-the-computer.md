@@ -13,7 +13,7 @@ All of it has to be kept somewhere, and the three looks have cards of different 
 ## Decision
 
 **In `QSettings`, on this computer.** The look by project file, the rest for every project. A
-`.mvproj` is a template to give away
+`.krv` is a template to give away
 ([ADR-0017](0017-no-audio-path-in-project.md)), and none of this changes a picture.
 
 **A project has one set of positions**, `graphX` and `graphY`, from when there was one look. Each

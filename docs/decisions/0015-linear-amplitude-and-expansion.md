@@ -83,7 +83,7 @@ Two measurement lessons are recorded in the commits and still apply:
 ## Revisiting it
 
 The defaults encode a specific look and are fair game to retune — `examples/avee-bass.mvproj`
-and `avee-linear.mvproj` carry the matched configurations.
+and `avee-linear.mvproj`, last in commit `c2a3ddd`, carry the matched configurations.
 
 What should **not** be casually changed is the availability of linear mode or the black
 level: both were added because no setting of the dB path could produce the measured target,

@@ -122,13 +122,13 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
   is not the default; click it to reset, or right-click the row for more.
 - Any number on a node that draws, moves or blurs can **follow the music**. The link button on
   its row picks an audio source, and you set where the value goes when that source is loud.
-  A dashed line in the graph shows each link. `examples/bass-pulse.mvproj` is one to start from.
+  A dashed line in the graph shows each link. `examples/syrex-visualizer.krv` is one to start from.
 - **Panels** can be dragged to a new place, stacked as tabs, closed, or popped out into a
   window of their own — the canvas onto a second screen, say. The layout is remembered.
   **View → Reset the panel layout** puts it back.
 - The **canvas** letterboxes the project's aspect ratio and toggles between Fit and 100%.
   Composition guides are an editor overlay only — they never reach an exported frame.
-- **Save / Save as…** writes a `.mvproj` (format version 4). It stores the nodes, their
+- **Save / Save as…** writes a `.krv` (format version 4). It stores the nodes, their
   properties, their positions and their connections, plus the canvas settings — and
   deliberately **no audio path**, so projects stay portable as reusable templates. Files
   from before version 3 are rejected.

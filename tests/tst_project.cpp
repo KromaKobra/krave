@@ -130,7 +130,7 @@ void TestProject::roundTripPreservesEveryProperty()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("round-trip.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("round-trip.krv"));
 
     NodeGraph saveGraph;
     Project saveProject;
@@ -209,7 +209,7 @@ void TestProject::projectFileContainsNoAudioPath()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("no-audio.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("no-audio.krv"));
 
     NodeGraph graph;
     Project project;
@@ -245,7 +245,7 @@ void TestProject::rejectsNewerFormatVersion()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("future.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("future.krv"));
     QVERIFY(writeProject(path, Project::kFormatVersion + 5, {}, {}));
 
     NodeGraph graph;
@@ -260,7 +260,7 @@ void TestProject::rejectsV2Files()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("legacy.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("legacy.krv"));
 
     // A v2 file: an ordered "layers" array, no connections, typeId "bars".
     QJsonObject bar;
@@ -412,7 +412,7 @@ void TestProject::nodeIdsAreStableAcrossSaveAndLoad()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("ids.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("ids.krv"));
 
     NodeGraph saveGraph;
     Project saveProject;
@@ -456,7 +456,7 @@ void TestProject::graphPositionsRoundTrip()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("positions.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("positions.krv"));
 
     NodeGraph saveGraph;
     Project saveProject;
@@ -492,7 +492,7 @@ void TestProject::connectionsRoundTripByPortName()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("edges.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("edges.krv"));
 
     NodeGraph saveGraph;
     Project saveProject;
@@ -543,7 +543,7 @@ void TestProject::imageNodesRoundTripTheirSourceAndCrop()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("image.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("image.krv"));
 
     NodeGraph saveGraph;
     Project saveProject;
@@ -588,7 +588,7 @@ void TestProject::transformNodesRoundTripTheirPlacement()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("transform.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("transform.krv"));
 
     NodeGraph saveGraph;
     Project saveProject;
@@ -643,7 +643,7 @@ void TestProject::blurNodesRoundTripEverySetting()
     // reset to its default on every load.
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("blur.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("blur.krv"));
 
     NodeGraph saveGraph;
     Project saveProject;
@@ -700,7 +700,7 @@ void TestProject::aMergesTwoEdgesSurviveAsDistinctPorts()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("merge.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("merge.krv"));
 
     NodeGraph saveGraph;
     Project saveProject;
@@ -757,7 +757,7 @@ void TestProject::loadingAFileWithoutAnOutputSynthesizesOne()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("no-output.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("no-output.krv"));
 
     // Neither essential node present. A project file that is slightly wrong should
     // open and be fixable rather than refuse.
@@ -784,7 +784,7 @@ void TestProject::loadingAFileWithAnInvalidConnectionDropsOnlyThatEdge()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("bad-edge.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("bad-edge.krv"));
 
     const QJsonArray nodes{
         jsonNode(1, QStringLiteral("output")),
@@ -817,7 +817,7 @@ void TestProject::everyExampleProjectLoads()
     // The cheapest possible guard on the migration script's output: if a converted
     // file does not open, or opens with nothing to draw, the conversion was wrong.
     const QDir dir(QStringLiteral(MV_EXAMPLES_DIR));
-    const QStringList files = dir.entryList({QStringLiteral("*.mvproj")}, QDir::Files);
+    const QStringList files = dir.entryList({QStringLiteral("*.krv")}, QDir::Files);
     QVERIFY2(!files.isEmpty(), qPrintable(dir.absolutePath()));
 
     for (const QString &name : files) {
@@ -836,7 +836,7 @@ void TestProject::drivesRoundTrip()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QUrl url = QUrl::fromLocalFile(dir.filePath(QStringLiteral("drives.mvproj")));
+    const QUrl url = QUrl::fromLocalFile(dir.filePath(QStringLiteral("drives.krv")));
 
     NodeGraph saveGraph;
     Project saveProject;
@@ -884,7 +884,7 @@ void TestProject::savingMidBeatWritesTheQuietValue()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("mid-beat.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("mid-beat.krv"));
 
     NodeGraph graph;
     Project project;
@@ -917,7 +917,7 @@ void TestProject::version3FilesStillOpen()
     // Everything saved before there were drives. Nothing in the format changed meaning.
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("v3.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("v3.krv"));
     QVERIFY(writeProject(path, 3,
                          {jsonNode(1, QStringLiteral("output")), jsonNode(2, QStringLiteral("audio")),
                           jsonNode(3, QStringLiteral("background"))},
@@ -941,7 +941,7 @@ void TestProject::aBadDriveIsDroppedAlone()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("bad-drive.mvproj"));
+    const QString path = dir.filePath(QStringLiteral("bad-drive.krv"));
 
     QJsonObject good = jsonDrive(2, 3, QStringLiteral("scale"));
     good.insert(QStringLiteral("loudest"), 1.5);

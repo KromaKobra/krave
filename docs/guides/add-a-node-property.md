@@ -96,7 +96,7 @@ property.
 
 > `linearFloor`, `growUpward` and `fontFamily` are the exceptions: real, serialized,
 > renderer-read properties with **no interface at all**, settable only by hand-editing a
-> `.mvproj`. The test lists them by name in `withoutARow`.
+> `.krv`. The test lists them by name in `withoutARow`.
 
 ---
 
