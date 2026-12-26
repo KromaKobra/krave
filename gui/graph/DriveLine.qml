@@ -20,14 +20,18 @@ Shape {
 
     /// An entry of NodeGraph.driveLines.
     required property var line
+    /// The GraphCanvas, for the look, the zoom and the selection.
+    required property var canvas
 
-    readonly property var ends: GraphLayout.driveEnds(root.line.fromNode, root.line.toNode)
+    readonly property var ends: GraphLayout.driveEnds(root.line.fromNode, root.line.toNode,
+                                                      root.canvas.metrics)
+    readonly property point p1: root.ends.p1
+    readonly property point p2: root.ends.p2
     readonly property point c1: GraphLayout.driveControl(root.ends, 1)
     readonly property point c2: GraphLayout.driveControl(root.ends, 2)
     readonly property bool touchesSelection:
-        nodeGraph.selectedNodeId !== 0
-        && (root.line.fromId === nodeGraph.selectedNodeId
-            || root.line.toId === nodeGraph.selectedNodeId)
+        root.canvas.selection[root.line.fromId] === true
+        || root.canvas.selection[root.line.toId] === true
 
     /// What it moves: the first two settings by name, and how many more there are.
     readonly property string text: {
@@ -41,16 +45,16 @@ Shape {
     ShapePath {
         strokeColor: Theme.alpha(Appearance.colors.portColor("audio"),
                                  root.touchesSelection ? 1.0 : 0.6)
-        strokeWidth: root.touchesSelection ? 2 : 1.5
+        strokeWidth: (root.touchesSelection ? 2 : 1.5) / root.canvas.zoom
         fillColor: "transparent"
         strokeStyle: ShapePath.DashLine
         dashPattern: [4, 4]
 
-        startX: root.ends.p1.x
-        startY: root.ends.p1.y
+        startX: root.p1.x
+        startY: root.p1.y
         PathCubic {
-            x: root.ends.p2.x
-            y: root.ends.p2.y
+            x: root.p2.x
+            y: root.p2.y
             control1X: root.c1.x
             control1Y: root.c1.y
             control2X: root.c2.x
@@ -62,7 +66,8 @@ Shape {
     // through the words.
     Rectangle {
         readonly property point centre:
-            GraphLayout.driveLabel(root.line.fromNode, root.line.toNode, width, height)
+            GraphLayout.driveLabel(root.line.fromNode, root.line.toNode, width, height,
+                                   root.canvas.metrics)
 
         x: centre.x - width / 2
         y: centre.y - height / 2

@@ -188,11 +188,20 @@ private Q_SLOTS:
     void everyEditInTheInspectorIsOneUndo();
     void aDragInTheInspectorIsOneUndo();
     void draggingACardIsOneUndo();
+    void movingAPipeIsOneUndo_data();
     void movingAPipeIsOneUndo();
     void ctrlZBelongsToWhateverIsBeingTyped();
     void ctrlZUndoesADelete();
     void portsSayWhetherTheyAreConnected();
     void undoIsOffDuringAnExport();
+
+    void pipesAndLinksMeetTheirPorts();
+    void looksAndZoomLeaveTheProjectAlone();
+    void openingAProjectFitsIt();
+    void ctrlScrollZoomsAroundThePointer();
+    void scrollingMovesTheView();
+    void aCardCanBeGrabbedAtAnyZoom();
+    void namesStayReadable();
 
     void leavingAsksOnlyWhenThereAreChanges();
     void dontSaveGoesOn();
@@ -239,6 +248,18 @@ private:
     /// Waits for the save-changes dialog and clicks one of its buttons.
     void answer(const char *button);
     History &history() const { return m_editor->history; }
+
+    // The graph.
+    QQuickItem *graphCanvas() const { return item(QStringLiteral("GraphCanvas")); }
+    QQuickItem *cardOf(int nodeId) const;
+    /// The dot of an input by its name, or of the output with "out".
+    QQuickItem *portOf(int nodeId, const QString &port) const;
+    /// Zoom to `zoom` with the middle of this node's card in the middle of the panel.
+    void lookAt(int nodeId, double zoom);
+    void loadExample(const QString &file);
+    /// The panels take a moment to reach their sizes, and the graph's view follows its own.
+    void waitForThePanels();
+    void wheel(QPointF at, QPoint angle, Qt::KeyboardModifiers modifiers = {});
 
     std::unique_ptr<EditorContext> m_editor;
     std::unique_ptr<QQmlApplicationEngine> m_engine;
@@ -391,6 +412,67 @@ void TestUi::trigger(const char *command)
     auto *object = commands()->property(command).value<QObject *>();
     QVERIFY2(object, command);
     QVERIFY2(QMetaObject::invokeMethod(object, "trigger"), command);
+    QTest::qWait(20);
+}
+
+QQuickItem *TestUi::cardOf(int nodeId) const
+{
+    for (QQuickItem *card : itemsOf(graphCanvas(), QStringLiteral("NodeCard"))) {
+        const auto *node = card->property("node").value<Node *>();
+        if (node && node->nodeId() == nodeId)
+            return card;
+    }
+    return nullptr;
+}
+
+QQuickItem *TestUi::portOf(int nodeId, const QString &port) const
+{
+    for (QQuickItem *dot : itemsOf(cardOf(nodeId), QStringLiteral("PortDot"))) {
+        if (dot->property("port").toMap().value(QStringLiteral("name")) == port)
+            return dot;
+    }
+    return nullptr;
+}
+
+void TestUi::lookAt(int nodeId, double zoom)
+{
+    QQuickItem *canvas = graphCanvas();
+    QMetaObject::invokeMethod(canvas, "zoomAt", Q_ARG(QVariant, zoom), Q_ARG(QVariant, 0),
+                              Q_ARG(QVariant, 0));
+    QCOMPARE(canvas->property("zoom").toDouble(), zoom);
+    QQuickItem *card = cardOf(nodeId);
+    QVERIFY(card);
+    auto *content = canvas->property("content").value<QQuickItem *>();
+    const QPointF centre = card->mapToItem(canvas, card->boundingRect().center());
+    content->setPosition(content->position() + canvas->boundingRect().center() - centre);
+    QTest::qWait(30);
+}
+
+void TestUi::waitForThePanels()
+{
+    QSizeF size;
+    for (int same = 0; same < 4;) {
+        QTest::qWait(20);
+        same = graphCanvas()->size() == size ? same + 1 : 0;
+        size = graphCanvas()->size();
+    }
+}
+
+void TestUi::loadExample(const QString &file)
+{
+    const QDir examples(QStringLiteral(MV_EXAMPLES_DIR));
+    QVERIFY2(m_editor->project.load(QUrl::fromLocalFile(examples.filePath(file))),
+             qPrintable(file));
+    QTest::qWait(40);
+    // An example may name a picture that is not on this machine.
+    const QStringList messages = takeMessages();
+    for (const QString &message : messages)
+        QVERIFY2(message.contains(QLatin1String("Cannot open")), qPrintable(file + message));
+}
+
+void TestUi::wheel(QPointF at, QPoint angle, Qt::KeyboardModifiers modifiers)
+{
+    QTest::wheelEvent(m_window, at, angle, {}, modifiers);
     QTest::qWait(20);
 }
 
@@ -799,17 +881,14 @@ void TestUi::aDragInTheInspectorIsOneUndo()
 void TestUi::draggingACardIsOneUndo()
 {
     NodeGraph &graph = m_editor->nodeGraph;
-    QTest::qWait(60);
+    waitForThePanels();
     QVERIFY(!history().canUndo());
     const Snapshot before = Snapshot::of(graph);
     const int id = nodeOfType(QStringLiteral("background"));
 
-    QQuickItem *card = nullptr;
-    for (QQuickItem *one : itemsOf(item(QStringLiteral("GraphCanvas")), QStringLiteral("NodeCard"))) {
-        if (one->property("node").value<Node *>()->nodeId() == id)
-            card = one;
-    }
+    QQuickItem *card = cardOf(id);
     QVERIFY(card);
+    const QPointF rest = card->position();
     const QPointF from = card->mapToScene(QPointF(card->width() / 2, card->height() / 2));
     drag({from, from + QPointF(7, 5), from + QPointF(20, 9), from + QPointF(33, 21),
           from + QPointF(41, 38)});
@@ -820,36 +899,34 @@ void TestUi::draggingACardIsOneUndo()
     // The snap to the grid on letting go is part of it.
     QVERIFY(!history().canUndo());
     // And the card is where its node is, not where the mouse left it.
-    QCOMPARE(card->x(), graph.nodeById(id)->property("graphX").toDouble());
+    QCOMPARE(card->position(), rest);
     NO_QML_WARNINGS();
+}
+
+void TestUi::movingAPipeIsOneUndo_data()
+{
+    QTest::addColumn<double>("zoom");
+    QTest::newRow("as it opens") << 0.0;
+    QTest::newRow("zoomed out") << 0.5;
 }
 
 void TestUi::movingAPipeIsOneUndo()
 {
+    QFETCH(double, zoom);
     NodeGraph &graph = m_editor->nodeGraph;
-    QTest::qWait(60);
+    waitForThePanels();
     const Snapshot before = Snapshot::of(graph);
     const int background = nodeOfType(QStringLiteral("background"));
     const int spectrum = nodeOfType(QStringLiteral("spectrum"));
     const int output = nodeOfType(QStringLiteral("output"));
 
-    QQuickItem *canvas = item(QStringLiteral("GraphCanvas"));
-    const auto input = [&](int id) -> QQuickItem * {
-        for (QQuickItem *dot : itemsOf(canvas, QStringLiteral("PortDot"))) {
-            if (dot->property("node").value<Node *>()->nodeId() == id
-                && !dot->property("isOutput").toBool()
-                && dot->property("port").toMap().value(QStringLiteral("name"))
-                       == QLatin1String("visual"))
-                return dot;
-        }
-        return nullptr;
-    };
+    QQuickItem *canvas = graphCanvas();
+    const auto input = [&](int id) { return portOf(id, QStringLiteral("visual")); };
     const auto centre = [](QQuickItem *dot) {
         return dot->mapToScene(QPointF(dot->width() / 2, dot->height() / 2));
     };
-    // The graph is taller than its panel, and the output is at the bottom of it.
-    canvas->property("content").value<QQuickItem *>()->setY(-300);
-    QTest::qWait(20);
+    if (zoom > 0.0)
+        lookAt(spectrum, zoom);
 
     // Off the spectrum's input and onto the output's: one pipe taken out, one put in, and the
     // one that was there replaced.
@@ -1037,6 +1114,260 @@ void TestUi::undoIsOffDuringAnExport()
     QVERIFY(!undo->property("enabled").toBool());
     QTRY_VERIFY_WITH_TIMEOUT(!exporter.isExporting(), 60000);
     QVERIFY(undo->property("enabled").toBool());
+}
+
+// ----------------------------------------------------------------- graph panel
+
+void TestUi::pipesAndLinksMeetTheirPorts()
+{
+    // Pipes are drawn from numbers and ports by the cards, in two places. Neither knows about
+    // the other, so every look and every zoom level has to agree by itself.
+    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    QQuickItem *canvas = graphCanvas();
+    const auto centre = [](QQuickItem *one) {
+        return one->mapToScene(one->boundingRect().center());
+    };
+    const auto near = [](QPointF a, QPointF b) { return QLineF(a, b).length() < 0.5; };
+    const auto where = [](QPointF a, QPointF b) {
+        return qPrintable(QStringLiteral("%1,%2 and %3,%4")
+                              .arg(a.x()).arg(a.y()).arg(b.x()).arg(b.y()));
+    };
+
+    for (const char *look : {"names", "small", "big"}) {
+        QVERIFY(canvas->setProperty("look", QString::fromLatin1(look)));
+        for (const double zoom : {0.5, 1.0, 2.0}) {
+            QMetaObject::invokeMethod(canvas, "zoomAt", Q_ARG(QVariant, zoom),
+                                      Q_ARG(QVariant, 100), Q_ARG(QVariant, 100));
+            QTest::qWait(20);
+            const auto pipes = itemsOf(canvas, QStringLiteral("EdgeLink"));
+            QCOMPARE(pipes.size(), m_editor->nodeGraph.connections().size());
+            for (QQuickItem *pipe : pipes) {
+                const QVariantMap edge = pipe->property("edge").toMap();
+                const QPointF p1 = pipe->mapToScene(pipe->property("p1").toPointF());
+                const QPointF p2 = pipe->mapToScene(pipe->property("p2").toPointF());
+                const QPointF out = centre(portOf(edge.value(QStringLiteral("fromId")).toInt(),
+                                                  QStringLiteral("out")));
+                const QPointF in = centre(portOf(edge.value(QStringLiteral("toId")).toInt(),
+                                                 edge.value(QStringLiteral("port")).toString()));
+                QVERIFY2(near(p1, out), where(p1, out));
+                QVERIFY2(near(p2, in), where(p2, in));
+            }
+
+            const auto links = itemsOf(canvas, QStringLiteral("DriveLine"));
+            QVERIFY(!links.isEmpty());
+            for (QQuickItem *link : links) {
+                const QVariantMap line = link->property("line").toMap();
+                for (const char *end : {"1", "2"}) {
+                    const QByteArray p = QByteArray("p") + end;
+                    const QPointF at = link->mapToScene(link->property(p).toPointF());
+                    QQuickItem *card = cardOf(
+                        line.value(QLatin1String(*end == '1' ? "fromId" : "toId")).toInt());
+                    const QRectF box = card->mapRectToScene(card->boundingRect());
+                    const QPointF left(box.left(), box.center().y());
+                    const QPointF right(box.right(), box.center().y());
+                    QVERIFY2(near(at, left) || near(at, right), where(at, left));
+                }
+            }
+        }
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::looksAndZoomLeaveTheProjectAlone()
+{
+    const QDir examples(QStringLiteral(MV_EXAMPLES_DIR));
+    const QStringList files = examples.entryList({QStringLiteral("*.mvproj")}, QDir::Files);
+    QVERIFY(!files.isEmpty());
+    QQuickItem *canvas = graphCanvas();
+    for (const QString &file : files) {
+        loadExample(file);
+        const Snapshot before = Snapshot::of(m_editor->nodeGraph);
+        for (const char *look : {"small", "big", "names"}) {
+            QVERIFY(canvas->setProperty("look", QString::fromLatin1(look)));
+            for (const char *view : {"fit", "zoomToFull", "fit"})
+                QVERIFY(QMetaObject::invokeMethod(canvas, view));
+            wheel(canvas->mapToScene(canvas->boundingRect().center()), {0, 240},
+                  Qt::ControlModifier);
+        }
+        QVERIFY2(Snapshot::of(m_editor->nodeGraph) == before, qPrintable(file));
+        QVERIFY2(!m_editor->project.isModified(), qPrintable(file));
+        QVERIFY2(!history().canUndo(), qPrintable(file));
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::openingAProjectFitsIt()
+{
+    const QDir examples(QStringLiteral(MV_EXAMPLES_DIR));
+    QQuickItem *canvas = graphCanvas();
+    auto *content = canvas->property("content").value<QQuickItem *>();
+    const auto outside = [&]() -> QString {
+        const auto cards = itemsOf(canvas, QStringLiteral("NodeCard"));
+        for (QQuickItem *card : cards) {
+            if (!canvas->boundingRect().contains(
+                    card->mapRectToItem(canvas, card->boundingRect())))
+                return card->property("node").value<Node *>()->name();
+        }
+        return cards.isEmpty() ? QStringLiteral("no cards") : QString();
+    };
+    const auto zoom = [canvas] { return canvas->property("zoom").toDouble(); };
+
+    // The one that is there when the editor starts, before there was any size to fit it to.
+    waitForThePanels();
+    QCOMPARE(outside(), QString());
+    for (const QString &file : examples.entryList({QStringLiteral("*.mvproj")}, QDir::Files)) {
+        // Whatever the view was left at.
+        wheel(canvas->mapToScene(QPointF(50, 50)), {0, 360}, Qt::ControlModifier);
+        loadExample(file);
+        QVERIFY2(outside().isEmpty(), qPrintable(file + QLatin1Char(' ') + outside()));
+        QVERIFY2(zoom() <= 1.25, qPrintable(file));
+    }
+
+    // Until somebody moves the view, it stays fitted. The panel is still settling when a
+    // project opens, and gets another size when it is popped out.
+    const double before = zoom();
+    const double width = canvas->width();
+    m_window->resize(1300, 700);
+    QTRY_VERIFY(canvas->width() != width);
+    waitForThePanels();
+    QCOMPARE(outside(), QString());
+    QVERIFY(zoom() != before);
+
+    wheel(canvas->mapToScene(QPointF(50, 50)), {0, -120});
+    const QPointF moved = content->position();
+    m_window->resize(1500, 940);
+    QTRY_COMPARE(canvas->width(), width);
+    waitForThePanels();
+    QCOMPARE(content->position(), moved);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::ctrlScrollZoomsAroundThePointer()
+{
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    auto *content = canvas->property("content").value<QQuickItem *>();
+    QMetaObject::invokeMethod(canvas, "zoomToFull");
+    const auto zoom = [canvas] { return canvas->property("zoom").toDouble(); };
+    QCOMPARE(zoom(), 1.0);
+
+    // Over a card, which must not keep the wheel for itself.
+    QQuickItem *card = cardOf(nodeOfType(QStringLiteral("spectrum")));
+    const QPointF pointer
+        = card->mapToScene(card->boundingRect().center() + QPointF(17, 3)).toPoint();
+    const QPointF under = content->mapFromScene(pointer);
+    wheel(pointer, {0, 120}, Qt::ControlModifier);
+    QVERIFY2(qAbs(zoom() - 1.2) < 0.01, qPrintable(QString::number(zoom())));
+    QVERIFY(QLineF(content->mapFromScene(pointer), under).length() < 0.01);
+    wheel(pointer, {0, -120}, Qt::ControlModifier);
+    QVERIFY(qAbs(zoom() - 1.0) < 0.001);
+
+    // At either end it stops, and does not slide away instead.
+    for (const auto &[angle, end] : {std::pair(1200, 2.5), std::pair(-2400, 0.2)}) {
+        wheel(pointer, {0, angle}, Qt::ControlModifier);
+        QCOMPARE(zoom(), end);
+        const QPointF there = content->position();
+        wheel(pointer, {0, angle}, Qt::ControlModifier);
+        QCOMPARE(zoom(), end);
+        QCOMPARE(content->position(), there);
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::scrollingMovesTheView()
+{
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    auto *content = canvas->property("content").value<QQuickItem *>();
+    const QPointF pointer = canvas->mapToScene(QPointF(40, 40));
+    const auto moved = [&](QPoint angle, Qt::KeyboardModifiers modifiers) {
+        const QPointF before = content->position();
+        wheel(pointer, angle, modifiers);
+        return content->position() - before;
+    };
+
+    const QPointF down = moved({0, -120}, Qt::NoModifier);
+    QVERIFY2(down.x() == 0.0 && down.y() < 0.0,
+             qPrintable(QStringLiteral("%1,%2").arg(down.x()).arg(down.y())));
+    const QPointF right = moved({0, -120}, Qt::ShiftModifier);
+    QVERIFY(right.x() < 0.0 && right.y() == 0.0);
+    QCOMPARE(right.x(), down.y());
+    // A trackpad's own sideways scroll, and the platforms that turn Shift+wheel into one
+    // before it gets here: the same distance, not twice it.
+    QCOMPARE(moved({-120, 0}, Qt::NoModifier), right);
+    QCOMPARE(moved({-120, 0}, Qt::ShiftModifier), right);
+
+    // The middle button takes hold of the view, also with a card under it.
+    const int id = nodeOfType(QStringLiteral("spectrum"));
+    QMetaObject::invokeMethod(canvas, "fit");
+    m_editor->nodeGraph.setSelectedNodeId(0);
+    const Snapshot before = Snapshot::of(m_editor->nodeGraph);
+    QQuickItem *card = cardOf(id);
+    const QPoint from = card->mapToScene(card->boundingRect().center()).toPoint();
+    const QPointF start = content->position();
+    QTest::mousePress(m_window, Qt::MiddleButton, {}, from);
+    QTest::mouseMove(m_window, from + QPoint(20, 10));
+    QTest::qWait(20);
+    QTest::mouseMove(m_window, from + QPoint(60, -25));
+    QTest::mouseRelease(m_window, Qt::MiddleButton, {}, from + QPoint(60, -25));
+    QCOMPARE(content->position() - start, QPointF(60, -25));
+    QVERIFY(Snapshot::of(m_editor->nodeGraph) == before);
+    QVERIFY(m_editor->nodeGraph.selectedIds().isEmpty());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aCardCanBeGrabbedAtAnyZoom()
+{
+    // The ports keep their reach on screen while the card between them shrinks to six pixels.
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int id = nodeOfType(QStringLiteral("spectrum"));
+    QQuickItem *canvas = graphCanvas();
+    waitForThePanels();
+    for (const double zoom : {0.2, 0.5, 1.0, 2.5}) {
+        lookAt(id, zoom);
+        graph.setSelectedNodeId(0);
+        QQuickItem *card = cardOf(id);
+        const QPoint centre = card->mapToScene(card->boundingRect().center()).toPoint();
+        QTest::mousePress(m_window, Qt::LeftButton, {}, centre);
+        QVERIFY2(!canvas->property("linking").toBool(), qPrintable(QString::number(zoom)));
+        QCOMPARE(graph.selectedNodeId(), id);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, centre);
+        QTest::qWait(20);
+    }
+
+    // And a port that is four pixels across can still be hit from beside it.
+    lookAt(id, 0.5);
+    const QPointF port = portOf(id, QStringLiteral("out"))->mapToScene(QPointF(0, 0));
+    for (const QPointF &off : {QPointF(0, 0), QPointF(7, 0), QPointF(-7, 1), QPointF(0, 6)}) {
+        const QPoint at = (port + off).toPoint();
+        QTest::mousePress(m_window, Qt::LeftButton, {}, at);
+        QVERIFY2(canvas->property("linking").toBool(),
+                 qPrintable(QStringLiteral("%1,%2").arg(off.x()).arg(off.y())));
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, at);
+        QTest::qWait(20);
+        QVERIFY(!canvas->property("linking").toBool());
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::namesStayReadable()
+{
+    const int id = nodeOfType(QStringLiteral("spectrum"));
+    waitForThePanels();
+    const auto name = [&]() -> QQuickItem * {
+        return cardOf(id)->property("nameLabel").value<QQuickItem *>();
+    };
+    QVERIFY(name());
+    for (const double zoom : {0.35, 0.5, 0.8, 1.0, 2.0}) {
+        lookAt(id, zoom);
+        const double size = name()->property("font").value<QFont>().pixelSize() * zoom;
+        QVERIFY2(size >= 8.5 && size < 23, qPrintable(QStringLiteral("%1: %2").arg(zoom).arg(size)));
+        QVERIFY(name()->isVisible());
+    }
+    // Six pixels high. A name there would be a smear, or stick out of its card.
+    lookAt(id, 0.2);
+    QVERIFY(!name()->isVisible());
+    NO_QML_WARNINGS();
 }
 
 // ------------------------------------------------------------- unsaved changes
@@ -1775,7 +2106,7 @@ void TestUi::dashedLinesFollowTheirNodes()
     NodeGraph &graph = m_editor->nodeGraph;
     // Well below the nodes a new project has, so that only these two are in play.
     const int separator = graph.addNode(QStringLiteral("separator"), 0, 2000);
-    const int transform = graph.addNode(QStringLiteral("transform"), 320, 2080);
+    const int transform = graph.addNode(QStringLiteral("transform"), 640, 2080);
     Drive *scale = graph.addDrive(separator, transform, QStringLiteral("scale"));
     QVERIFY(scale);
     QVERIFY(graph.addDrive(separator, transform, QStringLiteral("rotation")));
@@ -1788,13 +2119,15 @@ void TestUi::dashedLinesFollowTheirNodes()
     QQuickItem *line = lines().constFirst();
     QCOMPARE(line->property("text").toString(), QStringLiteral("scale, rotation +1"));
 
-    // The line follows a node being dragged. Halfway along, it moves half as far.
+    // The line follows a node being dragged. Halfway along, it moves half as far. A column is
+    // 224 in the project and 128 on screen.
+    QMetaObject::invokeMethod(canvas, "zoomToFull");
     QQuickItem *label = itemsOf(line, QStringLiteral("Tag")).value(0);
     QVERIFY(label);
     const auto centre = [&] { return label->mapToItem(canvas, label->boundingRect().center()); };
     const QPointF before = centre();
-    graph.nodeById(transform)->setProperty("graphX", 400.0);
-    QCOMPARE(centre().x() - before.x(), 40.0);
+    graph.nodeById(transform)->setProperty("graphX", 720.0);
+    QVERIFY(qAbs(centre().x() - before.x() - 80 * 128.0 / 224 / 2) < 0.01);
     QCOMPARE(centre().y(), before.y());
 
     // Editing a link does not rebuild its line, or it would flicker under a slider.
@@ -1804,9 +2137,7 @@ void TestUi::dashedLinesFollowTheirNodes()
 
     // Clicking the label shows the node that is being moved.
     graph.setSelectedNodeId(separator);
-    auto *content = canvas->property("content").value<QQuickItem *>(); // into view
-    content->setPosition(QPointF(-150, -1900));
-    QTest::qWait(30);
+    lookAt(transform, 0.5);
     click(label);
     QCOMPARE(graph.selectedNodeId(), transform);
 

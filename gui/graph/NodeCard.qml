@@ -1,7 +1,11 @@
-// One node: a rectangle with a typed port on each edge it uses.
+// One node: a small card with a typed port on each edge it uses.
 //
 // x and y are BOUND to node.graphX/graphY and must stay bound. See the drag
 // handler below for what assigning them instead would cost.
+//
+// Everything here is in the graph's layout space, which the view scales. What must not
+// shrink with it -- the selection ring, the name, the room to grab a port -- is divided by
+// the zoom to come out the same on screen.
 import QtQuick
 import Quilt.Style
 import Quilt.Controls
@@ -14,92 +18,195 @@ Part {
     /// The Node this card shows. Never null in practice -- the Repeater's model
     /// only produces live nodes -- but every binding tolerates it anyway.
     required property var node
-    /// The GraphCanvas, for selection and the in-flight link state.
+    /// The GraphCanvas, for the look, the zoom, the selection and the in-flight link.
     required property var canvas
 
-    readonly property bool selected: card.node && card.node.nodeId === nodeGraph.selectedNodeId
+    readonly property var look: card.canvas.metrics
+    readonly property real zoom: card.canvas.zoom
+
+    readonly property bool selected:
+        card.node !== null && card.canvas.selection[card.node.nodeId] === true
     readonly property string outputKind:
         card.node ? nodeGraph.outputKindFor(card.node.typeId) : ""
     readonly property var inputPorts: card.node ? nodeGraph.portsFor(card.node.typeId) : []
     readonly property bool isOutputNode: card.node && card.node.typeId === "output"
     readonly property bool hidden:
         card.node && card.node.layerVisible !== undefined && !card.node.layerVisible
+    /// What the node puts out, as a colour. The Output puts out nothing and takes that of
+    /// the picture, which is what it is given.
+    readonly property color kindColor: Appearance.colors.portColor(card.outputKind)
+
+    /// What the tooltip says. The type is nowhere on the card, and the name may be cut short.
+    readonly property string tip: {
+        if (!card.node)
+            return ""
+        const type = NodeTypes.title(card.node.typeId)
+        return card.node.name === type ? type : qsTr("%1 · %2").arg(card.node.name).arg(type)
+    }
+    readonly property bool pressed: dragArea.pressed
+    readonly property Item nameLabel: nameLabel
 
     // Bindings, not assignments. GraphLayout's header comment explains why every
     // endpoint in the editor is arithmetic over these two numbers.
-    x: card.node ? card.node.graphX : 0
-    y: card.node ? card.node.graphY : 0
-    width: GraphLayout.nodeWidth
-    height: GraphLayout.nodeHeight
+    readonly property point at: GraphLayout.nodePos(card.node, card.look)
+    x: card.at.x
+    y: card.at.y
+    width: card.look.width
+    height: card.look.height
 
-    // The theme's "nodeCard" says what these look like. Selection is a RING there, never
-    // a fill: `accent` is a near neighbour of portVisual, and an accent-filled card would
-    // be hard to tell from a node whose visual port is lit up. The Output gets a stronger
+    // The theme's "nodeCard" says what these look like. The Output gets a stronger
     // resting edge because it is the root of the render.
     kind: Part.Panel
     name: "nodeCard"
-    checked: card.selected
     hovered: cardHover.hovered
     marked: card.isOutputNode && !cardHover.hovered
 
-    HoverHandler { id: cardHover }
+    HoverHandler {
+        id: cardHover
+        onHoveredChanged: {
+            if (cardHover.hovered)
+                card.canvas.hoveredCard = card
+            else if (card.canvas.hoveredCard === card)
+                card.canvas.hoveredCard = null
+        }
+    }
 
-    // ------------------------------------------------------------------ header
+    // -------------------------------------------------------------------- face
     //
-    // Rounded at the top only, so it reads as a band of the card rather than as a pill
-    // floating inside it.
-    Box {
-        id: header
-
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
-        height: GraphLayout.nodeHeaderHeight - 1
-        topLeftRadius: 7
-        topRightRadius: 7
-        color: Theme.alpha(Theme.palette.text, 0.05)
+    // The coloured edge is a whole card in that colour with the card's own surface laid over
+    // the rest of it. A strip four pixels wide could not follow a corner rounder than itself.
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: 1
+        radius: 6
+        color: Theme.alpha(card.kindColor, card.hidden ? 0.4 : 1)
     }
     Rectangle {
-        anchors { left: parent.left; right: parent.right; top: header.bottom; margins: 1; topMargin: 0 }
-        height: 1
-        color: Theme.palette.border
+        id: face
+
+        anchors.fill: parent
+        anchors.margins: 1
+        // Three pixels on screen at the least: zoomed out, this colour is most of what a
+        // card still says.
+        anchors.leftMargin: 1 + Math.max(4, 3 / card.zoom)
+        topRightRadius: 6
+        bottomRightRadius: 6
+        color: Theme.palette.surface
     }
 
     Icon {
         id: glyph
-        x: Theme.metrics.spacing
-        anchors.verticalCenter: header.verticalCenter
+
+        // Too small to be told apart is only in the way of the name.
+        visible: glyph.size * card.zoom >= 8
+        anchors { left: face.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
+        size: 14
         name: card.node ? NodeTypes.icon(card.node.typeId) : ""
-        color: Theme.alpha(card.selected ? Theme.palette.accent : Theme.palette.textSecondary,
-                           card.hidden ? 0.4 : 1)
-    }
-    Label {
-        anchors { left: glyph.right; leftMargin: 6; right: parent.right
-                  rightMargin: Theme.metrics.spacing; verticalCenter: header.verticalCenter }
-        text: card.node ? NodeTypes.title(card.node.typeId) : ""
-        textStyle: "kicker"
-        elide: Text.ElideRight
+        color: Theme.alpha(card.kindColor, card.hidden ? 0.4 : 1)
     }
 
-    // -------------------------------------------------------------------- name
     Label {
-        anchors { left: parent.left; leftMargin: Theme.metrics.spacing
-                  right: hiddenMark.visible ? hiddenMark.left : parent.right
-                  rightMargin: Theme.metrics.spacing
-                  top: header.bottom; bottom: parent.bottom }
-        verticalAlignment: Text.AlignVCenter
+        id: nameLabel
+
+        // Never under 8.5 px on screen. It gets fewer words in rather than words nobody can
+        // read, down to where the card is lower than one line of them.
+        readonly property int size: Math.max(11, Math.ceil(8.5 / card.zoom))
+
+        visible: nameLabel.size <= card.look.height
+        anchors { left: glyph.visible ? glyph.right : face.left; leftMargin: glyph.visible ? 6 : 4
+                  right: hiddenMark.visible ? hiddenMark.left : face.right; rightMargin: 4
+                  verticalCenter: parent.verticalCenter }
         text: card.node ? card.node.name : ""
         textStyle: card.hidden ? "secondary" : "body"
+        font.pixelSize: nameLabel.size
         font.weight: card.selected ? Font.Medium : Font.Normal
+        // Native text is set for one size of pixel, and comes out blurred at any other zoom.
+        renderType: Text.QtRendering
+        maximumLineCount: nameLabel.size * 2.3 <= card.look.height ? 2 : 1
+        wrapMode: nameLabel.maximumLineCount > 1 ? Text.Wrap : Text.NoWrap
         elide: Text.ElideRight
     }
 
     Icon {
         id: hiddenMark
-        anchors { right: parent.right; rightMargin: Theme.metrics.spacing
-                  bottom: parent.bottom; bottomMargin: 6 }
+
         visible: card.hidden
+        anchors { right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter }
         name: "eye-off"
-        size: 12
+        size: Math.min(card.look.height * 0.6, Math.max(12, 9 / card.zoom))
         color: Theme.palette.textTertiary
+    }
+
+    // Selection is a RING, never a fill: `accent` is a near neighbour of portVisual, and an
+    // accent-filled card would be hard to tell from a node whose visual port is lit up.
+    Rectangle {
+        visible: card.selected
+        anchors.fill: parent
+        anchors.margins: -border.width / 2
+        radius: 7 + border.width / 2
+        color: "transparent"
+        border.width: 2 / card.zoom
+        border.color: Theme.palette.accent
+    }
+
+    // -------------------------------------------------------------- select/drag
+    //
+    // Left button only, so a MIDDLE press over a node is rejected here and falls
+    // through to the pan MouseArea beneath the whole content layer. That is the
+    // entire routing mechanism -- no hit-test special cases anywhere.
+    //
+    // All of the card, and below the ports: they take what is theirs out of it, and leave the
+    // rest however low the card is.
+    MouseArea {
+        id: dragArea
+
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton
+        cursorShape: Qt.SizeAllCursor
+
+        /// Cursor and card in layout space at the moment of the press.
+        property point grab: Qt.point(0, 0)
+        property point start: Qt.point(0, 0)
+        property bool moved: false
+
+        onPressed: (mouse) => {
+            card.canvas.forceActiveFocus(Qt.MouseFocusReason)
+            nodeGraph.selectedNodeId = card.node.nodeId
+            // mapToItem is fine HERE: a handler runs once, it is not a binding.
+            dragArea.grab = mapToItem(card.canvas.content, mouse.x, mouse.y)
+            dragArea.start = card.at
+            dragArea.moved = false
+            // The whole drag is one thing to undo, and the snap at the end of it too.
+            history.begin(card)
+        }
+
+        // Deliberately NOT drag.target. That assigns card.x/card.y directly, which
+        // permanently destroys the `x: node.graphX` binding above -- the node would
+        // move on screen, nothing would be written to the model, and it would snap
+        // back the moment anything re-evaluated or the project reloaded.
+        //
+        // mapToItem(content, ...) is correct even though the card is moving under
+        // the cursor: the card moved by d, so mouse.x dropped by d while card.x
+        // rose by d, and the sum is still the true layout-space cursor position.
+        onPositionChanged: (mouse) => {
+            if (!pressed)
+                return
+            const p = mapToItem(card.canvas.content, mouse.x, mouse.y)
+            card.canvas.place(card.node, dragArea.start.x + p.x - dragArea.grab.x,
+                              dragArea.start.y + p.y - dragArea.grab.y)
+            dragArea.moved = true
+        }
+
+        // Snap on release only. Snapping during the drag makes the node feel
+        // notchy and makes the edges twitch with it.
+        onReleased: {
+            if (dragArea.moved)
+                card.canvas.snapToGrid(card.node)
+            history.end(card)
+        }
+        onCanceled: history.end(card)
+
+        onDoubleClicked: card.canvas.renameRequested(card.node.nodeId)
     }
 
     // ------------------------------------------------------------------- ports
@@ -118,8 +225,9 @@ Part {
             canvas: card.canvas
             port: modelData
             isOutput: false
-            x: GraphLayout.nodeWidth * (index + 1) / (card.inputPorts.length + 1) - width / 2
-            y: -height / 2
+            gap: card.look.width / (card.inputPorts.length + 1)
+            x: GraphLayout.inputOffset(index, card.inputPorts.length, card.look)
+            y: 0
         }
     }
 
@@ -129,67 +237,8 @@ Part {
         canvas: card.canvas
         port: ({ name: "out", kind: card.outputKind, accepts: [] })
         isOutput: true
-        x: GraphLayout.nodeWidth / 2 - width / 2
-        y: GraphLayout.nodeHeight - height / 2
-    }
-
-    // -------------------------------------------------------------- select/drag
-    //
-    // Left button only, so a MIDDLE press over a node is rejected here and falls
-    // through to the pan MouseArea beneath the whole content layer. That is the
-    // entire routing mechanism -- no hit-test special cases anywhere.
-    MouseArea {
-        id: dragArea
-
-        anchors.fill: parent
-        // Port dots straddle the top and bottom edges by half their 20 px hit area,
-        // and this MouseArea is stacked above them. Inset by that half or the drag
-        // handler eats the bottom of every port.
-        anchors.topMargin: GraphLayout.portRadius * 2
-        anchors.bottomMargin: GraphLayout.portRadius * 2
-        acceptedButtons: Qt.LeftButton
-        cursorShape: Qt.SizeAllCursor
-
-        /// Cursor position in graph space at the moment of the press.
-        property point grab: Qt.point(0, 0)
-        property real startX: 0
-        property real startY: 0
-
-        onPressed: (mouse) => {
-            card.canvas.forceActiveFocus(Qt.MouseFocusReason)
-            nodeGraph.selectedNodeId = card.node.nodeId
-            // mapToItem is fine HERE: a handler runs once, it is not a binding.
-            dragArea.grab = mapToItem(card.canvas.content, mouse.x, mouse.y)
-            dragArea.startX = card.node.graphX
-            dragArea.startY = card.node.graphY
-            // The whole drag is one thing to undo, and the snap at the end of it too.
-            history.begin(card)
-        }
-
-        // Deliberately NOT drag.target. That assigns card.x/card.y directly, which
-        // permanently destroys the `x: node.graphX` binding above -- the node would
-        // move on screen, nothing would be written to the model, and it would snap
-        // back the moment anything re-evaluated or the project reloaded.
-        //
-        // mapToItem(content, ...) is correct even though the card is moving under
-        // the cursor: the card moved by d, so mouse.x dropped by d while card.x
-        // rose by d, and the sum is still the true graph-space cursor position.
-        onPositionChanged: (mouse) => {
-            if (!pressed)
-                return
-            const p = mapToItem(card.canvas.content, mouse.x, mouse.y)
-            card.node.graphX = dragArea.startX + (p.x - dragArea.grab.x)
-            card.node.graphY = dragArea.startY + (p.y - dragArea.grab.y)
-        }
-
-        // Snap on release only. Snapping during the drag makes the node feel
-        // notchy and makes the edges twitch with it.
-        onReleased: {
-            card.canvas.snapToGrid(card.node)
-            history.end(card)
-        }
-        onCanceled: history.end(card)
-
-        onDoubleClicked: card.canvas.renameRequested(card.node.nodeId)
+        gap: card.look.width / 2
+        x: card.look.width / 2
+        y: card.look.height
     }
 }

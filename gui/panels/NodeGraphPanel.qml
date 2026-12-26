@@ -20,7 +20,7 @@ Item {
     /// Add a node in the middle of whatever the user is looking at -- not at the graph's
     /// origin, which they may have panned away from -- and select it.
     function addNode(typeId) {
-        const at = canvas.viewportCentreInGraph()
+        const at = canvas.savedAt(canvas.width / 2, canvas.height / 2)
         nodeGraph.selectedNodeId = nodeGraph.addNode(typeId, at.x, at.y)
     }
 
@@ -38,10 +38,10 @@ Item {
     Connections {
         target: root.commands
         function onRenameRequested(nodeId) { root.rename(nodeId) }
-        function onResetGraphViewRequested() { canvas.resetView() }
+        function onResetGraphViewRequested() { canvas.fit() }
         function onArrangeRequested() {
             nodeGraph.autoLayout()
-            canvas.resetView()
+            canvas.fit()
         }
     }
 
@@ -105,8 +105,8 @@ Item {
 
     // ----------------------------------------------------------------- rename
     //
-    // A dialog rather than an inline field: a node card is 176 px wide with an icon
-    // and a kicker in it, and an editor squeezed in there would be worse than this.
+    // A dialog rather than an inline field: a card is a hundred pixels wide at best, and
+    // zoomed out it is thirty.
     AppDialog {
         id: renameDialog
 

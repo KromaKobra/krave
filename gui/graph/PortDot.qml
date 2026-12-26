@@ -3,6 +3,9 @@
 // Inputs are circles, the output is a rounded square -- shape says direction, so
 // the colour is free to mean only one thing: the kind of data. An unconnected port
 // is dimmed, which is what makes a missing wire visible without reading any labels.
+//
+// An item with no size, at the centre of the port. What is seen and what can be pressed are
+// both laid out around that point, and are not the same size.
 import QtQuick
 import Quilt.Style
 
@@ -16,6 +19,12 @@ Item {
     /// A port record from NodeGraph.portsFor(), or a synthetic one for the output.
     required property var port
     required property bool isOutput
+    /// How far it is to the next port on this edge.
+    required property real gap
+
+    readonly property var look: dot.canvas.metrics
+    readonly property real zoom: dot.canvas.zoom
+    readonly property bool pressed: area.pressed
 
     readonly property color kindColor: Appearance.colors.portColor(dot.port.kind)
     readonly property bool connected: {
@@ -51,65 +60,84 @@ Item {
     readonly property bool starved:
         !dot.isOutput && dot.port.required === true && !dot.connected && !dot.canvas.linking
 
-    // The visible dot is small; the hit area is not. 20 px is about the smallest
-    // target that does not require aiming.
-    width: 20
-    height: 20
+    /// What the tooltip says.
+    readonly property string tip:
+        dot.isOutput ? qsTr("%1 output — drag to connect")
+                           .arg(NodeTypes.title(dot.node?.typeId ?? ""))
+        : dot.connected ? qsTr("%1 input — drag off to move or disconnect").arg(dot.port.label)
+        : dot.starved ? qsTr("%1 input — not connected, so this node has nothing "
+                             + "to work with").arg(dot.port.label)
+                      : qsTr("%1 input — not connected").arg(dot.port.label)
 
-    // Swelling a compatible target is what makes the drop feel aimed rather than
-    // dropped, and it costs no hit testing to decide.
-    scale: dot.compatible ? 1.45 : 1.0
     opacity: dot.dimmed ? 0.3 : 1.0
 
-    Behavior on scale { NumberAnimation { duration: Theme.motion.durationFast } }
     Behavior on opacity { NumberAnimation { duration: Theme.motion.durationFast } }
 
-    // Dashed warning ring on a starved input.
+    // Warning ring around a starved input.
     Rectangle {
-        anchors.centerIn: parent
+        x: -width / 2
+        y: -height / 2
         visible: dot.starved
-        width: GraphLayout.portRadius * 4
+        width: mark.width * 2
         height: width
         radius: width / 2
         color: "transparent"
-        border.width: 1
+        border.width: 1 / Math.min(1, dot.zoom)
         border.color: Theme.alpha(Theme.palette.warning, 0.5)
     }
 
     Rectangle {
         id: mark
 
-        anchors.centerIn: parent
-        width: GraphLayout.portRadius * 2
+        x: -width / 2
+        y: -height / 2
+        // Three and a half pixels on screen at the least, or a large graph seen whole has no
+        // ports. Larger, and they stand in front of the names.
+        width: Math.max(GraphLayout.portRadius * 2, 3.5 / dot.zoom)
         height: width
+        // Swelling a compatible target is what makes the drop feel aimed rather than
+        // dropped, and it costs no hit testing to decide.
+        scale: dot.compatible ? 1.45 : 1.0
         radius: dot.isOutput ? 2 : width / 2
         color: dot.connected || dot.compatible ? dot.kindColor : Theme.palette.surface
         border.width: dot.connected || dot.compatible ? 0 : 1.5
         border.color: dot.starved ? Theme.palette.warning : Theme.alpha(dot.kindColor, 0.55)
 
+        Behavior on scale { NumberAnimation { duration: Theme.motion.durationFast } }
         Behavior on color { ColorAnimation { duration: Theme.motion.durationFast } }
     }
-
-    Tip {
-        text: dot.isOutput
-              ? qsTr("%1 output — drag to connect").arg(NodeTypes.title(dot.node?.typeId ?? ""))
-              : dot.connected ? qsTr("%1 input — drag off to move or disconnect")
-                                  .arg(dot.port.label)
-              : dot.starved ? qsTr("%1 input — not connected, so this node has nothing "
-                                   + "to work with").arg(dot.port.label)
-                            : qsTr("%1 input — not connected").arg(dot.port.label)
-        shown: hover.hovered && !dot.canvas.linking
-    }
-
-    HoverHandler { id: hover }
 
     // ------------------------------------------------------------------ wiring
     //
     // TimelinePanel's drag idiom again: press / positionChanged guarded on
     // `pressed` / released / canceled. LeftButton only, so a middle press still
     // falls through to the pan area.
+    //
+    // Its reach is in pixels on screen, so that wiring takes no more aim zoomed out than in:
+    // ten to either side, twelve away from the card, eight into it. But never past halfway to
+    // the next port or to the card above or below, and never more than a third into its own,
+    // or there would be nothing left of a small card to take hold of.
     MouseArea {
-        anchors.fill: parent
+        id: area
+
+        readonly property real least: mark.width / 2
+        readonly property real sideways: Math.min(Math.max(10 / dot.zoom, area.least), dot.gap / 2)
+        readonly property real outwards: Math.min(Math.max(12 / dot.zoom, area.least),
+                                                  (dot.look.row - dot.look.height) / 2)
+        readonly property real inwards: Math.min(Math.max(8 / dot.zoom, area.least),
+                                                 dot.look.height * 0.3)
+
+        x: -area.sideways
+        y: dot.isOutput ? -area.inwards : -area.outwards
+        width: area.sideways * 2
+        height: area.inwards + area.outwards
+        hoverEnabled: true
+        onContainsMouseChanged: {
+            if (area.containsMouse)
+                dot.canvas.hoveredPort = dot
+            else if (dot.canvas.hoveredPort === dot)
+                dot.canvas.hoveredPort = null
+        }
         acceptedButtons: Qt.LeftButton
         cursorShape: Qt.CrossCursor
 

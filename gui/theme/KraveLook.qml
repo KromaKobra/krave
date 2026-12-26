@@ -62,16 +62,15 @@ QuiltLook {
         rest { fill: look.alpha(look.palette.warning, 0.10); ink: look.palette.warning }
     }
 
-    // A node in the graph. `checked` is selected, and it is a RING, never a fill: see
-    // KraveColors. `marked` is the Output node at rest, which gets a stronger edge
-    // because it is the root of the render.
+    // A node in the graph. `marked` is the Output node at rest, which gets a stronger edge
+    // because it is the root of the render. Selected is not here: that ring is the same
+    // thickness at any zoom, which only the card knows (NodeCard).
     PartStyle {
         name: "nodeCard"
-        radius: 8
+        radius: 7
         rest { fill: look.palette.surface; border: look.palette.border; borderWidth: 1 }
         hovered.border: look.tokens.borderStrong
         marked.border: look.alpha(look.palette.text, 0.22)
-        checked { border: look.palette.accent; borderWidth: 2 }
     }
 
     // Small pills of read-only text: the canvas size, the frame rate, a node's type.

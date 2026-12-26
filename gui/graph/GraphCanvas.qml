@@ -1,15 +1,14 @@
-// The pannable graph surface: grid, edges, nodes.
+// The graph surface: the view onto it, the pipes and the nodes.
 //
 // Coordinates
 // -----------
-//   viewport  clips, and owns the pan MouseArea
-//     content  GRAPH SPACE. Zero-sized on purpose -- it is a coordinate frame, not
-//              a box, so nothing has to know how large the graph is.
+//   viewport  clips, and owns the MouseArea the view is moved with
+//     content  LAYOUT SPACE, which GraphLayout answers in. Zero-sized on purpose -- it is
+//              a coordinate frame, not a box, so nothing has to know how large the graph is.
 //
-// `content.x/y` are assigned imperatively by the pan handler and never bound.
-// Everything inside content is positioned by arithmetic over graphX/graphY. No
-// zoom yet; adding one means `content.scale` with transformOrigin TopLeft and a
-// division by scale in the two mapping helpers below, and nothing else.
+// `content.x/y` and `zoom` are the view. They are assigned by the handlers and never bound,
+// and they are never saved: where somebody is looking is not part of the project.
+// Everything inside content is positioned by arithmetic over graphX/graphY.
 import QtQuick
 import QtQuick.Shapes
 import Quilt.Style
@@ -25,9 +24,35 @@ Item {
 
     readonly property alias content: content
 
-    readonly property int gridStep: GraphLayout.gridStep
-    /// How far in from the corner resetView() puts the graph.
-    readonly property int margin: 20
+    /// What the nodes are drawn as: a key of GraphLayout.looks.
+    property string look: "names"
+    readonly property var metrics: GraphLayout.looks[viewport.look]
+    property bool squaredPipes: false
+
+    property real zoom: 1
+    readonly property real smallestZoom: 0.2
+    readonly property real largestZoom: 2.5
+    /// Has the view been moved by hand since it was last fitted? Until it has, it follows the
+    /// size of the panel, which is still settling when a project opens.
+    property bool viewMoved: false
+    /// How much room fit() leaves around the graph.
+    readonly property int margin: 22
+
+    /// The box around every card, in layout space.
+    property rect extent: Qt.rect(0, 0, 0, 0)
+
+    /// The ids that are selected, to look one up in: { id: true }. Every card and every pipe
+    /// asks, and going through the list for each would be the square of a large project.
+    readonly property var selection: {
+        const map = {}
+        for (const id of nodeGraph.selectedIds)
+            map[id] = true
+        return map
+    }
+
+    /// What the pointer is on. A port counts before its card.
+    property Item hoveredCard: null
+    property Item hoveredPort: null
 
     // ------------------------------------------------------- in-flight link
     //
@@ -46,27 +71,98 @@ Item {
 
     // ----------------------------------------------------------------- helpers
 
-    /// Viewport coordinates -> graph space.
-    function toGraph(x, y) {
-        return Qt.point(x - content.x, y - content.y)
+    /// Viewport coordinates -> layout space.
+    function toLayout(x, y) {
+        return Qt.point((x - content.x) / viewport.zoom, (y - content.y) / viewport.zoom)
     }
 
-    /// Graph space -> viewport coordinates.
-    function fromGraph(x, y) {
-        return Qt.point(x + content.x, y + content.y)
+    /// The graphX/graphY for a new node with its card centred on this point of the viewport.
+    function savedAt(x, y) {
+        const at = viewport.toLayout(x, y)
+        return GraphLayout.toSaved(at.x - viewport.metrics.width / 2,
+                                   at.y - viewport.metrics.height / 2, viewport.metrics)
     }
 
-    /// The centre of the visible area, in graph space. Where a new node goes.
-    function viewportCentreInGraph() {
-        return toGraph(width / 2 - GraphLayout.nodeWidth / 2,
-                       height / 2 - GraphLayout.nodeHeight / 2)
+    /// Put a node's card at (x, y) in layout space.
+    function place(node, x, y) {
+        const to = GraphLayout.toSaved(x, y, viewport.metrics)
+        node.graphX = to.x
+        node.graphY = to.y
     }
 
     function snapToGrid(node) {
         if (!node)
             return
-        node.graphX = Math.round(node.graphX / gridStep) * gridStep
-        node.graphY = Math.round(node.graphY / gridStep) * gridStep
+        const at = GraphLayout.nodePos(node, viewport.metrics)
+        const step = GraphLayout.snapStep
+        viewport.place(node, Math.round(at.x / step) * step, Math.round(at.y / step) * step)
+    }
+
+    // ----------------------------------------------------------------- the view
+
+    /// Zoom, and keep what is under (x, y) of the viewport under it.
+    function zoomAt(to, x, y) {
+        const next = Math.max(viewport.smallestZoom, Math.min(viewport.largestZoom, to))
+        content.x = x - (x - content.x) * next / viewport.zoom
+        content.y = y - (y - content.y) * next / viewport.zoom
+        viewport.zoom = next
+        viewport.viewMoved = true
+    }
+
+    function zoomToFull() {
+        viewport.zoomAt(1, viewport.width / 2, viewport.height / 2)
+        // On whole pixels, where the cards' edges are sharp.
+        content.x = Math.round(content.x)
+        content.y = Math.round(content.y)
+    }
+
+    function pan(dx, dy) {
+        content.x += dx
+        content.y += dy
+        viewport.viewMoved = true
+    }
+
+    /// All of the graph, in the middle of the panel and as large as it goes -- but not so
+    /// large that a project of three nodes opens on three billboards.
+    function fit() {
+        viewport.viewMoved = false
+        viewport.measure()
+        const box = viewport.extent
+        if (box.width <= 0 || viewport.width <= 0 || viewport.height <= 0)
+            return
+        const room = viewport.margin * 2
+        viewport.zoom = Math.max(viewport.smallestZoom,
+                                 Math.min(1.25, (viewport.width - room) / box.width,
+                                          (viewport.height - room) / box.height))
+        content.x = Math.round(viewport.width / 2 - (box.x + box.width / 2) * viewport.zoom)
+        content.y = Math.round(viewport.height / 2 - (box.y + box.height / 2) * viewport.zoom)
+    }
+
+    function measure() {
+        let left = Infinity
+        let top = Infinity
+        let right = -Infinity
+        let bottom = -Infinity
+        for (let row = 0; row < nodeGraph.count; ++row) {
+            const at = GraphLayout.nodePos(nodeGraph.nodeAt(row), viewport.metrics)
+            left = Math.min(left, at.x)
+            top = Math.min(top, at.y)
+            right = Math.max(right, at.x + viewport.metrics.width)
+            bottom = Math.max(bottom, at.y + viewport.metrics.height)
+        }
+        viewport.extent = nodeGraph.count > 0 ? Qt.rect(left, top, right - left, bottom - top)
+                                              : Qt.rect(0, 0, 0, 0)
+    }
+
+    onWidthChanged: if (!viewport.viewMoved) viewport.fit()
+    onHeightChanged: if (!viewport.viewMoved) viewport.fit()
+    onMetricsChanged: viewport.viewMoved ? viewport.measure() : viewport.fit()
+
+    Connections {
+        target: nodeGraph
+        // Once for all that happens in one turn of the event loop: a drag of eight nodes
+        // writes sixteen numbers a frame.
+        function onGraphChanged() { Qt.callLater(viewport.measure) }
     }
 
     /// Does anything read this node's output? Used to dim unconnected output dots.
@@ -86,15 +182,18 @@ Item {
     function beginLink(fromId, kind, at) {
         viewport.linkFromId = fromId
         viewport.linkKind = kind
-        viewport.linkStart = GraphLayout.outputPos(nodeGraph.nodeById(fromId))
+        viewport.linkStart = GraphLayout.outputPos(nodeGraph.nodeById(fromId), viewport.metrics)
         viewport.linkEnd = at
         viewport.linkTarget = null
         viewport.linking = true
     }
 
     function dragLink(at) {
+        // 18 px on screen from a port still lands on it. Generous on purpose: this number is
+        // most of what makes wiring feel good.
         const hit = GraphLayout.hitTestInput(nodeGraph, at.x, at.y, viewport.linkKind,
-                                             viewport.linkFromId)
+                                             viewport.linkFromId, viewport.metrics,
+                                             18 / viewport.zoom)
         viewport.linkTarget = hit
         // Snap the band to the target's centre and go solid, so the drop is
         // confirmed before the button comes up rather than after.
@@ -122,57 +221,9 @@ Item {
         nodeGraph.unlink(nodeId, port)
     }
 
-    /// Bring the graph back into view: put its top-left corner near the top-left of
-    /// the viewport. The way out of having panned somewhere empty.
-    function resetView() {
-        let minX = 0
-        let minY = 0
-        if (nodeGraph.count > 0) {
-            minX = Infinity
-            minY = Infinity
-            for (let row = 0; row < nodeGraph.count; ++row) {
-                const node = nodeGraph.nodeAt(row)
-                minX = Math.min(minX, node.graphX)
-                minY = Math.min(minY, node.graphY)
-            }
-        }
-        content.x = viewport.margin - minX
-        content.y = viewport.margin - minY
-    }
-
     Rectangle {
         anchors.fill: parent
         color: Appearance.colors.stage
-    }
-
-    // -------------------------------------------------------------------- grid
-    //
-    // Drawn in viewport space with the pan folded into the phase, so it scrolls with
-    // the graph without needing to cover an unbounded content item.
-    Canvas {
-        id: grid
-
-        anchors.fill: parent
-        // Repaint on pan. The modulo keeps the value in one cell's range, so this
-        // changes at most gridStep*4 distinct values however far the user pans.
-        property real phaseX: ((content.x % (viewport.gridStep * 4)) + viewport.gridStep * 4)
-                              % (viewport.gridStep * 4)
-        property real phaseY: ((content.y % (viewport.gridStep * 4)) + viewport.gridStep * 4)
-                              % (viewport.gridStep * 4)
-
-        onPhaseXChanged: requestPaint()
-        onPhaseYChanged: requestPaint()
-
-        onPaint: {
-            const ctx = getContext("2d")
-            ctx.reset()
-            ctx.fillStyle = Theme.alpha(Theme.palette.text, 0.05)
-            const step = viewport.gridStep * 4
-            for (let y = grid.phaseY - step; y < height + step; y += step) {
-                for (let x = grid.phaseX - step; x < width + step; x += step)
-                    ctx.fillRect(Math.round(x), Math.round(y), 1, 1)
-            }
-        }
     }
 
     // --------------------------------------------------------------------- pan
@@ -213,14 +264,36 @@ Item {
         onPositionChanged: (mouse) => {
             if (!panArea.panning || !pressed)
                 return
-            content.x = panArea.startContent.x + (mouse.x - panArea.origin.x)
-            content.y = panArea.startContent.y + (mouse.y - panArea.origin.y)
+            viewport.pan(panArea.startContent.x + (mouse.x - panArea.origin.x) - content.x,
+                         panArea.startContent.y + (mouse.y - panArea.origin.y) - content.y)
         }
         onReleased: panArea.panning = false
         onCanceled: panArea.panning = false
+
+        // Nothing over it asks for the wheel, so it gets here from on top of a card too.
+        onWheel: (wheel) => {
+            if (wheel.modifiers & Qt.ControlModifier) {
+                viewport.zoomAt(viewport.zoom * Math.pow(1.2, wheel.angleDelta.y / 120),
+                                wheel.x, wheel.y)
+                return
+            }
+            // A trackpad says how many pixels it means. A wheel does not, and on X11 what is
+            // here for one is not to be relied on; then it is 60 px to a notch.
+            const exact = Qt.platform.pluginName !== "xcb"
+                && (wheel.pixelDelta.x !== 0 || wheel.pixelDelta.y !== 0)
+            let dx = exact ? wheel.pixelDelta.x : wheel.angleDelta.x / 2
+            let dy = exact ? wheel.pixelDelta.y : wheel.angleDelta.y / 2
+            // Some platforms turn Shift+wheel sideways before it gets here, and a trackpad
+            // can go sideways by itself.
+            if ((wheel.modifiers & Qt.ShiftModifier) && dx === 0) {
+                dx = dy
+                dy = 0
+            }
+            viewport.pan(dx, dy)
+        }
     }
 
-    // ------------------------------------------------------------- graph space
+    // ------------------------------------------------------------ layout space
     Item {
         id: content
 
@@ -228,6 +301,8 @@ Item {
         y: 0
         width: 1
         height: 1
+        scale: viewport.zoom
+        transformOrigin: Item.TopLeft
 
         // Edges below the cards, so a wire passes behind a node rather than across
         // its name.
@@ -240,6 +315,7 @@ Item {
             delegate: EdgeLink {
                 required property var modelData
                 edge: modelData
+                canvas: viewport
             }
         }
 
@@ -251,6 +327,7 @@ Item {
             delegate: DriveLine {
                 required property var modelData
                 line: modelData
+                canvas: viewport
             }
         }
 
@@ -262,12 +339,9 @@ Item {
             visible: viewport.linking
             preferredRendererType: Shape.CurveRenderer
 
-            readonly property real bow:
-                GraphLayout.curveBow(viewport.linkStart, viewport.linkEnd)
-
             ShapePath {
                 strokeColor: Appearance.colors.portColor(viewport.linkKind)
-                strokeWidth: 2
+                strokeWidth: 2 / viewport.zoom
                 fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
                 // Dashed while it is going nowhere, solid the moment it snaps to a
@@ -275,16 +349,9 @@ Item {
                 strokeStyle: viewport.linkTarget ? ShapePath.SolidLine : ShapePath.DashLine
                 dashPattern: [4, 4]
 
-                startX: viewport.linkStart.x
-                startY: viewport.linkStart.y
-
-                PathCubic {
-                    x: viewport.linkEnd.x
-                    y: viewport.linkEnd.y
-                    control1X: viewport.linkStart.x
-                    control1Y: viewport.linkStart.y + rubberBand.bow
-                    control2X: viewport.linkEnd.x
-                    control2Y: viewport.linkEnd.y - rubberBand.bow
+                PathSvg {
+                    path: GraphLayout.pipePath(viewport.linkStart, viewport.linkEnd,
+                                               viewport.squaredPipes, viewport.metrics)
                 }
             }
         }
@@ -301,6 +368,34 @@ Item {
         }
     }
 
+    // ---------------------------------------------------------------- tooltips
+    //
+    // One, out here, for every card and every port. A tooltip places itself by the size of
+    // the item it is for, and in there that is not the size it has on screen.
+    Item {
+        id: tipAnchor
+
+        readonly property Item what: viewport.hoveredPort ?? viewport.hoveredCard
+        // Arithmetic, as everywhere: a port is an item on a card.
+        readonly property point at: viewport.hoveredPort
+            ? Qt.point(viewport.hoveredPort.parent.x + viewport.hoveredPort.x,
+                       viewport.hoveredPort.parent.y + viewport.hoveredPort.y)
+            : viewport.hoveredCard ? Qt.point(viewport.hoveredCard.x, viewport.hoveredCard.y)
+                                   : Qt.point(0, 0)
+        readonly property int around: viewport.hoveredPort ? 8 : 0
+
+        x: content.x + tipAnchor.at.x * viewport.zoom - tipAnchor.around
+        y: content.y + tipAnchor.at.y * viewport.zoom - tipAnchor.around
+        width: (tipAnchor.what?.width ?? 0) * viewport.zoom + tipAnchor.around * 2
+        height: (tipAnchor.what?.height ?? 0) * viewport.zoom + tipAnchor.around * 2
+
+        Tip {
+            text: tipAnchor.what?.tip ?? ""
+            shown: tipAnchor.what !== null && !viewport.linking
+            pressed: tipAnchor.what?.pressed ?? false
+        }
+    }
+
     // -------------------------------------------------------------- empty copy
     Label {
         anchors.centerIn: parent
@@ -313,12 +408,12 @@ Item {
         wrapMode: Text.WordWrap
     }
 
-    // A new document has its own positions, and the old pan would very likely put
-    // them off screen. Reset rather than leave the user looking at nothing.
+    // A new document has its own positions, and the old view would very likely put
+    // them off screen. All of it rather than leave the user looking at nothing.
     Connections {
         target: project
-        function onLoaded() { viewport.resetView() }
+        function onLoaded() { viewport.fit() }
     }
 
-    Component.onCompleted: viewport.resetView()
+    Component.onCompleted: viewport.fit()
 }
