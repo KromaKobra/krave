@@ -16,8 +16,9 @@ ApplicationWindow (Main.qml, frameless)
 │                             ffmpeg-missing warning · Import · Export
 ├── NoticeBar                 sessionWarning — a moved track, reported quietly
 ├── DockArea                  four DockPanels; layout saved between launches
-│   ├── graph       NodeGraphPanel   GraphCanvas + bar (add · arrange · reset view)
-│   │                 └── GraphCanvas   grid · edges · dashed lines · rubber band · NodeCard × n
+│   ├── graph       NodeGraphPanel   GraphCanvas + bar (add · zoom · arrange · fit) + GraphMenu
+│   │                 └── GraphCanvas   GraphGrid · pipes · dashed lines · rubber band · NodeCard × n ·
+│   │                                   the box · OverviewMap · one tooltip for all of them
 │   ├── canvas      CanvasStage      zoom control · Flickable → letterboxed frame
 │   │                 ├── VisualizerCanvas  ← the render list
 │   │                 ├── guides            thirds + title-safe box (editor overlay only)
@@ -41,7 +42,7 @@ signal, which `Main.qml` or the panel concerned answers.
 Saving first means `then` waits until the file is written, and never runs if that fails.
 
 **A panel is never rebuilt.** Docking, tabbing, popping out and closing only move it to
-another parent, so the canvas keeps its scene and the graph its pan position. The canvas is
+another parent, so the canvas keeps its scene and the graph its view. The canvas is
 the one panel that cannot be closed, only popped out.
 
 Composition guides are drawn **outside** the canvas item, so they never reach an exported
@@ -64,7 +65,7 @@ Two model role sets:
 | `nodeGraph` | `nodeObject`, `name`, `typeId`, `layerVisible` |
 | `nodeGraph.renderList` | `layerObject`, `layerTransforms`, `layerEffects` |
 
-The four singletons (`Appearance`, `Fonts`, `NodeTypes`, `GraphLayout`) are **QML files**
+The five singletons (`Appearance`, `Fonts`, `NodeTypes`, `GraphLayout`, `GraphSettings`) are **QML files**
 registered through CMake, not C++ types → [4 · qml-kit](../4-code/qml-kit.md).
 
 ---
@@ -106,45 +107,93 @@ Adding an inspector: see
 
 ## The node editor
 
-### Coordinate frames
+### Three kinds of coordinates
 
-`viewport` (clips, owns pan) → `content`, a **zero-sized `Item`** that is a coordinate
-frame rather than a box. `content.x/y` are assigned imperatively by the pan handler and
-never bound.
+| | Is | Where |
+|---|---|---|
+| **Saved** | `graphX` / `graphY`, what the project holds | `Node` |
+| **Layout** | Pixels at 100% zoom, for one look | `GraphLayout`, everything inside `content` |
+| **Screen** | Layout, scaled by `zoom` and moved by `content.x/y` | `GraphCanvas` |
 
-Helpers: `toGraph(x,y)`, `fromGraph(x,y)`, `viewportCentreInGraph()` — the last is where a
-new node is placed.
+A **look** is a card size and the distance between two cards. Each look draws the same saved
+positions closer together or further apart, and none ever writes one back:
 
-> **Adding zoom** would be `content.scale` + `transformOrigin: TopLeft` + a division in
-> those two helpers, and nothing else.
+```
+layout x = (graphX - 40) × look.column / 224
+layout y = (graphY - 40) × look.row / 150
+```
+
+224, 150 and 40 are Arrange's own numbers, so an arranged graph sits on the background's squares
+in every look.
+
+`content` is a **zero-sized `Item`**, a coordinate frame rather than a box. The view, `zoom` and
+`content.x/y`, is assigned by handlers, never bound and never saved.
+
+**What has to stay the same size on screen is divided by the zoom**: the thickness of pipes, the
+selection ring, how far a port reaches, and the smallest size of a name.
+
+### The view
+
+| Gesture | Function |
+|---|---|
+| Ctrl+scroll | `zoomAt(to, x, y)`: what is under the pointer stays under it. 20% to 250% |
+| Scroll, Shift+scroll, trackpad | `pan(dx, dy)` |
+| Middle-drag | `pan`, from on top of a card too |
+| `F` | `fit()`: all of it, never past 125% |
+| `1` | `zoomToFull()` |
+| The overview map | `centreOn(x, y)` |
+
+`fit()` also runs when a project opens, and again at every resize **until the view is moved by
+hand** (`viewMoved`). The panels are still settling when a project opens.
+
+`extent`, the box around every card, is measured once per turn of the event loop. The map, and
+whether to show it, follow from it.
 
 ### Event routing is z-order, not hit testing
 
-- `panArea` sits below `content` and accepts `Left | Middle`.
-- `NodeCard`'s drag area and `PortDot`'s area accept **`Left` only**.
+- `panArea` sits below `content` and accepts every button, and the wheel.
+- `NodeCard`'s drag area and `PortDot`'s area accept **`Left` only**, and a second area on the
+  card takes the right button and does nothing with it.
+- The ports lie over the card's drag area.
 
-So a middle press *anywhere* — including over a card — falls through and pans. A left
-press that reaches `panArea` means empty space, so it clears the selection. No special
-cases.
+So a middle press *anywhere*, including over a card, falls through and pans. A left press that
+reaches `panArea` means empty space, and a right press that does is about the background. No
+special cases.
 
-### Dragging a node
+### Selecting
+
+`NodeGraph` holds the selection → [4 · graph-rules § Selection](../4-code/graph-rules.md#selection).
+The canvas turns `selectedIds` into a map, `selection`, which every card, pipe and map block looks
+itself up in.
+
+**While a box is being drawn, `selection` is what the box touches.** The graph is told once, when
+it is let go. Until then the settings on show would be built and thrown away for every card the
+box runs over.
+
+A press on a card that is selected already waits: it may be the start of moving them all. What it
+does as a click (`onClick`) happens on release.
+
+### Dragging nodes
 
 `NodeCard.x/y` are **bindings** to `node.graphX/graphY`. `drag.target` is deliberately not
 used — it assigns `card.x` directly and permanently destroys that binding.
 
 ```
 onPressed          select; history.begin(card); grab = mapToItem(canvas.content, …)   ← handler: mapToItem is fine
-onPositionChanged  node.graphX = startX + (p.x - grab.x)
-onReleased         canvas.snapToGrid(node); history.end(card)     ← snap on release only
+onPositionChanged  after 4 px on screen: canvas.beginMove(id), then canvas.moveBy(p - grab)
+onReleased         canvas.endMove(); history.end(card)            ← snap on release only
 ```
+
+`moveBy` adds the same distance to each node's **saved** position, so nothing between them is
+rounded. `endMove` puts the one that is held on the grid and sends the others the same way.
 
 `begin` and `end` make the whole drag one undo → [4 · graph-rules § Undo](../4-code/graph-rules.md#undo).
 
 The arithmetic is correct even though the card moves under the cursor: the card moved by
 *d*, so `mouse.x` dropped by *d* while `card.x` rose by *d*.
 
-The drag area is inset top and bottom by `portRadius × 2` so it does not eat the port dots
-straddling the card edges.
+What is being moved is held by the canvas, as ids. A node can be deleted or undone away with the
+button still down; its card then ends the gesture on its way out.
 
 ### Drag-to-connect
 
@@ -164,28 +213,28 @@ other dot can read it: `linking`, `linkFromId`, `linkKind`, `linkStart`, `linkEn
 and `dimmed`, then swells or fades with a `Behavior`.
 
 `starved` marks a **`required`** input that is unconnected while not linking, drawn as a
-dashed amber ring. Required rather than merely unconnected, or nearly every graph would
+amber ring. Required rather than merely unconnected, or nearly every graph would
 carry a warning and people would learn to ignore it.
 → [ADR-0009](../decisions/0009-required-marks-data-dependencies.md)
 
 **Shape says direction, colour says type:** inputs are circles, the output is a rounded
-square; colour is always `Appearance.colors.portColor(kind)`. The visible dot is 10 px; the hit area
-is 20×20.
+square; colour is always `Appearance.colors.portColor(kind)`. A `PortDot` is an item with **no
+size** at the centre of the port; the dot and the area that takes the press are laid out around it.
+That area reaches 10 px on screen to either side at any zoom, but never past halfway to the next
+port or the next row, nor more than 30% into its own card: on a card six pixels high the middle is
+still the card.
 
-### Edge geometry
+### Pipes
 
-A `Shape` + one `PathCubic`:
+A `Shape` with the path `GraphLayout.pipePath(p1, p2, squared, look)` answers, which is one of two:
 
-```
-p1  = GraphLayout.outputPos(fromNode)
-p2  = GraphLayout.inputPos(toNode, portIndex, portCount)
-bow = max(28, abs(p2.y - p1.y) × 0.4)
-c1  = (p1.x, p1.y + bow)      c2 = (p2.x, p2.y - bow)
-```
+- **Curved**: a cubic whose control points are **purely vertical**, because the graph flows top to
+  bottom. The pipe leaves an output downward and enters an input downward, so two pipes into
+  neighbouring ports stay apart.
+- **Squared**: down, across halfway, down, with rounded corners. To a node that is not below, it
+  goes back up between the two cards, or past the side of both.
 
-Control points are **purely vertical** because the graph flows top-to-bottom: the curve
-leaves an output downward and enters an input downward, so two edges arriving at
-neighbouring ports stay visually separate.
+The pipe in hand uses the same function.
 
 **Every endpoint is plain arithmetic over `graphX`/`graphY`** — never `mapToItem`, which
 is not binding-reactive and would leave edges correct on first paint and silently frozen
@@ -201,10 +250,17 @@ A `DriveLine` joins an audio source to a node whose settings it moves. One line 
 nodes, from `nodeGraph.driveLines`, whatever the number of settings; its label names the first
 two and counts the rest, and clicking it selects the node being moved.
 
+It is faint and has no label until either node is selected or has the pointer on it.
+
 It runs between the **sides** of the cards, because it ends at a setting and not at a port.
 Same rule as above: arithmetic over `graphX`/`graphY`, in `GraphLayout`. The `NOTIFY` is
 `drivesChanged`, which editing a link does not send, so a line is not rebuilt under a slider.
 → [4 · graph-rules § Drives](../4-code/graph-rules.md#drives)
+
+### Preferences
+
+`GraphSettings` holds what the background's menu ticks: snap to grid, squared pipes, overview map.
+They are kept in `QSettings`, for every project on this computer, like the panel layout.
 
 ---
 
@@ -237,10 +293,12 @@ needs a real display and skips without one.
 ## Shortcuts
 
 `Space` play/pause · `Ctrl+N/O/S/Shift+S` document · `Ctrl+I` import · `Ctrl+E` export ·
-`Ctrl+Q` quit · `F2` rename · `Del` delete selected.
+`Ctrl+Q` quit · `Ctrl+Z` undo · `Ctrl+Shift+Z` or `Ctrl+Y` redo · `Ctrl+A` select all nodes ·
+`F2` rename · `Del` delete selected · `F` fit the graph · `1` graph at 100%.
 
 They are **window** shortcuts, one set per window, so Qt holds them back while a modal
-dialog is open. They also beat the focused item, so `Space`, `Delete` and `F2` stand down
+dialog is open. They also beat the focused item, so the ones that are a letter or mean
+something to a field (`typable`) stand down
 while a field is being typed into (`CommandShortcuts.typing`). A press in the graph takes the
 keyboard out of a field again.
 

@@ -234,6 +234,20 @@ and never on a drag.
 
 ---
 
+## Selection
+
+`selectedIds` is the selection. **`selectedNodeId` and `selectedNode` are the only one that is
+selected**, and 0 and null with none *or several*: everything that edits "the" selected node reads
+those, and picking one of several would edit it without saying which. Writing `selectedNodeId`
+selects that node and nothing else.
+
+`removeNodes(ids)` leaves the Output and Audio alone and is one change: `selectionChanged`,
+`countChanged`, `topologyChanged` and `drivesChanged` each come once at most.
+
+A selection is not an edit. It is not saved, and not undone.
+
+---
+
 ## Undo
 
 `History` keeps up to 200 `Snapshot`s, the graph as the plain data a project file holds.
@@ -246,7 +260,7 @@ picked up and put back, is not kept.
 | Gesture | Who says so |
 |---|---|
 | Any row of the inspector, and the numbers of a link | `EditRow`, from Quilt's `editStarted` and `editFinished` |
-| Dragging a card, the snap at the end included | `NodeCard` |
+| Dragging one card or several, the snap at the end included | `NodeCard` |
 | Drawing or moving a pipe | `PortDot`, before it takes the old one out |
 
 **Going back** is `NodeGraph::restore(snapshot)`. A node in both states stays the same object, and
@@ -262,8 +276,8 @@ only the properties that differ are written. In order:
 6. Emit `countChanged`, `topologyChanged` and `drivesChanged`, each once and only if that kind of
    thing changed, then `graphChanged`.
 
-It returns the ids it changed. After an undo the one that changed is selected, or the one that
-came back if a node did.
+It returns the ids it changed. After an undo those are selected: the nodes that came back if any did,
+nothing new if nodes only went, and otherwise the ones that changed.
 
 ---
 
@@ -320,7 +334,8 @@ analyser is needed first.
 
 Rows by longest-path depth, columns by node id within a row; grid constants `kMargin 40`,
 `kColumnStep 224`, `kRowStep 150`. Sorting by id makes it **stable** — pressing Arrange
-twice shuffles nothing.
+twice shuffles nothing. `GraphLayout` divides by the same three numbers → keep them alike;
+`tst_ui::theSquaresLineUpWithTheCards` fails if they are not.
 
 Depth is the **longest** path from any input-less node, not the shortest: "with the
 shortest path, a spectrum fed by both a background (depth 0) and a separator (depth 1)
@@ -333,7 +348,8 @@ would land level with the separator".
 | `Q_INVOKABLE` | Used by |
 |---|---|
 | `addNode(typeId, x, y)` | add menu |
-| `removeNode` / `canRemove` | `Delete` shortcut |
+| `removeNodes` / `canRemove` | `Delete` shortcut |
+| `selectAll` | `Ctrl+A` |
 | `canLink` / `link` / `unlink` | drag-to-connect |
 | `nodeById` / `nodeAt(row)` | card lookup, port hit test |
 | `canDrive` / `addDrive` / `removeDrive` / `driveFor` / `isDrivable` / `hasAudio` | the inspector's link button and rows |

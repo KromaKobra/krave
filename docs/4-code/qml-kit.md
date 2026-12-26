@@ -1,6 +1,6 @@
 # 4 · The QML kit — Quilt, the theme, and what Krave adds
 
-**Sources:** `cmake/Quilt.cmake`, `gui/CMakeLists.txt`, `gui/theme/*`, `gui/graph/NodeTypes.qml`, `gui/graph/GraphLayout.qml`, `gui/controls/*.qml` (6), `gui/shell/*.qml` (7), `gui/inspectors/*Row.qml`, `gui/inspectors/DriveRows.qml`, `gui/inspectors/SourceMenu.qml`
+**Sources:** `cmake/Quilt.cmake`, `gui/CMakeLists.txt`, `gui/theme/*`, `gui/graph/NodeTypes.qml`, `gui/graph/GraphLayout.qml`, `gui/graph/GraphSettings.qml`, `gui/controls/*.qml` (6), `gui/shell/*.qml` (7), `gui/inspectors/*Row.qml`, `gui/inspectors/DriveRows.qml`, `gui/inspectors/SourceMenu.qml`
 
 Every control in the editor is [Quilt](https://github.com/KromaKobra/quilt)'s: buttons,
 fields, menus, tooltips, scroll bars, the inspector, the docking, the title bar. Krave has
@@ -33,7 +33,7 @@ particular to Krave.
 |---|---|
 | `KraveTheme.qml` | "Nocturne", a Quilt `ThemeSpec`: the palette, type and metrics. Dark only |
 | `KraveColors.qml` | Quilt's palette roles plus Krave's own: `stage`, `borderStrong`, `portVisual`, `portAudio`, `portMask`, and **`portColor(kind)`, the one switch on a kind string in the whole QML tree** |
-| `KraveLook.qml` | How parts are drawn: Quilt's own `QuiltLook` with two parts changed (`field`, `fieldLevel`), five added (`playButton`, `dialog`, `notice`, `nodeCard`, `tag`) and five text styles added (`mono`, `monoSmall`, `kicker`, `heading`, `hint`) |
+| `KraveLook.qml` | How parts are drawn: Quilt's own `QuiltLook` with two parts changed (`field`, `fieldLevel`), five added (`playButton`, `dialog`, `notice`, `nodeCard`, `tag`) and four text styles added (`mono`, `monoSmall`, `heading`, `hint`) |
 | `Glyphs.js` | The icons Quilt does not have, as 24×24 path data |
 | `Appearance.qml`, `Fonts.qml` | Singletons, below |
 
@@ -46,7 +46,7 @@ particular to Krave.
 
 ---
 
-## The four singletons
+## The five singletons
 
 | Singleton | Purpose |
 |---|---|
@@ -54,6 +54,7 @@ particular to Krave.
 | **`Fonts`** (`theme/`) | `sans` and `mono`: the best of each installed on this machine |
 | **`NodeTypes`** (`graph/`) | `{typeId, title, label, icon, hint}` for the ten types. **Presentation only** |
 | **`GraphLayout`** (`graph/`) | All node-editor geometry, as plain arithmetic |
+| **`GraphSettings`** (`graph/`) | How somebody likes their graph, kept on this computer |
 
 They are **QML files**, not C++ types, registered by listing them in `gui_singletons`
 in `gui/CMakeLists.txt` *and* writing `pragma Singleton` at the top. Both halves are
@@ -71,17 +72,21 @@ audio, for the label on a dashed line. Those names are the inspector rows' writt
 time; `tst_ui::everyDrivableSettingOffersALink` keeps the two alike.
 
 **`GraphLayout`** exists because `mapToItem` is not binding-reactive
-→ [qt-quirks](qt-quirks.md). Its functions:
+→ [qt-quirks](qt-quirks.md). It answers in **layout space**, pixels at 100% zoom for one entry of
+`looks` → [3 · editor-ui](../3-components/editor-ui.md#three-kinds-of-coordinates). Its functions, all
+of which take that `look` last:
 
 | Function | Returns |
 |---|---|
+| `nodePos(node)` / `toSaved(x, y)` | A card's corner, and the `graphX`/`graphY` that puts one there |
+| `toSavedDistance(dx, dy)` | What to add to `graphX`/`graphY` to move that far |
 | `inputPos(node, i, n)` | Inputs spread across the **top** edge at even fractions, so two ports sit at ⅓ and ⅔ rather than at the corners |
 | `outputPos(node)` | The single output, centred on the **bottom** edge; downstream is down |
-| `curveBow(p1, p2)` | `max(28, abs(Δy) × 0.4)` — with a floor, so a zero-length edge is still a curve |
+| `pipePath(p1, p2, squared)` | The way of a pipe, as SVG path data |
 | `driveEnds(from, to)` | Where a dashed line meets two cards: the **sides** that face each other, or both right sides for cards one above the other |
 | `driveControl(ends, end)` / `driveMid(ends)` | Its control points, straight out sideways, and the point halfway along |
 | `driveLabel(from, to, w, h)` | Where its label goes: halfway, or under both cards when one of them would cover it |
-| `hitTestInput(graph, gx, gy, outKind, excludeId)` | The nearest **accepting** input within `snapRadius`, as `{nodeId, port, pos}` |
+| `hitTestInput(graph, x, y, outKind, excludeId, look, reach)` | The nearest **accepting** input within `reach`, as `{nodeId, port, pos}` |
 
 ---
 

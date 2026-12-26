@@ -42,8 +42,8 @@ The codebase drags by writing the model in `onPositionChanged` instead:
 
 ```qml
 onPressed:          grab = mapToItem(canvas.content, mouse.x, mouse.y)   // handler: fine
-onPositionChanged:  node.graphX = startX + (p.x - grab.x)
-onReleased:         canvas.snapToGrid(node)                              // snap on release only
+onPositionChanged:  canvas.moveBy(p.x - grab.x, p.y - grab.y)            // writes graphX, graphY
+onReleased:         canvas.endMove()                                     // snap on release only
 ```
 
 Snapping only on release matters too — snapping during the drag makes the node feel
@@ -115,10 +115,11 @@ code should be too.
 | **`node` + `name` generic binding** | One row type works for any node property | `NodeRow.qml` |
 | **A new id for what a nested component also calls a property** | Inside `Component { PanelWindow { commands: commands } }` the name is the window's own property, not the id outside: a binding loop, and a null | `Main.qml`, `editorCommands` |
 | **press / positionChanged-guarded-on-`pressed` / released / canceled** | The one drag idiom. There is no `DragHandler` or `WheelHandler` anywhere | `GraphCanvas`, `NodeCard`, `PortDot`, `TimelinePanel` |
-| **`acceptedButtons` + z-order as event routing** | No hit-test special cases: `panArea` sits below `content` and takes `Left \| Middle`, cards take `Left` only — so a middle-drag over a card falls through and pans | `GraphCanvas.qml:187-195` |
+| **`acceptedButtons` + z-order as event routing** | No hit-test special cases: `panArea` sits below `content` and takes every button, a card's drag area takes `Left` only — so a middle-drag over a card falls through and pans | `GraphCanvas.qml`, `panArea` |
+| **Divide by the zoom, or draw it outside** | Everything inside the graph's `content` is scaled. A line, a reach or a font that must not be is divided by `zoom`; a tooltip or the box select is drawn in the viewport. Text in there is `Text.QtRendering`, since native text blurs when scaled | `NodeCard`, `EdgeLink`, `GraphCanvas` |
 | **`required property` on every delegate** | The codebase never relies on implicit delegate context | everywhere |
 | **`Theme.alpha(c, a)` instead of item `opacity`** | A tint must not fade the item's children | `NodeCard.qml` |
-| **Selection is a ring or hairline, never a flood** | In the graph especially, because `accent` neighbours `portVisual` | the `nodeCard` part in `KraveLook.qml` |
+| **Selection is a ring or hairline, never a flood** | In the graph especially, because `accent` neighbours `portVisual` | the ring in `NodeCard.qml` |
 | **Window `Shortcut`s gated on `typing`** | So bare Space/Delete do not fire while a field has focus. Quilt's number field is **not** a text input until its first key, so that key needs a check of its own | `CommandShortcuts.qml` |
 | **`Canvas` + `requestPaint()` on discrete triggers only** | The waveform repaints on track change, never on playhead movement — progress is a **clip rectangle** over a second copy, so scrubbing costs no repaint | `TimelinePanel.qml:198-208` |
 | **Fallbacks never reach geometry as `NaN`** | `BarLayerView` splits `hasBands` from `barCount`: zero bands must draw **nothing**, not one bar filling the layer | `BarLayerView.qml:24-32` |
@@ -138,7 +139,7 @@ code should be too.
 
 ## Build gotcha
 
-**All 61 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
+**All 65 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
 `gui/canvas/CMakeLists.txt`. There is no glob.** Adding a file without listing it is the single easiest way to
 break this build, and the error is not obvious.
 

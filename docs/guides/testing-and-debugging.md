@@ -47,7 +47,7 @@ temporary folder, so it neither reads nor changes your own panel layout.
 
 ## The suite as an executable spec
 
-The 154 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 179 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -75,7 +75,7 @@ Which encoder an MP4 export uses. The ffmpegs are shell scripts, one per kind of
 `usesTheEncoderThisFfmpegHas` (both, only `libopenh264`, neither), `qualityReachesTheEncoder`,
 `theRealFfmpegWritesAVideo` (skips where there is none).
 
-### `tst_graph` — 46 cases
+### `tst_graph` — 48 cases
 
 Port table: `portTableCoversEveryNodeType` (the **exact** ten-type set, spelled out so
 adding one is a deliberate edit), `portTableInvariantsHold`,
@@ -87,7 +87,8 @@ Graph: `defaultProjectHasExactlyOneOutputAndOneAudio`,
 `oneOutputFeedsManyInputs`, `connectingAnOccupiedInputReplacesTheEdge`, `cyclesAreRejected`,
 `aCycleThroughAMergesSecondInputIsRefused`, `flattenSurvivesACycleBuiltByHand`,
 `deletingANodeBreaksItsConnections`, `nodeIdsAreNotReusedAfterDeletion`,
-`unconnectedSeparatorsAreNotAnalyzed`, `chainedSeparatorsBothResolveToTheSameAudioRoot`.
+`deletingSeveralIsOneChange`,
+`theSelectionIsASet`, `unconnectedSeparatorsAreNotAnalyzed`, `chainedSeparatorsBothResolveToTheSameAudioRoot`.
 
 Render list: `renderListIgnoresPropertyChanges` (the drag path),
 `renderListSkipsUnreachableNodes`, `renderListDrawsASharedSubgraphTwice`,
@@ -159,7 +160,7 @@ pulsing image must not reload its file on every beat), `stackedBlursNestOneLevel
 loads itself, and must know when to stop), and `aDeletedNodeIsNotRead` (what a binding sees
 between the nodes going and the layers following).
 
-### `tst_ui` — 38 cases
+### `tst_ui` — 61 cases
 
 | Test | Invariant |
 |---|---|
@@ -167,6 +168,7 @@ between the nodes going and the layers following).
 | **`everyPropertyHasARow`** | each writable property of each node type can be edited, and each row names a real one |
 | `anEditReachesTheNodeAndResetUndoesIt` | for every one of those rows |
 | `anInspectorFollowsTheSelection` | any type to any other, and the node deleted while shown |
+| `severalSelectedShowsNoSettings` | one set of settings cannot be about several nodes |
 | `everyExampleOpensInTheEditor` | with a node of the last one still in the inspector |
 | `everyCommandWithKeysHasItsShortcut` | and no two commands share a key |
 | `keysTypedIntoAFieldStayThere` | Delete and Space, in a text field and in a number field |
@@ -176,6 +178,19 @@ between the nodes going and the layers following).
 | `ctrlZBelongsToWhateverIsBeingTyped` | the field's while typing, the project's after Return |
 | `ctrlZUndoesADelete`, `portsSayWhetherTheyAreConnected` | the node, its card, its lines and its ports |
 | `leavingAsksOnlyWhenThereAreChanges`, `dontSaveGoesOn`, `saveSavesAndGoesOn`, `savingAProjectWithNoFileAsksWhere`, `aSaveThatFailsLeavesTheProject` | New, Open, Quit and closing the window |
+| **`pipesAndLinksMeetTheirPorts`** | in every look at every zoom: pipes are drawn from numbers, ports by the cards |
+| **`looksAndZoomLeaveTheProjectAlone`** | for every example: not a position written, nothing to undo, nothing to save |
+| `openingAProjectFitsIt` | and a resize too, until the view has been moved by hand |
+| `ctrlScrollZoomsAroundThePointer`, `scrollingMovesTheView`, `fAndOneAreKeys` | the view |
+| `aCardCanBeGrabbedAtAnyZoom`, `namesStayReadable` | what must not shrink with the graph |
+| `aBoxSelectsWhatItTouches`, `ctrlClickAddsAndTakesOut`, `clickingOneOfSeveralSelectsIt` | the selection, by mouse |
+| **`aSelectionMovesTogether`** | nothing between the nodes changes, one step to undo, and never `topologyChanged` |
+| `aClickMovesNothing`, `snappingCanBeTurnedOff` | a node goes where it was dragged and nowhere else |
+| `aDragSurvivesItsNodeGoing` | deleted or undone away with the button down |
+| `theBackgroundMenuDoesWhatItSays`, `graphSettingsAreRemembered` | kept on this computer, not in the project |
+| `squaredPipesGoStraightDownIntoTheirPorts`, `theSquaresLineUpWithTheCards` | the grid is one, in every look |
+| `audioLinksLightUpWithTheirNodes` | and stay in the background otherwise |
+| `theMapShowsOnlyWhenSomethingIsOutOfView`, `theMapMovesTheView` | the overview map |
 | `undoIsOffDuringAnExport` | **skips its second half without a display** |
 | `closedPanelsCanBeBroughtBack` | the layout is remembered, and there is a way back from an empty one |
 | `theCanvasSurvivesBeingPoppedOut` | blur chain included; the new window has the shortcuts |

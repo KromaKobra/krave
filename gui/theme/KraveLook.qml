@@ -86,14 +86,6 @@ QuiltLook {
     // Times and counts, where digits changing must not make the text wobble.
     TextStyle { name: "mono"; family: Fonts.mono }
     TextStyle { name: "monoSmall"; family: Fonts.mono; size: 10; color: look.palette.textTertiary }
-    // The type of a node, above its name.
-    TextStyle {
-        name: "kicker"
-        size: 10
-        letterSpacing: 0.5
-        capitalization: Font.AllUppercase
-        color: look.palette.textTertiary
-    }
     TextStyle { name: "heading"; size: 15; weight: Font.Medium }
     TextStyle { name: "hint"; size: 11; color: look.palette.textTertiary }
 }

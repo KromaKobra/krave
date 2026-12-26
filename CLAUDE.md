@@ -76,7 +76,7 @@ broken. The ones that fail *silently* are marked.
 - **`.mvproj` must never contain an audio path.** It is a portable template; `session.json`
   holds machine state. → [ADR-0017](docs/decisions/0017-no-audio-path-in-project.md)
 - **Every new `.qml` must be listed in `gui/CMakeLists.txt`** (`gui/canvas/CMakeLists.txt`
-  for a layer view). All 61 are listed explicitly; there is no glob.
+  for a layer view). All 65 are listed explicitly; there is no glob.
 - **Do not write a control Quilt already has.** No colour, size or font literals outside
   `gui/theme/` either. → [ADR-0023](docs/decisions/0023-the-editor-is-built-on-quilt.md)
 - **Nothing in `gui/canvas/` imports Quilt, `krave` or a theme.** The exporter draws it with
