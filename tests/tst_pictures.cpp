@@ -1,0 +1,379 @@
+#include "ElementPictures.h"
+#include "NodeGraph.h"
+#include "Project.h"
+#include "RenderList.h"
+
+#include <QPainter>
+#include <QQuickImageProvider>
+#include <QSignalSpy>
+#include <QTest>
+
+#include <memory>
+
+using namespace mv;
+
+namespace {
+
+/// A copy of an element as the canvas gives it: nothing but `what` in it.
+QImage element(QSize size, const QRect &what, QRgb premultiplied)
+{
+    QImage image(size, QImage::Format_ARGB32_Premultiplied);
+    image.fill(0);
+    for (int y = what.top(); y <= what.bottom(); ++y) {
+        auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
+        for (int x = what.left(); x <= what.right(); ++x)
+            line[x] = premultiplied;
+    }
+    return image;
+}
+
+constexpr QSize kCell(480, 270);
+constexpr QSize kCard(256, 144);
+const QRgb kRed = qRgba(255, 0, 0, 255);
+/// What an element with the `add` blend comes out as: colour, and no opacity.
+const QRgb kLight = qRgba(200, 0, 0, 0);
+
+/// The size of what is solid in a picture.
+QSize solidSize(const QImage &image)
+{
+    QRect box;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            if (qAlpha(image.pixel(x, y)) > 128)
+                box |= QRect(x, y, 1, 1);
+        }
+    }
+    return box.size();
+}
+
+/// An Output, an Audio, and a text under a background that both reach the Output.
+struct Fixture
+{
+    NodeGraph graph;
+    Project project;
+    ElementPictures pictures{&graph, &project};
+    int output = 1, audio = 2, back = 0, text = 0, merge = 0;
+
+    Fixture()
+    {
+        project.setGraph(&graph);
+        graph.resetNodes({NodeGraph::createNode(QStringLiteral("output"), 1),
+                          NodeGraph::createNode(QStringLiteral("audio"), 2)},
+                         {});
+        back = graph.addNode(QStringLiteral("background"), 0, 0);
+        text = graph.addNode(QStringLiteral("text"), 0, 0);
+        merge = graph.addNode(QStringLiteral("merge"), 0, 0);
+        graph.link(back, merge, QStringLiteral("background"));
+        graph.link(text, merge, QStringLiteral("foreground"));
+        graph.link(merge, 1, QStringLiteral("visual"));
+    }
+
+    /// Take the sheet that is asked for, every element a solid square of its own.
+    bool take(QRgb colour = kRed, int ticket = -1)
+    {
+        const QVariantList cells = pictures.cells();
+        const int count = int(cells.size());
+        const int columns = pictures.columns(count);
+        const QSize cell = pictures.cellSize(count);
+        QImage sheet(cell.width() * columns, cell.height() * ((count + columns - 1) / columns),
+                     QImage::Format_ARGB32_Premultiplied);
+        sheet.fill(0);
+        QPainter painter(&sheet);
+        for (int i = 0; i < count; ++i)
+            painter.fillRect(QRect(cell.width() * (i % columns) + 40,
+                                   cell.height() * (i / columns) + 40, 60, 60),
+                             QColor::fromRgba(colour));
+        painter.end();
+        return pictures.store(sheet, cells, ticket < 0 ? pictures.ticket() : ticket, false);
+    }
+
+    QImage card(int id)
+    {
+        const std::unique_ptr<QQuickImageProvider> provider(pictures.makeProvider());
+        QSize size;
+        return provider->requestImage(pictures.sourceOf(id).section(QLatin1Char('/'), 3), &size, {});
+    }
+};
+
+QVariantMap cell(bool loose, int row)
+{
+    return {{QStringLiteral("loose"), loose}, {QStringLiteral("row"), row}};
+}
+
+} // namespace
+
+/// The pictures on the cards: which elements they need, and how they are put together. How
+/// the elements are copied off the canvas is in tst_ui.
+class TestPictures : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void theBoxHoldsWhatIsDrawn();
+    void aCardZoomsInOnWhatIsDrawn();
+    void aTallPictureIsNotSquashed();
+    void addedLightDoesNotOverflow();
+    void theBoxIsSteadyWhilePlaying();
+    void onlyCardsInViewAreCopied();
+    void aSheetNeverGrowsPastItsLimit();
+    void eachCardShowsItsOwnElements();
+    void theOutputShowsTheWholePicture();
+    void aHiddenNodeIsAbsentAndStillHasAPicture();
+    void aNodeThatLostItsInputsLosesItsPicture();
+    void aSheetFromBeforeARewireIsDropped();
+    void theSamePictureIsNotANewOne();
+    void whatIsUnderThePointerFrontToBack();
+};
+
+void TestPictures::theBoxHoldsWhatIsDrawn()
+{
+    const QRect where(100, 50, 30, 20);
+    QCOMPARE(pictures::drawnBox(element(kCell, where, kRed)), where);
+    QCOMPARE(pictures::drawnBox(element(kCell, where, kLight)), where);
+    QCOMPARE(pictures::drawnBox(element(kCell, where, qRgba(0, 0, 0, 255))), where);
+    // The far end of a glow is not something anybody sees.
+    QVERIFY(pictures::drawnBox(element(kCell, where, qRgba(19, 10, 0, 19))).isNull());
+    QVERIFY(pictures::drawnBox(element(kCell, {}, 0)).isNull());
+}
+
+void TestPictures::aCardZoomsInOnWhatIsDrawn()
+{
+    const QRect small(300, 40, 20, 20);
+    const QImage dot = element(kCell, small, kRed);
+    const QImage card = pictures::compose({dot}, {}, pictures::framed(small, kCell), kCard);
+    QCOMPARE(card.size(), kCard);
+    const QSize seen = solidSize(card);
+    QVERIFY2(seen.height() > kCard.height() / 4, qPrintable(QString::number(seen.height())));
+    // Not blown up to the size of the card, though: it is a small thing and should look it.
+    QVERIFY2(seen.height() < kCard.height() * 3 / 4, qPrintable(QString::number(seen.height())));
+    QVERIFY(qAbs(seen.width() - seen.height()) <= 2);
+
+    const QRect all(QPoint(0, 0), kCell);
+    const QImage full = pictures::compose({element(kCell, all, kRed)}, {},
+                                          pictures::framed(all, kCell), kCard);
+    const QSize whole = solidSize(full);
+    QVERIFY(whole.width() > kCard.width() * 0.85);
+    QVERIFY(whole.height() > kCard.height() * 0.85);
+}
+
+void TestPictures::aTallPictureIsNotSquashed()
+{
+    constexpr QSize tall(270, 480);
+    const QRect square(60, 200, 120, 120);
+    const QImage card = pictures::compose({element(tall, square, kRed)}, {},
+                                          pictures::framed(square, tall), kCard);
+    const QSize seen = solidSize(card);
+    QVERIFY2(qAbs(seen.width() - seen.height()) <= 2,
+             qPrintable(QStringLiteral("%1 x %2").arg(seen.width()).arg(seen.height())));
+
+    NodeGraph graph;
+    Project project;
+    project.setGraph(&graph);
+    const ElementPictures pictures(&graph, &project);
+    QCOMPARE(pictures.cellSize(1), QSize(480, 270));
+    project.setProperty("canvasWidth", 1080);
+    project.setProperty("canvasHeight", 1920);
+    QCOMPARE(pictures.cellSize(1), QSize(270, 480));
+}
+
+void TestPictures::addedLightDoesNotOverflow()
+{
+    const QRect all(QPoint(0, 0), kCell);
+    const QImage light = element(kCell, all, kLight);
+    const QRgb twice = pictures::compose({light, light}, {}, all, kCard).pixel(100, 70);
+    QCOMPARE(qRed(twice), 255);
+    QCOMPARE(qGreen(twice), 0);
+    QCOMPARE(qBlue(twice), 0);
+    // It has to be seen on a card, where there is nothing under it to make brighter.
+    QCOMPARE(qAlpha(twice), 255);
+
+    const QRgb onBlue = pictures::compose({light}, Qt::blue, all, kCard).pixel(100, 70);
+    QCOMPARE(onBlue, qRgba(200, 0, 255, 255));
+}
+
+void TestPictures::theBoxIsSteadyWhilePlaying()
+{
+    // The bars go up and down twice a second. Zooming in and out with them would hide just
+    // that, and would be hard to look at.
+    const QRect loud(0, 100, 400, 170);
+    const QRect quieter(0, 170, 400, 100);
+    const QRect louder(0, 60, 400, 210);
+    const QRect silent(0, 260, 400, 10);
+    QCOMPARE(pictures::steadyBox({}, loud), loud);
+    QCOMPARE(pictures::steadyBox(loud, quieter), loud);
+    QCOMPARE(pictures::steadyBox(loud, louder), louder);
+    QCOMPARE(pictures::steadyBox(loud, silent), silent);
+    // Something else altogether, not the same thing grown.
+    const QRect elsewhere(420, 0, 40, 40);
+    QCOMPARE(pictures::steadyBox(QRect(0, 200, 60, 60), elsewhere), elsewhere);
+}
+
+void TestPictures::onlyCardsInViewAreCopied()
+{
+    Fixture f;
+    const QSignalSpy wanted(&f.pictures, &ElementPictures::wantedChanged);
+    QVERIFY(!f.pictures.isWanted());
+    QCOMPARE(f.pictures.cells(), QVariantList());
+
+    f.pictures.want(f.text, true);
+    QVERIFY(f.pictures.isWanted());
+    QCOMPARE(f.pictures.cells(), (QVariantList{cell(false, 1)}));
+    f.pictures.want(f.merge, true);
+    QCOMPARE(f.pictures.cells(), (QVariantList{cell(false, 0), cell(false, 1)}));
+    QCOMPARE(wanted.count(), 2); // one for each card that came into view
+
+    // A rebuilt card says it is there before the one it replaces says it has gone.
+    f.pictures.want(f.text, true);
+    f.pictures.want(f.text, false);
+    f.pictures.want(f.merge, false);
+    QCOMPARE(f.pictures.cells(), (QVariantList{cell(false, 1)}));
+    f.pictures.want(f.text, false);
+    QVERIFY(!f.pictures.isWanted());
+    QCOMPARE(f.pictures.cells(), QVariantList());
+
+    // Drawn from its settings, not from the canvas.
+    f.pictures.want(f.audio, true);
+    QCOMPARE(f.pictures.cells(), QVariantList());
+}
+
+void TestPictures::aSheetNeverGrowsPastItsLimit()
+{
+    Fixture f;
+    for (int count : {1, 9, 16, 17, 64, RenderList::kMaxDrawCalls}) {
+        const int columns = f.pictures.columns(count);
+        const int rows = (count + columns - 1) / columns;
+        const QSize cell = f.pictures.cellSize(count);
+        const int pixels = cell.width() * columns * cell.height() * rows;
+        QVERIFY2(pixels <= 2'700'000, qPrintable(QStringLiteral("%1: %2").arg(count).arg(pixels)));
+        QVERIFY(cell.width() * columns <= 4096 && cell.height() * rows <= 4096);
+    }
+}
+
+void TestPictures::eachCardShowsItsOwnElements()
+{
+    Fixture f;
+    const QSignalSpy changed(&f.pictures, &ElementPictures::changed);
+    f.pictures.want(f.back, true);
+    f.pictures.want(f.merge, true);
+    QCOMPARE(f.pictures.sourceOf(f.back), QString());
+
+    // The background red and the text blue.
+    const QSize cell = f.pictures.cellSize(2);
+    QImage sheet(cell.width() * 2, cell.height(), QImage::Format_RGBA8888_Premultiplied);
+    sheet.fill(Qt::transparent);
+    QPainter painter(&sheet);
+    painter.fillRect(QRect(QPoint(0, 0), cell), Qt::red);
+    painter.fillRect(QRect(cell.width() + cell.width() / 2 - 20, cell.height() / 2 - 20, 40, 40),
+                     Qt::blue);
+    painter.end();
+    QVERIFY(f.pictures.store(sheet, f.pictures.cells(), f.pictures.ticket(), false));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(f.pictures.sourceOf(f.text), QString()); // nobody asked
+
+    const QPoint middle(kCard.width() / 2, kCard.height() / 2);
+    QCOMPARE(f.card(f.back).pixelColor(middle), QColor(Qt::red));
+    QCOMPARE(f.card(f.merge).pixelColor(middle), QColor(Qt::blue));
+    QCOMPARE(f.card(f.merge).pixelColor(middle - QPoint(80, 0)), QColor(Qt::red));
+    QVERIFY(!f.pictures.isAbsent(f.back));
+}
+
+void TestPictures::theOutputShowsTheWholePicture()
+{
+    Fixture f;
+    f.project.setProperty("canvasColor", QColor(Qt::green));
+    f.pictures.want(f.output, true);
+    QVERIFY(f.take());
+    const QImage card = f.card(f.output);
+    // The canvas's own colour round the elements, and no zooming in on them.
+    QCOMPARE(card.pixelColor(kCard.width() - 4, kCard.height() - 4), QColor(Qt::green));
+    QCOMPARE(card.pixelColor(70 * kCard.width() / 480, 70 * kCard.height() / 270),
+             QColor(Qt::red));
+
+    const QString before = f.pictures.sourceOf(f.output);
+    f.project.setProperty("canvasColor", QColor(Qt::blue));
+    QVERIFY(f.take());
+    QVERIFY(f.pictures.sourceOf(f.output) != before);
+}
+
+void TestPictures::aHiddenNodeIsAbsentAndStillHasAPicture()
+{
+    Fixture f;
+    f.pictures.want(f.text, true);
+    f.pictures.want(f.merge, true);
+    QVERIFY(f.take());
+    QVERIFY(!f.pictures.isAbsent(f.text));
+
+    f.graph.nodeById(f.text)->setProperty("layerVisible", false);
+    // Still copied, for its own card, and no longer a part of the Merge's.
+    QCOMPARE(f.pictures.cells(), (QVariantList{cell(false, 0), cell(false, 1)}));
+    QVERIFY(f.take());
+    QVERIFY(f.pictures.isAbsent(f.text));
+    QVERIFY(!f.pictures.sourceOf(f.text).isEmpty());
+    QVERIFY(!f.pictures.isAbsent(f.merge));
+
+    // Taken out of the picture altogether, which is the other list.
+    f.graph.nodeById(f.text)->setProperty("layerVisible", true);
+    f.graph.unlink(f.merge, QStringLiteral("foreground"));
+    QCOMPARE(f.pictures.cells(), (QVariantList{cell(false, 0), cell(true, 0)}));
+    QVERIFY(f.take());
+    QVERIFY(f.pictures.isAbsent(f.text));
+    QVERIFY(!f.pictures.sourceOf(f.text).isEmpty());
+}
+
+void TestPictures::aNodeThatLostItsInputsLosesItsPicture()
+{
+    Fixture f;
+    f.pictures.want(f.merge, true);
+    QVERIFY(f.take());
+    const QSignalSpy changed(&f.pictures, &ElementPictures::changed);
+    f.graph.unlink(f.merge, QStringLiteral("foreground"));
+    f.graph.unlink(f.merge, QStringLiteral("background"));
+    // Nothing is left to copy, so nobody is going to bring a sheet.
+    QCOMPARE(f.pictures.cells(), QVariantList());
+    QVERIFY(changed.count() > 0);
+    QCOMPARE(f.pictures.sourceOf(f.merge), QString());
+}
+
+void TestPictures::aSheetFromBeforeARewireIsDropped()
+{
+    Fixture f;
+    f.pictures.want(f.text, true);
+    const int before = f.pictures.ticket();
+    f.graph.unlink(f.merge, QStringLiteral("background")); // the text is row 0 now
+    QVERIFY(f.pictures.ticket() != before);
+    QVERIFY(!f.take(kRed, before));
+    QCOMPARE(f.pictures.sourceOf(f.text), QString());
+    QVERIFY(f.take());
+    QVERIFY(!f.pictures.sourceOf(f.text).isEmpty());
+}
+
+void TestPictures::theSamePictureIsNotANewOne()
+{
+    Fixture f;
+    f.pictures.want(f.text, true);
+    QVERIFY(f.take());
+    const QString source = f.pictures.sourceOf(f.text);
+    const QSignalSpy changed(&f.pictures, &ElementPictures::changed);
+    QVERIFY(!f.take());
+    QCOMPARE(f.pictures.sourceOf(f.text), source);
+    QCOMPARE(changed.count(), 0);
+    QVERIFY(f.take(qRgba(0, 0, 255, 255)));
+    QVERIFY(f.pictures.sourceOf(f.text) != source);
+    QCOMPARE(changed.count(), 1);
+}
+
+void TestPictures::whatIsUnderThePointerFrontToBack()
+{
+    // Back to front: right under the pointer, 4 px off, 6 px off, light alone, nothing.
+    QImage strip(9 * 5, 9, QImage::Format_ARGB32_Premultiplied);
+    strip.fill(0);
+    strip.setPixel(4, 4, kRed);
+    strip.setPixel(9 + 8, 4, kRed);
+    strip.setPixel(18 + 0, 0, kRed);
+    strip.setPixel(27 + 4, 4, kLight);
+    QCOMPARE(pictures::hits(strip, 5), (QList<int>{3, 1, 0}));
+    QCOMPARE(pictures::hits({}, 0), QList<int>());
+}
+
+QTEST_MAIN(TestPictures)
+#include "tst_pictures.moc"

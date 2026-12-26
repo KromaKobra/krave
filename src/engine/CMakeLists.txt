@@ -1,10 +1,12 @@
-# krave_engine: what runs a document -- playback, the live analysis, the export -- and
-# EditorContext, which wires those together and hands them to the QML in gui/.
+# krave_engine: what runs a document -- playback, the live analysis, the export, the pictures
+# on the graph's cards -- and EditorContext, which wires those together and hands them to the
+# QML in gui/.
 #
 # Everything here needs Quick or Multimedia; what does not belongs in src/document.
 add_library(krave_engine STATIC
     AudioEngine.h      AudioEngine.cpp
     EditorContext.h    EditorContext.cpp
+    ElementPictures.h  ElementPictures.cpp
     ExportController.h ExportController.cpp
     SpectrumEngine.h   SpectrumEngine.cpp
 )

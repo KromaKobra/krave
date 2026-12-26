@@ -4,6 +4,7 @@
 
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQuickImageProvider>
 
 namespace mv {
 
@@ -37,6 +38,8 @@ void EditorContext::install(QQmlEngine &engine, const QString &notice)
     ctx->setContextProperty(QStringLiteral("spectrumEngine"), &spectrumEngine);
     ctx->setContextProperty(QStringLiteral("project"), &project);
     ctx->setContextProperty(QStringLiteral("history"), &history);
+    ctx->setContextProperty(QStringLiteral("elementPictures"), &elementPictures);
+    engine.addImageProvider(QStringLiteral("elements"), elementPictures.makeProvider());
     ctx->setContextProperty(QStringLiteral("exportController"), &exportController);
     ctx->setContextProperty(QStringLiteral("ffmpegAvailable"), ffmpeg::isAvailable());
     ctx->setContextProperty(QStringLiteral("ffmpegPath"), ffmpeg::ffmpegPath());

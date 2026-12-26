@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioEngine.h"
+#include "ElementPictures.h"
 #include "ExportController.h"
 #include "History.h"
 #include "NodeGraph.h"
@@ -37,6 +38,7 @@ public:
     SpectrumEngine spectrumEngine;
     Project project;
     History history{nodeGraph, project};
+    ElementPictures elementPictures{&nodeGraph, &project};
     ExportController exportController;
 };
 

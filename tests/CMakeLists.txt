@@ -40,6 +40,12 @@ target_link_libraries(tst_session PRIVATE krave_document Qt6::Test)
 set_target_properties(tst_session PROPERTIES WIN32_EXECUTABLE FALSE)
 add_test(NAME tst_session COMMAND tst_session)
 
+# The pictures on the cards, from the copied elements on. How they are copied is tst_ui's.
+qt_add_executable(tst_pictures tst_pictures.cpp)
+target_link_libraries(tst_pictures PRIVATE krave_engine Qt6::Test)
+set_target_properties(tst_pictures PROPERTIES WIN32_EXECUTABLE FALSE)
+add_test(NAME tst_pictures COMMAND tst_pictures)
+
 # The picture without the editor. krave_gui and Quilt are left out of this line on
 # purpose: that is the test. See tst_canvas.cpp.
 qt_add_executable(tst_canvas tst_canvas.cpp)
@@ -63,5 +69,5 @@ add_test(NAME tst_ui COMMAND tst_ui)
 # These build a QGuiApplication only to own the QML engine types -- they open no
 # window. Forcing the offscreen platform keeps them runnable over SSH, in CI and
 # in the Nix build sandbox, where connecting to a display server would abort.
-set_tests_properties(tst_project tst_graph tst_canvas tst_ui PROPERTIES
+set_tests_properties(tst_project tst_graph tst_pictures tst_canvas tst_ui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
