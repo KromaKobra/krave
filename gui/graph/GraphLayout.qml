@@ -56,7 +56,7 @@ QtObject {
 
     // ---------------------------------------------------------------- positions
 
-    /// The top left corner of a node's card.
+    /// The top left corner of a node's card. Of anything with a graphX and a graphY.
     function nodePos(node, look) {
         if (!node)
             return Qt.point(0, 0)
@@ -68,6 +68,14 @@ QtObject {
     function toSaved(x, y, look) {
         return Qt.point(x * savedColumn / look.column + savedMargin,
                         y * savedRow / look.row + savedMargin)
+    }
+
+    /// How much graphX/graphY change by when a card moves this far.
+    ///
+    /// For moving several at once: each keeps its own saved position and has the same added,
+    /// so that nothing between them is rounded.
+    function toSavedDistance(dx, dy, look) {
+        return Qt.point(dx * savedColumn / look.column, dy * savedRow / look.row)
     }
 
     /// Where input port `i` of `n` is along the top edge.

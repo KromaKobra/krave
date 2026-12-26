@@ -202,6 +202,12 @@ private Q_SLOTS:
     void scrollingMovesTheView();
     void aCardCanBeGrabbedAtAnyZoom();
     void namesStayReadable();
+    void aBoxSelectsWhatItTouches();
+    void ctrlClickAddsAndTakesOut();
+    void clickingOneOfSeveralSelectsIt();
+    void aSelectionMovesTogether();
+    void aClickMovesNothing();
+    void aDragSurvivesItsNodeGoing();
 
     void leavingAsksOnlyWhenThereAreChanges();
     void dontSaveGoesOn();
@@ -239,7 +245,7 @@ private:
     void click(QQuickItem *target);
     /// Presses at the first of `path`, goes along the rest, and lets go at the last. In scene
     /// coordinates, with a frame between the moves as there is under a real hand.
-    void drag(const QList<QPointF> &path);
+    void drag(const QList<QPointF> &path, Qt::KeyboardModifiers modifiers = {});
     /// Gives a row's setting another value through its control, by the road a paste takes.
     void changeValue(QQuickItem *row);
     /// The object of `type` declared in Main.qml. For what is not in the item tree: a dialog.
@@ -345,14 +351,14 @@ QQuickItem *TestUi::rowFor(QQuickItem *inspector, const QString &setting) const
     return nullptr;
 }
 
-void TestUi::drag(const QList<QPointF> &path)
+void TestUi::drag(const QList<QPointF> &path, Qt::KeyboardModifiers modifiers)
 {
-    QTest::mousePress(m_window, Qt::LeftButton, {}, path.constFirst().toPoint());
+    QTest::mousePress(m_window, Qt::LeftButton, modifiers, path.constFirst().toPoint());
     for (const QPointF &point : path.mid(1)) {
         QTest::mouseMove(m_window, point.toPoint());
         QTest::qWait(20);
     }
-    QTest::mouseRelease(m_window, Qt::LeftButton, {}, path.constLast().toPoint());
+    QTest::mouseRelease(m_window, Qt::LeftButton, modifiers, path.constLast().toPoint());
     QTest::qWait(20);
 }
 
@@ -1367,6 +1373,238 @@ void TestUi::namesStayReadable()
     // Six pixels high. A name there would be a smear, or stick out of its card.
     lookAt(id, 0.2);
     QVERIFY(!name()->isVisible());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aBoxSelectsWhatItTouches()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    const int background = nodeOfType(QStringLiteral("background"));
+    const int separator = nodeOfType(QStringLiteral("separator"));
+    const int audio = nodeOfType(QStringLiteral("audio"));
+    // These two in a column of their own, with the rest to the left of them.
+    int row = 0;
+    for (const int id : {audio, background, separator, nodeOfType(QStringLiteral("spectrum")),
+                         nodeOfType(QStringLiteral("output"))}) {
+        const bool apart = id == background || id == separator;
+        graph.nodeById(id)->setProperty("graphX", apart ? 264.0 : 40.0);
+        graph.nodeById(id)->setProperty("graphY", 40.0 + 150.0 * row++);
+    }
+    QMetaObject::invokeMethod(graphCanvas(), "fit");
+    QTest::qWait(30);
+    const auto box = [this](int id) {
+        return cardOf(id)->mapRectToScene(cardOf(id)->boundingRect());
+    };
+    const auto selected = [&] {
+        const QList<int> ids = graph.selectedIds();
+        return QSet<int>(ids.begin(), ids.end());
+    };
+    graph.setSelectedNodeId(audio);
+    const Snapshot before = Snapshot::of(graph);
+
+    // From beside them to just inside the second: touching a card is enough.
+    const QRectF both = box(background).united(box(separator));
+    QVERIFY(!both.adjusted(-10, -5, 10, 5).intersects(box(audio)));
+    const QPointF topLeft = both.topLeft() - QPointF(8, 4);
+    const QPointF bottomRight = both.bottomRight() + QPointF(8, 4) - QPointF(40, 12);
+
+    QSignalSpy changes(&graph, &NodeGraph::selectionChanged);
+    drag({topLeft, topLeft + QPointF(20, 5), both.center(), bottomRight});
+    QCOMPARE(selected(), QSet<int>({background, separator}));
+    // Once, when it is let go: the settings on show would otherwise be built and thrown away
+    // for every card the box runs over.
+    QCOMPARE(changes.size(), 1);
+
+    // The other way round, right to left and upwards.
+    graph.setSelectedNodeId(0);
+    drag({bottomRight + QPointF(0, 12), both.center(), topLeft + QPointF(10, 10)});
+    QCOMPARE(selected(), QSet<int>({background, separator}));
+
+    // With Shift the ones there were stay.
+    graph.setSelectedNodeId(audio);
+    drag({topLeft, both.center(), bottomRight}, Qt::ShiftModifier);
+    QCOMPARE(selected(), QSet<int>({audio, background, separator}));
+
+    // The cards say so while it is being drawn, and a box that is given up changes nothing.
+    graph.setSelectedNodeId(audio);
+    QTest::mousePress(m_window, Qt::LeftButton, {}, topLeft.toPoint());
+    QTest::mouseMove(m_window, both.center().toPoint());
+    QTest::qWait(20);
+    QVERIFY(cardOf(background)->property("selected").toBool());
+    QVERIFY(!cardOf(audio)->property("selected").toBool());
+    QTest::keyClick(m_window, Qt::Key_Escape);
+    QVERIFY(!cardOf(background)->property("selected").toBool());
+    QTest::mouseRelease(m_window, Qt::LeftButton, {}, both.center().toPoint());
+    QTest::qWait(20);
+    QCOMPARE(selected(), QSet<int>{audio});
+
+    // Esc, and a click on nothing, select nothing.
+    QTest::keyClick(m_window, Qt::Key_Escape);
+    QVERIFY(selected().isEmpty());
+    graph.selectAll();
+    QTest::mouseClick(m_window, Qt::LeftButton, {}, topLeft.toPoint());
+    QVERIFY(selected().isEmpty());
+    // None of it was an edit.
+    QVERIFY(Snapshot::of(graph) == before);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::ctrlClickAddsAndTakesOut()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    const int background = nodeOfType(QStringLiteral("background"));
+    const int separator = nodeOfType(QStringLiteral("separator"));
+    const auto clickWith = [this](int id, Qt::KeyboardModifiers modifiers) {
+        QQuickItem *card = cardOf(id);
+        QTest::mouseClick(m_window, Qt::LeftButton, modifiers,
+                          card->mapToScene(card->boundingRect().center()).toPoint());
+        QTest::qWait(20);
+    };
+    clickWith(background, Qt::NoModifier);
+    for (const Qt::KeyboardModifier modifier : {Qt::ControlModifier, Qt::ShiftModifier}) {
+        clickWith(separator, modifier);
+        QCOMPARE(graph.selectedIds(), QList<int>({background, separator}));
+        clickWith(separator, modifier);
+        QCOMPARE(graph.selectedIds(), QList<int>{background});
+    }
+    // Down to none.
+    clickWith(background, Qt::ControlModifier);
+    QVERIFY(graph.selectedIds().isEmpty());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::clickingOneOfSeveralSelectsIt()
+{
+    // Not on the press: that may be the start of moving them all.
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    graph.selectAll();
+    const int id = nodeOfType(QStringLiteral("spectrum"));
+    const QPoint at = cardOf(id)->mapToScene(cardOf(id)->boundingRect().center()).toPoint();
+    QTest::mousePress(m_window, Qt::LeftButton, {}, at);
+    QCOMPARE(graph.selectedIds().size(), graph.count());
+    QTest::mouseRelease(m_window, Qt::LeftButton, {}, at);
+    QCOMPARE(graph.selectedIds(), QList<int>{id});
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aSelectionMovesTogether()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    const int held = nodeOfType(QStringLiteral("spectrum"));
+    const QList<int> moved{nodeOfType(QStringLiteral("background")), held,
+                           nodeOfType(QStringLiteral("output"))};
+    // Neither on the grid nor lined up with each other.
+    graph.nodeById(moved.at(0))->setProperty("graphX", 47.3);
+    graph.nodeById(moved.at(2))->setProperty("graphY", 511.9);
+    QTest::qWait(20);
+    const auto positions = [&] {
+        QHash<int, QPointF> at;
+        for (const Node *node : graph.nodes())
+            at.insert(node->nodeId(), {node->property("graphX").toDouble(),
+                                       node->property("graphY").toDouble()});
+        return at;
+    };
+    const auto before = positions();
+    const Snapshot state = Snapshot::of(graph);
+    graph.setSelectedIds(moved);
+
+    QSignalSpy topology(&graph, &NodeGraph::topologyChanged);
+    QQuickItem *card = cardOf(held);
+    const QPointF from = card->mapToScene(card->boundingRect().center());
+    drag({from, from + QPointF(12, 3), from + QPointF(25, 18), from + QPointF(37, 31)});
+
+    const auto after = positions();
+    const QPointF by = after.value(held) - before.value(held);
+    QVERIFY(by.x() > 0 && by.y() > 0);
+    for (const Node *node : graph.nodes()) {
+        const int id = node->nodeId();
+        const QPointF went = after.value(id) - before.value(id);
+        const QPointF expected = moved.contains(id) ? by : QPointF(0, 0);
+        QVERIFY2(QLineF(went, expected).length() < 1e-6, qPrintable(node->name()));
+    }
+    // The one that was held is on the grid; a square is 64 and has four steps.
+    for (const double along : {card->x(), card->y()})
+        QVERIFY2(qAbs(along / 16 - std::round(along / 16)) < 1e-6,
+                 qPrintable(QString::number(along)));
+    QCOMPARE(topology.size(), 0);
+    QCOMPARE(graph.selectedIds().size(), 3);
+
+    history().undo();
+    QVERIFY(Snapshot::of(graph) == state);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aClickMovesNothing()
+{
+    // Not onto the grid either, and not by the pixel or two a hand moves while it clicks.
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    const int id = nodeOfType(QStringLiteral("spectrum"));
+    graph.nodeById(id)->setProperty("graphX", 51.7);
+    QTest::qWait(20);
+    const Snapshot before = Snapshot::of(graph);
+    const QPointF at = cardOf(id)->mapToScene(cardOf(id)->boundingRect().center());
+    drag({at, at + QPointF(1, 1), at + QPointF(2, 1), at + QPointF(1, 0)});
+    QVERIFY(Snapshot::of(graph) == before);
+    QCOMPARE(graph.selectedNodeId(), id);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aDragSurvivesItsNodeGoing()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    const int other = nodeOfType(QStringLiteral("background"));
+
+    // By Delete, by an undo of the node's own making, and with two in hand of which only one
+    // goes; and the same with a pipe being pulled out of it.
+    for (const char *how : {"delete", "undo", "one of two", "pipe"}) {
+        const bool pipe = qstrcmp(how, "pipe") == 0;
+        QTest::qWait(20);
+        const int id = graph.addNode(QStringLiteral("text"), 40, 900);
+        QMetaObject::invokeMethod(canvas, "fit");
+        QTest::qWait(40);
+        graph.setSelectedNodeId(id);
+        if (qstrcmp(how, "one of two") == 0)
+            graph.setSelectedIds({id, other});
+
+        QQuickItem *hold = pipe ? portOf(id, QStringLiteral("out")) : cardOf(id);
+        const QPoint from = hold->mapToScene(hold->boundingRect().center()).toPoint();
+        QTest::mousePress(m_window, Qt::LeftButton, {}, from);
+        QTest::mouseMove(m_window, from + QPoint(10, -10));
+        QTest::qWait(20);
+        QTest::mouseMove(m_window, from + QPoint(20, -20));
+        QTest::qWait(20);
+        QCOMPARE(canvas->property("linking").toBool(), pipe);
+
+        if (qstrcmp(how, "undo") == 0) {
+            history().undo(); // the move so far
+            history().undo(); // the node
+        } else {
+            QVERIFY(graph.removeNode(id));
+        }
+        QVERIFY2(!graph.nodeById(id), how);
+        QTest::qWait(40);
+        QVERIFY2(!canvas->property("linking").toBool(), how);
+        const Snapshot gone = Snapshot::of(graph);
+        QTest::mouseMove(m_window, from + QPoint(40, -40));
+        QTest::qWait(20);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, from + QPoint(40, -40));
+        QTest::qWait(20);
+        QVERIFY2(Snapshot::of(graph) == gone, how);
+
+        // And the next one is a drag like any other, and one step to undo.
+        const QPointF at = cardOf(other)->mapToScene(cardOf(other)->boundingRect().center());
+        drag({at, at + QPointF(15, 9), at + QPointF(40, 30)});
+        QVERIFY2(Snapshot::of(graph) != gone, how);
+        history().undo();
+        QVERIFY2(Snapshot::of(graph) == gone, how);
+    }
     NO_QML_WARNINGS();
 }
 

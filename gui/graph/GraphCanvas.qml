@@ -43,12 +43,33 @@ Item {
 
     /// The ids that are selected, to look one up in: { id: true }. Every card and every pipe
     /// asks, and going through the list for each would be the square of a large project.
+    ///
+    /// While a box is being drawn, what it would select. It is only selected once it is let
+    /// go: until then the settings on show would be built and thrown away for every card the
+    /// box runs over.
     readonly property var selection: {
+        if (viewport.boxed)
+            return viewport.boxed
         const map = {}
         for (const id of nodeGraph.selectedIds)
             map[id] = true
         return map
     }
+
+    // ---------------------------------------------------------- gestures
+    //
+    // Both are held here and not by the card or the area that was pressed: they are about
+    // several cards, and the one that was pressed may be gone before they end.
+
+    /// How far the mouse goes, on screen, before a press is a drag. A hand moves a pixel or
+    /// two while it clicks.
+    readonly property int dragThreshold: 4
+    /// The nodes being moved and where they were, the one that is held first:
+    /// [{ id, graphX, graphY }]. Null when none are.
+    property var moving: null
+    /// The box being drawn, in layout space, and { id: true } for what it touches.
+    property rect box: Qt.rect(0, 0, 0, 0)
+    property var boxed: null
 
     /// What the pointer is on. A port counts before its card.
     property Item hoveredCard: null
@@ -83,19 +104,70 @@ Item {
                                    at.y - viewport.metrics.height / 2, viewport.metrics)
     }
 
-    /// Put a node's card at (x, y) in layout space.
-    function place(node, x, y) {
-        const to = GraphLayout.toSaved(x, y, viewport.metrics)
-        node.graphX = to.x
-        node.graphY = to.y
+    // ---------------------------------------------------------------- moving
+
+    /// Take hold of node `held`, and of all that are selected with it.
+    function beginMove(held) {
+        const start = id => {
+            const node = nodeGraph.nodeById(id)
+            return { id: id, graphX: node.graphX, graphY: node.graphY }
+        }
+        viewport.moving = [held, ...nodeGraph.selectedIds.filter(id => id !== held)].map(start)
     }
 
-    function snapToGrid(node) {
-        if (!node)
-            return
-        const at = GraphLayout.nodePos(node, viewport.metrics)
-        const step = GraphLayout.snapStep
-        viewport.place(node, Math.round(at.x / step) * step, Math.round(at.y / step) * step)
+    /// Put them (dx, dy) away from where they were, in layout space.
+    function moveBy(dx, dy) {
+        const by = GraphLayout.toSavedDistance(dx, dy, viewport.metrics)
+        for (const start of viewport.moving) {
+            // One may have been deleted, or undone, with the button still down.
+            const node = nodeGraph.nodeById(start.id)
+            if (node) {
+                node.graphX = start.graphX + by.x
+                node.graphY = start.graphY + by.y
+            }
+        }
+    }
+
+    /// Let go. The held one lands on the grid and the rest go the same way as it, so that how
+    /// they lie to each other survives.
+    ///
+    /// Snapped here and not on the way: that makes a node feel notchy, and the pipes twitch
+    /// with it.
+    function endMove() {
+        const held = viewport.moving ? nodeGraph.nodeById(viewport.moving[0].id) : null
+        if (held) {
+            const from = GraphLayout.nodePos(viewport.moving[0], viewport.metrics)
+            const at = GraphLayout.nodePos(held, viewport.metrics)
+            const step = GraphLayout.snapStep
+            viewport.moveBy(Math.round(at.x / step) * step - from.x,
+                            Math.round(at.y / step) * step - from.y)
+        }
+        viewport.moving = null
+    }
+
+    // -------------------------------------------------------------- box select
+
+    /// Mark every card the box between two points touches. `kept` are marked besides.
+    function drawBox(a, b, kept) {
+        viewport.box = Qt.rect(Math.min(a.x, b.x), Math.min(a.y, b.y),
+                               Math.abs(b.x - a.x), Math.abs(b.y - a.y))
+        const marked = {}
+        for (const id of kept)
+            marked[id] = true
+        for (let row = 0; row < nodeGraph.count; ++row) {
+            const node = nodeGraph.nodeAt(row)
+            const at = GraphLayout.nodePos(node, viewport.metrics)
+            if (at.x < viewport.box.right && at.x + viewport.metrics.width > viewport.box.left
+                    && at.y < viewport.box.bottom
+                    && at.y + viewport.metrics.height > viewport.box.top)
+                marked[node.nodeId] = true
+        }
+        viewport.boxed = marked
+    }
+
+    function selectBox() {
+        nodeGraph.selectedIds = Object.keys(viewport.boxed).map(Number)
+        viewport.boxed = null
     }
 
     // ----------------------------------------------------------------- the view
@@ -226,7 +298,15 @@ Item {
         color: Appearance.colors.stage
     }
 
-    // --------------------------------------------------------------------- pan
+    // Gives up the box that is being drawn, or else selects nothing.
+    Keys.onEscapePressed: {
+        if (panArea.boxing)
+            panArea.stop()
+        else
+            nodeGraph.selectedIds = []
+    }
+
+    // ------------------------------------------------------------ pan and box
     //
     // FIRST child after the background, so it sits below `content` in z and only
     // sees presses the cards did not take. NodeCard's own MouseArea accepts
@@ -245,30 +325,60 @@ Item {
         property bool panning: false
         property point origin: Qt.point(0, 0)
         property point startContent: Qt.point(0, 0)
+        /// A left press on empty space, which is a box once it has gone far enough. Its corner
+        /// is in layout space, where it stays when the view is moved under it.
+        property bool boxing: false
+        property point corner: Qt.point(0, 0)
+        /// What stays selected besides what the box touches: with Shift, all that was.
+        property var kept: []
 
         onPressed: (mouse) => {
             // A press in the graph means the user is done with whatever field had the
             // keyboard. Without this it would keep it, and the Delete meant for the node
             // just clicked would go to the field instead.
             viewport.forceActiveFocus(Qt.MouseFocusReason)
+            panArea.origin = Qt.point(mouse.x, mouse.y)
             if (mouse.button === Qt.MiddleButton) {
                 panArea.panning = true
-                panArea.origin = Qt.point(mouse.x, mouse.y)
                 panArea.startContent = Qt.point(content.x, content.y)
             } else {
-                // A left press on empty space deselects. Anything over a card never
-                // reaches here.
-                nodeGraph.selectedNodeId = 0
+                // Anything over a card never reaches here.
+                panArea.boxing = true
+                panArea.corner = viewport.toLayout(mouse.x, mouse.y)
+                panArea.kept = mouse.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)
+                    ? nodeGraph.selectedIds : []
             }
         }
         onPositionChanged: (mouse) => {
-            if (!panArea.panning || !pressed)
+            if (!pressed)
+                return
+            if (panArea.boxing) {
+                if (viewport.boxed
+                        || Math.hypot(mouse.x - panArea.origin.x, mouse.y - panArea.origin.y)
+                            >= viewport.dragThreshold)
+                    viewport.drawBox(panArea.corner, viewport.toLayout(mouse.x, mouse.y),
+                                     panArea.kept)
+                return
+            }
+            if (!panArea.panning)
                 return
             viewport.pan(panArea.startContent.x + (mouse.x - panArea.origin.x) - content.x,
                          panArea.startContent.y + (mouse.y - panArea.origin.y) - content.y)
         }
-        onReleased: panArea.panning = false
-        onCanceled: panArea.panning = false
+        onReleased: {
+            if (viewport.boxed)
+                viewport.selectBox()
+            else if (panArea.boxing)
+                nodeGraph.selectedIds = panArea.kept
+            panArea.stop()
+        }
+        onCanceled: panArea.stop()
+
+        function stop() {
+            panArea.panning = false
+            panArea.boxing = false
+            viewport.boxed = null
+        }
 
         // Nothing over it asks for the wheel, so it gets here from on top of a card too.
         onWheel: (wheel) => {
@@ -391,9 +501,21 @@ Item {
 
         Tip {
             text: tipAnchor.what?.tip ?? ""
-            shown: tipAnchor.what !== null && !viewport.linking
+            shown: tipAnchor.what !== null && !viewport.linking && !viewport.moving
             pressed: tipAnchor.what?.pressed ?? false
         }
+    }
+
+    // The box, over the cards it is picking.
+    Rectangle {
+        visible: viewport.boxed !== null
+        x: content.x + viewport.box.x * viewport.zoom
+        y: content.y + viewport.box.y * viewport.zoom
+        width: viewport.box.width * viewport.zoom
+        height: viewport.box.height * viewport.zoom
+        color: Theme.alpha(Theme.palette.accent, 0.10)
+        border.width: 1
+        border.color: Theme.alpha(Theme.palette.accent, 0.70)
     }
 
     // -------------------------------------------------------------- empty copy

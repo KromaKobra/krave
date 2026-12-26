@@ -107,6 +107,9 @@ Item {
         Behavior on color { ColorAnimation { duration: Theme.motion.durationFast } }
     }
 
+    // Its node was deleted, or undone away, with a pipe in hand. There will be no release.
+    Component.onDestruction: if (area.pressed && dot.canvas) dot.canvas.cancelLink()
+
     // ------------------------------------------------------------------ wiring
     //
     // TimelinePanel's drag idiom again: press / positionChanged guarded on

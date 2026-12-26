@@ -164,18 +164,25 @@ Part {
         acceptedButtons: Qt.LeftButton
         cursorShape: Qt.SizeAllCursor
 
-        /// Cursor and card in layout space at the moment of the press.
+        /// Cursor in layout space at the moment of the press.
         property point grab: Qt.point(0, 0)
-        property point start: Qt.point(0, 0)
-        property bool moved: false
+        /// What the selection becomes if this turns out to be a click and not a drag, or null.
+        property var onClick: null
 
         onPressed: (mouse) => {
             card.canvas.forceActiveFocus(Qt.MouseFocusReason)
-            nodeGraph.selectedNodeId = card.node.nodeId
+            const id = card.node.nodeId
+            const ids = nodeGraph.selectedIds
+            const adding = mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)
+            dragArea.onClick = null
+            // One that is selected already may be the handle to drag all of them by, so what
+            // a click on it does has to wait until it is one.
+            if (ids.includes(id))
+                dragArea.onClick = adding ? ids.filter(other => other !== id) : [id]
+            else
+                nodeGraph.selectedIds = adding ? [...ids, id] : [id]
             // mapToItem is fine HERE: a handler runs once, it is not a binding.
             dragArea.grab = mapToItem(card.canvas.content, mouse.x, mouse.y)
-            dragArea.start = card.at
-            dragArea.moved = false
             // The whole drag is one thing to undo, and the snap at the end of it too.
             history.begin(card)
         }
@@ -192,22 +199,33 @@ Part {
             if (!pressed)
                 return
             const p = mapToItem(card.canvas.content, mouse.x, mouse.y)
-            card.canvas.place(card.node, dragArea.start.x + p.x - dragArea.grab.x,
-                              dragArea.start.y + p.y - dragArea.grab.y)
-            dragArea.moved = true
+            const dx = p.x - dragArea.grab.x
+            const dy = p.y - dragArea.grab.y
+            if (!card.canvas.moving) {
+                if (Math.hypot(dx, dy) * card.zoom < card.canvas.dragThreshold)
+                    return
+                card.canvas.beginMove(card.node.nodeId)
+            }
+            card.canvas.moveBy(dx, dy)
         }
 
-        // Snap on release only. Snapping during the drag makes the node feel
-        // notchy and makes the edges twitch with it.
         onReleased: {
-            if (dragArea.moved)
-                card.canvas.snapToGrid(card.node)
+            if (card.canvas.moving)
+                card.canvas.endMove()
+            else if (dragArea.onClick)
+                nodeGraph.selectedIds = dragArea.onClick
             history.end(card)
         }
-        onCanceled: history.end(card)
+        onCanceled: {
+            card.canvas.moving = null
+            history.end(card)
+        }
 
         onDoubleClicked: card.canvas.renameRequested(card.node.nodeId)
     }
+
+    // Deleted, or undone away, with the button still down. There will be no release.
+    Component.onDestruction: if (dragArea.pressed && card.canvas) card.canvas.moving = null
 
     // ------------------------------------------------------------------- ports
     //
