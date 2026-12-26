@@ -215,6 +215,8 @@ private Q_SLOTS:
     void theSquaresLineUpWithTheCards();
     void audioLinksLightUpWithTheirNodes();
     void fAndOneAreKeys();
+    void theMapShowsOnlyWhenSomethingIsOutOfView();
+    void theMapMovesTheView();
 
     void leavingAsksOnlyWhenThereAreChanges();
     void dontSaveGoesOn();
@@ -1896,6 +1898,84 @@ void TestUi::fAndOneAreKeys()
     QCOMPARE(m_editor->nodeGraph.nodeById(id)->property("text").toString().toLower(),
              QStringLiteral("1f"));
     QCOMPARE(zoom(), fitted);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theMapShowsOnlyWhenSomethingIsOutOfView()
+{
+    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    QQuickItem *map = item(QStringLiteral("OverviewMap"));
+    QVERIFY(map);
+    QVERIFY(!map->isVisible());
+
+    QMetaObject::invokeMethod(canvas, "zoomToFull");
+    QVERIFY(map->isVisible());
+    // A corner of the panel at most, whatever shape the project has.
+    QVERIFY(map->width() <= 170 && map->height() <= 140);
+    QVERIFY(canvas->boundingRect().contains(map->mapRectToItem(canvas, map->boundingRect())));
+
+    QObject *settings = graphSingleton("GraphSettings");
+    settings->setProperty("overviewMap", false);
+    QVERIFY(!map->isVisible());
+    settings->setProperty("overviewMap", true);
+    QMetaObject::invokeMethod(canvas, "fit");
+    QVERIFY(!map->isVisible());
+
+    // A node carried out of sight brings it, and so does one that is added there.
+    Node *node = m_editor->nodeGraph.nodeById(nodeOfType(QStringLiteral("text")));
+    const double x = node->property("graphX").toDouble();
+    node->setProperty("graphX", x + 6000.0);
+    QTRY_VERIFY(map->isVisible());
+    node->setProperty("graphX", x);
+    QTRY_VERIFY(!map->isVisible());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theMapMovesTheView()
+{
+    loadExample(QStringLiteral("SyrexAttemptv5.mvproj"));
+    waitForThePanels();
+    NodeGraph &graph = m_editor->nodeGraph;
+    QQuickItem *canvas = graphCanvas();
+    QQuickItem *map = item(QStringLiteral("OverviewMap"));
+    QVERIFY(map);
+    QMetaObject::invokeMethod(canvas, "zoomToFull");
+    QList<QQuickItem *> blocks;
+    for (QQuickItem *child : map->childItems()) {
+        if (child->property("node").value<Node *>())
+            blocks << child;
+    }
+    QCOMPARE(blocks.size(), graph.count());
+    const Snapshot before = Snapshot::of(graph);
+
+    const auto middleOf = [&](QQuickItem *block) {
+        QQuickItem *card = cardOf(block->property("node").value<Node *>()->nodeId());
+        return card->mapToItem(canvas, card->boundingRect().center());
+    };
+    // Each block is where its card is: pressing it puts that card in the middle.
+    for (int i : {0, 5, int(blocks.size()) - 1}) {
+        click(blocks.at(i));
+        const double off = QLineF(middleOf(blocks.at(i)), canvas->boundingRect().center()).length();
+        // A pixel on the map is several on the graph.
+        QVERIFY2(off < 12, qPrintable(QString::number(off)));
+    }
+
+    // Dragging on it carries the view along, and past its edge as well.
+    const auto on = [](QQuickItem *block) {
+        return block->mapToScene(block->boundingRect().center());
+    };
+    drag({on(blocks.at(0)), (on(blocks.at(0)) + on(blocks.last())) / 2, on(blocks.last())});
+    QVERIFY(QLineF(middleOf(blocks.last()), canvas->boundingRect().center()).length() < 12);
+    QCOMPARE(canvas->property("zoom").toDouble(), 1.0);
+
+    // Selected ones stand out, and nothing done here has touched the project.
+    const int id = blocks.at(3)->property("node").value<Node *>()->nodeId();
+    const QColor plain = blocks.at(3)->property("color").value<QColor>();
+    graph.setSelectedIds({id});
+    QVERIFY(blocks.at(3)->property("color").value<QColor>() != plain);
+    QVERIFY(Snapshot::of(graph) == before);
     NO_QML_WARNINGS();
 }
 

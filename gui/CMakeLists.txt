@@ -48,6 +48,7 @@ qt_add_qml_module(krave_gui
         graph/GraphGrid.qml
         graph/GraphMenu.qml
         graph/NodeCard.qml
+        graph/OverviewMap.qml
         graph/PortDot.qml
         inspectors/BackgroundInspector.qml
         inspectors/BlurInspector.qml

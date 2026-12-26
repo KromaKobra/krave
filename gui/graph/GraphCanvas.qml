@@ -203,6 +203,12 @@ Item {
         viewport.viewMoved = true
     }
 
+    /// Bring (x, y) of layout space to the middle of the panel.
+    function centreOn(x, y) {
+        viewport.pan(viewport.width / 2 - x * viewport.zoom - content.x,
+                     viewport.height / 2 - y * viewport.zoom - content.y)
+    }
+
     /// All of the graph, in the middle of the panel and as large as it goes -- but not so
     /// large that a project of three nodes opens on three billboards.
     function fit() {
@@ -495,6 +501,11 @@ Item {
                 canvas: viewport
             }
         }
+    }
+
+    OverviewMap {
+        anchors { right: parent.right; bottom: parent.bottom; margins: 10 }
+        canvas: viewport
     }
 
     // ---------------------------------------------------------------- tooltips
