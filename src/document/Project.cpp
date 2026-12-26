@@ -125,6 +125,7 @@ bool Project::save(const QUrl &url)
     setError({});
     setFilePath(path);
     setModified(false);
+    Q_EMIT saved();
     return true;
 }
 

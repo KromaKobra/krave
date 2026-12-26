@@ -1,9 +1,12 @@
+#include "History.h"
 #include "NodeGraph.h"
+#include "Project.h"
 #include "Snapshot.h"
 
 #include <QMetaProperty>
 #include <QSet>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace mv;
@@ -37,6 +40,32 @@ struct Fixture
     }
 };
 
+/// The same with a project and a history on it, as the editor has them.
+struct Editing : Fixture
+{
+    Project project;
+    History history{graph, project};
+    QTemporaryDir dir;
+
+    Editing()
+    {
+        project.setGraph(&graph);
+        // Saved, so that the steps the fixture itself took are behind us.
+        project.save(file());
+        project.load(file());
+    }
+    QUrl file() const { return QUrl::fromLocalFile(dir.filePath(QStringLiteral("p.mvproj"))); }
+
+    void moveTo(double x) { node(spectrum)->setProperty("graphX", x); }
+    double x() const { return node(spectrum)->property("graphX").toDouble(); }
+};
+
+/// Back to the event loop, which is where one thing somebody did ends and the next begins.
+void turn()
+{
+    QCoreApplication::processEvents();
+}
+
 } // namespace
 
 /// Undo: the graph as data, going back to it in place, and what counts as one step.
@@ -56,6 +85,22 @@ private Q_SLOTS:
     void restoringALinkPutsBackItsSourceAndItsPlace();
     void restoringEveryPropertyOfEveryType_data();
     void restoringEveryPropertyOfEveryType();
+
+    // ---- what is one step
+    void oneTurnIsOneStep();
+    void aGestureIsOneStep();
+    void undoInsideAGestureLeavesItOpen();
+    void aGestureWhoseOwnerDiesIsOver();
+    void oneGestureDoesNotSwallowAnother();
+    void aStepThatChangesNothingIsNoStep();
+    void aLiveValueIsNotAStep();
+    void theOldestStepsGoFirst();
+
+    // ---- what an undo leaves behind
+    void anEditAfterAnUndoDropsTheRedo();
+    void undoingToTheSavedStateClearsTheDot();
+    void newAndLoadClearTheHistory();
+    void undoSelectsWhatItChanged();
 };
 
 void TestHistory::aSnapshotChangesOnlyWithTheGraph()
@@ -271,6 +316,288 @@ void TestHistory::restoringEveryPropertyOfEveryType()
     }
     QVERIFY(walked >= 3);
     QVERIFY(Snapshot::of(graph) == before);
+}
+
+void TestHistory::oneTurnIsOneStep()
+{
+    // Adding a node onto a pipe is a new node and two pipes, and one thing to somebody who
+    // did it with one click.
+    Editing e;
+    const Snapshot before = Snapshot::of(e.graph);
+    QVERIFY(!e.history.canUndo());
+
+    QSignalSpy changed(&e.history, &History::changed);
+    const int blur = e.graph.addNode(QStringLiteral("blur"), 0, 0);
+    e.graph.link(e.transform, blur, QStringLiteral("visual"));
+    e.graph.link(blur, e.output, QStringLiteral("visual"));
+    // Straight away: the menu may be opened before the turn is over.
+    QVERIFY(e.history.canUndo());
+    QVERIFY(!changed.isEmpty());
+    turn();
+    e.moveTo(1.0);
+    turn();
+
+    e.history.undo();
+    QVERIFY(e.node(blur));
+    QVERIFY(e.history.canUndo());
+    e.history.undo();
+    QVERIFY(Snapshot::of(e.graph) == before);
+    QVERIFY(!e.history.canUndo());
+
+    e.history.redo();
+    e.history.redo();
+    QCOMPARE(e.node(e.output)->sourceId(QStringLiteral("visual")), blur);
+    QCOMPARE(e.x(), 1.0);
+    QVERIFY(!e.history.canRedo());
+
+    // Nothing left either way is nothing to do, not a crash.
+    e.history.redo();
+    QCOMPARE(e.x(), 1.0);
+}
+
+void TestHistory::aGestureIsOneStep()
+{
+    Editing e;
+    const double before = e.x();
+    QObject slider;
+    e.history.begin(&slider);
+    for (int i = 1; i <= 50; ++i) {
+        e.moveTo(before + i);
+        turn();
+    }
+    e.history.end(&slider);
+    turn();
+    e.moveTo(7.0);
+    turn();
+
+    e.history.undo();
+    QCOMPARE(e.x(), before + 50);
+    e.history.undo();
+    QCOMPARE(e.x(), before);
+    QVERIFY(!e.history.canUndo());
+}
+
+void TestHistory::undoInsideAGestureLeavesItOpen()
+{
+    // Ctrl+Z with the mouse still down. The drag goes on afterwards, and must not turn into
+    // a step for every move it still makes.
+    Editing e;
+    const double before = e.x();
+    QObject slider;
+    e.history.begin(&slider);
+    e.moveTo(before + 1);
+    turn();
+    e.moveTo(before + 2);
+    turn();
+    e.history.undo();
+    QCOMPARE(e.x(), before);
+
+    e.moveTo(before + 3);
+    turn();
+    e.moveTo(before + 4);
+    turn();
+    e.history.end(&slider);
+    turn();
+    e.history.undo();
+    QCOMPARE(e.x(), before);
+    QVERIFY(!e.history.canUndo());
+}
+
+void TestHistory::aGestureWhoseOwnerDiesIsOver()
+{
+    // A slider goes with the inspector when its node is deleted under the mouse. Left open,
+    // its gesture would swallow everything done from then on.
+    Editing e;
+    const double before = e.x();
+    auto *slider = new QObject;
+    e.history.begin(slider);
+    e.moveTo(before + 1);
+    delete slider;
+    turn();
+
+    e.moveTo(before + 2);
+    turn();
+    e.moveTo(before + 3);
+    turn();
+    e.history.undo();
+    QCOMPARE(e.x(), before + 2);
+    e.history.undo();
+    QCOMPARE(e.x(), before + 1);
+    e.history.undo();
+    QCOMPARE(e.x(), before);
+}
+
+void TestHistory::oneGestureDoesNotSwallowAnother()
+{
+    // A name half typed keeps its field's edit open, and a card can be dragged meanwhile.
+    Editing e;
+    const double before = e.x();
+    QObject field;
+    QObject card;
+    e.history.begin(&field);
+    e.node(e.spectrum)->setProperty("name", QStringLiteral("Ba"));
+    turn();
+    e.history.begin(&card);
+    e.moveTo(before + 1);
+    turn();
+    e.moveTo(before + 2);
+    turn();
+    e.history.end(&card);
+    turn();
+    e.node(e.spectrum)->setProperty("name", QStringLiteral("Bars"));
+    turn();
+    e.history.end(&field);
+    turn();
+
+    e.history.undo();
+    QCOMPARE(e.node(e.spectrum)->name(), QStringLiteral("Ba"));
+    QCOMPARE(e.x(), before + 2);
+    e.history.undo();
+    QCOMPARE(e.x(), before);
+    QCOMPARE(e.node(e.spectrum)->name(), QStringLiteral("Ba"));
+    e.history.undo();
+    QVERIFY(e.node(e.spectrum)->name() != QStringLiteral("Ba"));
+    QVERIFY(!e.history.canUndo());
+}
+
+void TestHistory::aStepThatChangesNothingIsNoStep()
+{
+    // A pipe picked up and put back where it was.
+    Editing e;
+    e.moveTo(1.0);
+    turn();
+    QObject dot;
+    e.history.begin(&dot);
+    e.graph.unlink(e.output, QStringLiteral("visual"));
+    turn();
+    e.graph.link(e.transform, e.output, QStringLiteral("visual"));
+    e.history.end(&dot);
+    turn();
+
+    e.history.undo();
+    QVERIFY(e.x() != 1.0);
+    QVERIFY(!e.history.canUndo());
+}
+
+void TestHistory::aLiveValueIsNotAStep()
+{
+    Editing e;
+    e.node(e.transform)->setLive(QStringLiteral("scale"), 1.4);
+    turn();
+    QVERIFY(!e.history.canUndo());
+
+    // Nor does it get into a step made while the music plays.
+    e.moveTo(1.0);
+    turn();
+    e.node(e.transform)->setLive(QStringLiteral("scale"), 1.2);
+    e.history.undo();
+    QCOMPARE(e.node(e.transform)->property("scale").toDouble(), 1.0);
+    QCOMPARE(e.node(e.transform)->live()->value(QStringLiteral("scale")).toDouble(), 1.2);
+}
+
+void TestHistory::theOldestStepsGoFirst()
+{
+    Editing e;
+    for (int i = 1; i <= History::kMaxSteps + 10; ++i) {
+        e.moveTo(1000.0 + i);
+        turn();
+    }
+    int undone = 0;
+    while (e.history.canUndo()) {
+        e.history.undo();
+        ++undone;
+    }
+    QVERIFY(undone >= 100);
+    QCOMPARE(undone, History::kMaxSteps);
+    QCOMPARE(e.x(), 1010.0);
+}
+
+void TestHistory::anEditAfterAnUndoDropsTheRedo()
+{
+    Editing e;
+    e.moveTo(1.0);
+    turn();
+    e.history.undo();
+    QVERIFY(e.history.canRedo());
+
+    e.moveTo(2.0);
+    QVERIFY(!e.history.canRedo());
+    e.history.redo();
+    QCOMPARE(e.x(), 2.0);
+    turn();
+    QVERIFY(!e.history.canRedo());
+}
+
+void TestHistory::undoingToTheSavedStateClearsTheDot()
+{
+    Editing e;
+    QVERIFY(!e.project.isModified());
+    e.moveTo(1.0);
+    turn();
+    QVERIFY(e.project.isModified());
+    e.history.undo();
+    QVERIFY(!e.project.isModified());
+    e.history.redo();
+    QVERIFY(e.project.isModified());
+
+    // Saving moves the mark and keeps the steps: from here undo leads away from the file.
+    QVERIFY(e.project.save(e.file()));
+    QVERIFY(!e.project.isModified());
+    QVERIFY(e.history.canUndo());
+    e.history.undo();
+    QVERIFY(e.project.isModified());
+    e.history.redo();
+    QVERIFY(!e.project.isModified());
+}
+
+void TestHistory::newAndLoadClearTheHistory()
+{
+    Editing e;
+    const auto editThenUndoOnce = [&e] {
+        e.moveTo(1.0);
+        turn();
+        e.moveTo(2.0);
+        turn();
+        e.history.undo();
+        return e.history.canUndo() && e.history.canRedo();
+    };
+
+    QVERIFY(editThenUndoOnce());
+    QVERIFY(e.project.load(e.file()));
+    turn();
+    QVERIFY(!e.history.canUndo());
+    QVERIFY(!e.history.canRedo());
+    QVERIFY(!e.project.isModified());
+
+    QVERIFY(editThenUndoOnce());
+    e.project.newProject();
+    turn();
+    QVERIFY(!e.history.canUndo());
+    QVERIFY(!e.history.canRedo());
+    QVERIFY(!e.project.isModified());
+}
+
+void TestHistory::undoSelectsWhatItChanged()
+{
+    Editing e;
+    e.moveTo(1.0);
+    turn();
+    e.graph.setSelectedNodeId(e.transform);
+    e.history.undo();
+    QCOMPARE(e.graph.selectedNodeId(), e.spectrum);
+
+    // Deleting this one changed the two it was joined to as well. It is the one to look at.
+    e.graph.setSelectedNodeId(e.separator);
+    QVERIFY(e.graph.removeNode(e.separator));
+    turn();
+    QCOMPARE(e.graph.selectedNodeId(), 0);
+    e.history.undo();
+    QCOMPARE(e.graph.selectedNodeId(), e.separator);
+
+    // The selection alone is not a step.
+    e.graph.setSelectedNodeId(e.transform);
+    turn();
+    QVERIFY(!e.history.canUndo());
 }
 
 QTEST_GUILESS_MAIN(TestHistory)

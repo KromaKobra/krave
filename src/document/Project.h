@@ -62,6 +62,8 @@ public:
     QString filePath() const { return m_filePath; }
     QString displayName() const;
     bool isModified() const { return m_modified; }
+    /// Any edit sets it. History also clears it, on an undo that leads back to the file.
+    void setModified(bool modified);
     QString lastError() const { return m_lastError; }
 
     int canvasWidth() const { return m_canvasWidth; }
@@ -73,11 +75,12 @@ Q_SIGNALS:
     void modifiedChanged();
     void lastErrorChanged();
     void canvasChanged();
+    /// The graph is another document now, from a file or a new one.
     void loaded();
+    void saved();
 
 private:
     void setFilePath(const QString &path);
-    void setModified(bool modified);
     void setError(const QString &message);
 
     NodeGraph *m_graph = nullptr;
