@@ -227,6 +227,8 @@ arc, with `roundCorners` ticked. `FanWedge` in `BarLayerView` draws the same bar
   past them, as the square ones do. Only the bottoms are cut, and stay square.
 - **A bar left out is left out**, which blue says. At rest it would be a stub with round corners.
 - **A corner is never rounder than fits**: half the bar, or all of its height.
+- **Two bars' shares of a pixel are added up**, and not the nearer one's taken. A gap thinner than a
+  pixel has some of either in it, and a small preview is full of those (`aThinGapIsAsDarkAsItIsWide`).
 
 From a `barWidthRatio` of 1 they **touch, and are one shape**. Then the distance is to a single step
 (`stepDistance`):

@@ -201,9 +201,15 @@ bool touching(vec2 tips)
     return barWidth >= 1.0 && min(tips.x, tips.y) >= 0.0;
 }
 
-/// The same for the row, `f` of the way from one bar to the next. `tips` has how high the two
-/// stand, below 0 for one that is not drawn.
-float roundedDistance(float f, float up, float slot, vec2 tips)
+/// How much of a fragment that far outside a shape is covered by it, `px` being its size.
+float coverAt(float outside, float px)
+{
+    return clamp(0.5 - outside / px, 0.0, 1.0);
+}
+
+/// How much of a fragment the row covers, `f` of the way from one bar to the next. `tips` has how
+/// high the two stand, below 0 for one that is not drawn.
+float roundedCover(float f, float up, float slot, vec2 tips, float px)
 {
     // Never under a pixel wide, as in BarLayerView. Past two slots a bar would reach over the
     // middle of the next, and there only the nearest two are asked.
@@ -212,19 +218,22 @@ float roundedDistance(float f, float up, float slot, vec2 tips)
         // Two slots wide, a bar covers its neighbours up to their middles, where the next pair
         // is asked instead. A side there would be a soft edge with nothing behind it: a crack.
         if (barWidth >= 2.0)
-            return up - max(tips.x, tips.y);
+            return coverAt(up - max(tips.x, tips.y), px);
         // The inside corner has the room from the tall one's side to the short one's middle.
         // Not quite 0 where there is none, or nothing would soften the edge.
         float r = max(min(corner, slot - halfBar), 0.01);
         float fromTall = (tips.x >= tips.y ? f : 1.0 - f) * slot;
-        return stepDistance(fromTall - halfBar, up, max(tips.x, tips.y), min(tips.x, tips.y), r);
+        return coverAt(stepDistance(fromTall - halfBar, up, max(tips.x, tips.y),
+                                    min(tips.x, tips.y), r), px);
     }
-    float d = 1e6;
+    // Both and not the nearer one: across a gap thinner than a pixel, that has some of either in
+    // it, and would come out too dark. A small preview is full of those and the video is not.
+    float cover = 0.0;
     if (tips.x >= 0.0)
-        d = min(d, barDistance(f * slot, up, tips.x, halfBar));
+        cover += coverAt(barDistance(f * slot, up, tips.x, halfBar), px);
     if (tips.y >= 0.0)
-        d = min(d, barDistance((1.0 - f) * slot, up, tips.y, halfBar));
-    return d;
+        cover += coverAt(barDistance((1.0 - f) * slot, up, tips.y, halfBar), px);
+    return min(cover, 1.0);
 }
 
 void main()
@@ -280,10 +289,11 @@ void main()
                                 vec4(a, b, c, d), ground, slope * melt);
     }
 
+    float cover = coverAt(-inside, px);
     float t = barCount > 1.0 ? clamp(s / (barCount - 1.0), 0.0, 1.0) : 0.0;
     if (rounded > 0.5) {
         vec2 tips = vec2(drawnTip(i, b), drawnTip(i + 1.0, c));
-        inside = -roundedDistance(f, mirrored > 0.5 ? abs(away) : away, stretch / barCount, tips);
+        cover = roundedCover(f, mirrored > 0.5 ? abs(away) : away, stretch / barCount, tips, px);
         if (touching(tips)) {
             level = mix(b, c, smoothstep(0.0, 1.0, f));
         } else {
@@ -294,7 +304,6 @@ void main()
         }
     }
 
-    float cover = clamp(inside / px + 0.5, 0.0, 1.0);
     if (mirrored < 0.5)
         cover *= clamp(away / px + 0.5, 0.0, 1.0);
     // Not round bars, which have sides of their own and may reach past the end of the row.

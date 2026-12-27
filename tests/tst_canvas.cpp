@@ -231,6 +231,9 @@ private Q_SLOTS:
     void aStepOfAnyHeightLeavesNoLine();
     void touchingBarsAreOneShape();
     void roundBarsTakeAnyValue();
+    void barsPastTheirBoxAreNotCutOff_data();
+    void barsPastTheirBoxAreNotCutOff();
+    void aThinGapIsAsDarkAsItIsWide();
     void aWiggleMovesLayersAndGroups();
     void aDrivenImageDecodesOnce();
     void aHiddenLayerCanStillBeCopied();
@@ -986,6 +989,80 @@ void TestCanvas::roundBarsTakeAnyValue()
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 
+void TestCanvas::barsPastTheirBoxAreNotCutOff_data()
+{
+    QTest::addColumn<double>("minHeight");
+    QTest::addColumn<double>("maxHeight");
+    QTest::addColumn<float>("level");
+    QTest::addColumn<QString>("shape");
+    QTest::newRow("tall, round") << 0.0 << 1.5 << 0.9f << "bars";
+    QTest::newRow("tall at rest, round") << 1.5 << 0.5 << 0.0f << "bars";
+    QTest::newRow("tall, curve") << 0.0 << 1.5 << 0.9f << "curve";
+}
+
+void TestCanvas::barsPastTheirBoxAreNotCutOff()
+{
+    // A height of more than 1 can be typed, and a link can go there. Square bars simply grow
+    // past the box; a shader has an item to end with, which has to be as large as they get.
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("round bars are a shader, which needs a display");
+    QFETCH(double, minHeight);
+    QFETCH(double, maxHeight);
+    QFETCH(float, level);
+    QFETCH(QString, shape);
+
+    // On a strong arc, where the outer bars lean out sideways, and all of it in the window.
+    RoundBars bars;
+    QVERIFY(bars.show(1.0));
+    for (const auto &[name, value] : std::initializer_list<std::pair<const char *, QVariant>>{
+             {"arc", 0.8}, {"sizeW", 0.4}, {"sizeH", 0.2}, {"posY", 0.6}, {"cornerRadius", 0.0},
+             {"minHeight", minHeight}, {"maxHeight", maxHeight}}) {
+        QVERIFY2(bars.spectrum->setProperty(name, value), name);
+    }
+    const QList<float> even(16, level);
+    bars.spectrum->setProperty("roundCorners", false);
+    const QImage square = bars.draw(even);
+    bars.spectrum->setProperty("roundCorners", true);
+    bars.spectrum->setProperty("shape", shape);
+    const auto [covered, extra, lost] = differenceOf(bars.draw(even), square);
+    QVERIFY2(covered > 1000 && extra <= covered * 0.005 && lost <= covered * 0.005,
+             qPrintable(QStringLiteral("%1 extra, %2 lost, of %3").arg(extra).arg(lost).arg(covered)));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aThinGapIsAsDarkAsItIsWide()
+{
+    // Many bars in a small preview leave less than a pixel between them, and a pixel there has
+    // some of either bar in it. With only the nearer one's share it is too dark, and the row
+    // looks heavier than in the video, where the same gaps are wider.
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("round bars are a shader, which needs a display");
+    RoundBars bars;
+    QVERIFY(bars.show(1.0));
+    bars.spectrum->setProperty("arc", 0.3);
+    bars.spectrum->setProperty("cornerRadius", 0.0);
+    const auto light = [&bars](double width, int count) {
+        bars.spectrum->setProperty("barWidthRatio", width);
+        const QImage image = bars.draw(QList<float>(count, 0.3f));
+        double sum = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x)
+                sum += image.pixelColor(x, y).value();
+        }
+        return sum;
+    };
+    // Bars that touch are one shape, so that is all the light there could be.
+    for (const int count : {80, 110}) {
+        const double whole = light(1.0, count);
+        for (const double width : {0.8, 0.9, 0.97}) {
+            const double share = light(width, count) / whole;
+            QVERIFY2(qAbs(share - width) < 0.01, qPrintable(QStringLiteral("%1 of the light, with %2 bars of width %3")
+                                                                .arg(share).arg(count).arg(width)));
+        }
+    }
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
 void TestCanvas::aWiggleMovesLayersAndGroups()
 {
     NodeGraph graph;
@@ -1154,6 +1231,7 @@ void TestCanvas::aDeletedNodeIsNotRead_data()
         if (spec.visual)
             QTest::newRow(qPrintable(spec.typeId)) << spec.typeId << QStringLiteral("layerData");
     }
+    QTest::newRow("round bars") << QStringLiteral("spectrum") << QStringLiteral("layerData");
     QTest::newRow("transform") << QStringLiteral("transform") << QStringLiteral("layerTransforms");
     QTest::newRow("blur") << QStringLiteral("blur") << QStringLiteral("layerEffects");
 }
@@ -1177,6 +1255,11 @@ void TestCanvas::aDeletedNodeIsNotRead()
     Node *node = NodeGraph::createNode(type);
     for (const char *flag : {"gaussianEnabled", "chromaBlurEnabled", "chromaSplitEnabled", "maskEnabled"})
         node->setProperty(flag, true);
+    if (qstrcmp(QTest::currentDataTag(), "round bars") == 0) {
+        node->setProperty("arc", 0.3);
+        node->setProperty("barsMatchArc", true);
+        node->setProperty("roundCorners", true);
+    }
     // From QML, as VisualizerCanvas does it: a var that is written from C++ instead does not
     // notice its object going.
     QQmlEngine::setObjectOwnership(node, QQmlEngine::CppOwnership);

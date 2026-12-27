@@ -38,10 +38,14 @@ Item {
         ? (mirrored ? Math.min(minSide * 0.5 - inner, inner) : minSide * 0.5 - inner)
         : height * (mirrored ? 0.5 : 1)
 
+    /// The longest a bar gets, which is more than `extent` for a height above 1.
+    readonly property real reach: extent
+        * (node ? Math.max(1, node.live.minHeight, node.live.maxHeight) : 1)
     /// How far a round bar wider than its slot reaches past the end of the row, at its widest.
-    readonly property real overhang: view && view.roundBars
+    /// `node` is asked as well: when it is deleted, `roundBars` may not have heard of it yet.
+    readonly property real overhang: node && view.roundBars
         ? Math.max(0, Math.min(node.live.barWidthRatio, 2) - 1) / 2 * theta / count
-          * (arcRadius + extent) : 0
+          * (arcRadius + reach) : 0
 
     // One pixel a bar, read by the shader and never seen.
     ShaderEffectSource {
@@ -81,10 +85,10 @@ Item {
         // Past the box, as far as a bent base line and the bars leaning out from its ends can
         // go. Bars are not clipped to it either.
         readonly property real marginX: curve.bent
-                                        ? curve.extent * Math.sin(curve.theta / 2)
+                                        ? curve.reach * Math.sin(curve.theta / 2)
                                           + curve.overhang + 2 : 0
         readonly property real marginY: curve.bent
-                                        ? curve.sagitta + curve.extent + curve.overhang + 2 : 0
+                                        ? curve.sagitta + curve.reach + curve.overhang + 2 : 0
 
         x: -marginX
         y: -marginY
