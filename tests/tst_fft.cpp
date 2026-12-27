@@ -66,6 +66,7 @@ private Q_SLOTS:
     void windowLengthSetsResolutionContinuously();
     void unresolvableLowBandsAreFlagged();
     void bandNormalizationFlattensWithoutCrushingDynamics();
+    void peakFocusClearsTheSpaceAroundATower();
 };
 
 void TestFft::impulseGivesFlatSpectrum()
@@ -554,6 +555,63 @@ void TestFft::bandNormalizationFlattensWithoutCrushingDynamics()
              qPrintable(QStringLiteral("spread %1 -> %2").arg(spread(off)).arg(spread(on))));
     QVERIFY2(motion(on) > 0.2 * motion(off),
              qPrintable(QStringLiteral("motion %1 -> %2").arg(motion(off)).arg(motion(on))));
+}
+
+void TestFft::peakFocusClearsTheSpaceAroundATower()
+{
+    // Two notes an octave and a half apart, one much quieter, over a bed of noise. What gamma
+    // cannot do is the point: it lowers everything that is quiet, the quieter note included.
+    const int sampleRate = 48000;
+    QVector<float> samples(sampleRate * 2);
+    quint32 seed = 1;
+    for (int i = 0; i < sampleRate; ++i) {
+        const double t = double(i) / sampleRate;
+        seed = seed * 1664525u + 1013904223u;
+        const double noise = double(seed >> 8) / double(1 << 24) - 0.5;
+        const float v = float(0.4 * std::sin(2.0 * kPi * 220.0 * t)
+                              + 0.1 * std::sin(2.0 * kPi * 620.0 * t) + 0.12 * noise);
+        samples[i * 2] = v;
+        samples[i * 2 + 1] = v;
+    }
+    const AudioBuffer buffer(std::move(samples), sampleRate, 2);
+
+    const auto run = [&](double focus) {
+        SpectrumParams p;
+        p.bandCount = 36;
+        p.minHz = 60.0;
+        p.maxHz = 2000.0;
+        p.windowSamples = 6000;
+        p.bandNormalization = 0.0;
+        p.spatialSmoothing = 0.0;
+        p.gamma = 1.0;
+        p.attackTau = 0.0;
+        p.peakFocus = focus;
+        SpectrumAnalyzer a;
+        a.setParams(p);
+        return a.analyze(buffer, 0.5, 1.0 / 60.0).bands;
+    };
+    const QVector<float> off = run(0.0);
+    const QVector<float> half = run(0.5);
+    const QVector<float> on = run(1.0);
+
+    const auto bandOf = [](double hz) {
+        return int(36.0 * std::log(hz / 60.0) / std::log(2000.0 / 60.0));
+    };
+    for (const double hz : {220.0, 620.0}) {
+        const int b = bandOf(hz);
+        // The tower itself is as tall as ever,
+        QVERIFY2(std::abs(on[b] - off[b]) < 1e-5f,
+                 qPrintable(QStringLiteral("%1 Hz: %2 -> %3").arg(hz).arg(off[b]).arg(on[b])));
+        // and there is room around it, where there was a slope.
+        for (const int beside : {b - 2, b + 2}) {
+            QVERIFY2(off[beside] > 0.2f && on[beside] < 0.6f * off[beside],
+                     qPrintable(QStringLiteral("beside %1 Hz: %2 -> %3")
+                                    .arg(hz).arg(off[beside]).arg(on[beside])));
+        }
+    }
+    // Nothing is ever lifted, and half of it does less than all of it.
+    for (int b = 0; b < off.size(); ++b)
+        QVERIFY(on[b] <= half[b] + 1e-6f && half[b] <= off[b] + 1e-6f);
 }
 
 QTEST_MAIN(TestFft)

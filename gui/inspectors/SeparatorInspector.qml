@@ -325,6 +325,21 @@ NodeInspector {
             from: 0; to: 1
         }
         NumberRow {
+            node: root.node; name: "peakFocus"
+            label: qsTr("Peak focus")
+            info: qsTr("Pulls down the bars beside a taller one, so single notes stand "
+                       + "as towers with room around them. 0 is off.")
+            details: qsTr("A heavy bass hit lifts every bar in its range at once, and "
+                          + "they swell into one block. This keeps the tallest bar of "
+                          + "each group as tall as it was and lowers the ones next to "
+                          + "it.\n\n"
+                          + "It is the opposite of Neighbour smoothing. Gamma also "
+                          + "opens gaps, but by lowering whatever is quiet; this "
+                          + "leaves a quiet note standing if nothing near it is "
+                          + "louder.")
+            from: 0; to: 1
+        }
+        NumberRow {
             node: root.node; name: "floorLevel"
             label: qsTr("Resting level")
             info: qsTr("The level bands hold when there is no sound at all, so the "

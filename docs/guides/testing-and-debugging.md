@@ -53,7 +53,7 @@ The 240 test names are **invariants, not descriptions**. Reading the list is a f
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
-### `tst_fft` — 15 cases
+### `tst_fft` — 16 cases
 
 | Test | Invariant |
 |---|---|
@@ -70,6 +70,7 @@ without opening the file.
 | `windowLengthSetsResolutionContinuously` | zero-padding, not rounding |
 | `unresolvableLowBandsAreFlagged` | `activeFrom` |
 | `bandNormalizationFlattensWithoutCrushingDynamics` | auto-gain lifts without pinning |
+| `peakFocusClearsTheSpaceAroundATower` | a loud and a quiet note keep their height, what is beside them falls, nothing rises |
 
 ### `tst_h264` — 3 cases
 
@@ -124,9 +125,9 @@ For the editor: `defaultValuesComeFromAFreshNode` (what Reset to Default restore
 `replacingTheNodesNeverExposesADeadOne` (a QML binding runs again from inside the destructor
 of a node it read, so the graph must be consistent at that moment).
 
-### `tst_project` — 21 cases
+### `tst_project` — 22 cases
 
-`roundTripPreservesEveryProperty`, `blurNodesRoundTripEverySetting`,
+`roundTripPreservesEveryProperty`, `separatorsRoundTripEverySetting`, `blurNodesRoundTripEverySetting`,
 `transformNodesRoundTripTheirPlacement`, `imageNodesRoundTripTheirSourceAndCrop`,
 `connectionsRoundTripByPortName`, `aMergesTwoEdgesSurviveAsDistinctPorts`,
 `graphPositionsRoundTrip`, `nodeIdsAreStableAcrossSaveAndLoad`,

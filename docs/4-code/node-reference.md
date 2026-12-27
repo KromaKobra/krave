@@ -158,7 +158,7 @@ centre frequency lands in exactly one of those three buckets and the other two r
 
 ## `SeparatorNode` — `"separator"`
 
-`src/document/Node.h:333-448`. **25 settable properties** — the largest surface in the
+`src/document/Node.h:333-451`. **26 settable properties** — the largest surface in the
 program, and the reason spectrum nodes carry only appearance. Draws nothing.
 
 One separator can feed any number of spectrum nodes, and the FFT runs **once per
@@ -210,6 +210,7 @@ the inspector still shows all four fields.
 | `attackMs` | `qreal` | `5.0` | 0 … 300 step 1 | Attack | Rise constant. |
 | `decayMs` | `qreal` | `220.0` | 10 … 1500 step 5 | Decay | Fall constant. |
 | `spatialSmoothing` | `qreal` | `0.15` | 0 … 1 | Neighbour smoothing | Blends each band toward its neighbours. Needs > 2 bands to do anything. |
+| `peakFocus` | `qreal` | `0.0` | 0 … 1 | Peak focus | Lowers each band by how far it is below the tallest one near it, so notes stand as towers. The opposite of `spatialSmoothing`, and applied after it. Never raises anything. |
 | `floorLevel` | `qreal` | `0.0` | 0 … 0.3 step 0.001 | Resting level | Minimum drawn level, so idle bars stay visible. |
 
 All three time values are authored in **milliseconds** and converted to seconds as time
@@ -224,7 +225,7 @@ constants. They are never per-frame factors.
 
 ## `SpectrumNode` — `"spectrum"`
 
-`src/document/Node.h:454-568`. The primary visualizer. Inherits all eight `VisualNode`
+`src/document/Node.h:457-571`. The primary visualizer. Inherits all eight `VisualNode`
 properties; constructor overrides `sizeH → 0.5`, `posY → 0.75`.
 
 **It carries only how the bars look.** Everything about turning audio into numbers lives
@@ -253,7 +254,7 @@ on the separator wired to its `audio` input.
 | `barsMatchArc` | `bool` | `false` | — | Bars match arc | Bars taper to fill their angular slot, so an arced spectrum has no wedge gaps. Only meaningful with `arc`. |
 | `growUpward` | `bool` | `true` | — | **none** | Growth direction. Read by `BarLayerView.qml:308,363` but **no interface exists** — file-only. |
 
-The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:471-483`:
+The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:474-486`:
 `mirrorBars` is vertical, `mirrorSpectrum` is the frequency axis.
 
 ### Colour
@@ -282,7 +283,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `BackgroundNode` — `"background"`
 
-`src/document/Node.h:571-583`. Flat colour behind everything else; a picture is an
+`src/document/Node.h:574-586`. Flat colour behind everything else; a picture is an
 `ImageNode`'s job.
 
 | Property | Type | Default | Panel label |
@@ -293,7 +294,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `TextNode` — `"text"`
 
-`src/document/Node.h:586-610`. Constructor overrides `posY → 0.25`.
+`src/document/Node.h:589-613`. Constructor overrides `posY → 0.25`.
 
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
@@ -308,7 +309,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `ImageNode` — `"image"`
 
-`src/document/Node.h:617-659`. A still picture from disk. **Has no visual input** — stacking
+`src/document/Node.h:620-662`. A still picture from disk. **Has no visual input** — stacking
 one thing over another is what Merge is for.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -324,7 +325,7 @@ one thing over another is what Merge is for.
 
 ## `MergeNode` — `"merge"`
 
-`src/document/Node.h:671-678`. **Zero properties, and no code on the class at all.**
+`src/document/Node.h:674-681`. **Zero properties, and no code on the class at all.**
 
 This is the node that makes the graph a graph rather than a chain — until it existed,
 every visual type had at most one visual input and the flatten could only produce a
@@ -341,7 +342,7 @@ It is deliberately not a `VisualNode` and its inspector has nothing but its name
 
 ## `TransformNode` — `"transform"`
 
-`src/document/Node.h:697-730`. Moves, scales and rotates its **entire upstream subgraph** as
+`src/document/Node.h:700-733`. Moves, scales and rotates its **entire upstream subgraph** as
 one unit. Draws nothing, has no box of its own.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -365,7 +366,7 @@ has no group opacity and no group blend — those would *not* distribute.
 
 ## `BlurNode` — `"blur"`
 
-`src/document/Node.h:759-806`. Three independently switchable effects plus a circle mask.
+`src/document/Node.h:762-809`. Three independently switchable effects plus a circle mask.
 Draws nothing. **Every amount is a fraction of canvas height, never a pixel count**, so
 a 4K export matches the preview.
 
@@ -399,7 +400,7 @@ The selected blur node's mask circle is drawn as an editor guide on the canvas
 
 ## `OutputNode` — `"output"`
 
-`src/document/Node.h:813-820`. **Essential**, zero properties. Exactly one exists and it
+`src/document/Node.h:816-823`. **Essential**, zero properties. Exactly one exists and it
 cannot be deleted.
 
 Walking its visual input backwards produces the draw order — which is the whole reason

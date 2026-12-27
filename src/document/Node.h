@@ -393,6 +393,8 @@ class SeparatorNode : public AudioSourceNode
     /// Blends each band toward its neighbours, 0..1. Turns a comb of unrelated
     /// spikes into a single contour.
     Q_PROPERTY(qreal spatialSmoothing MEMBER m_spatialSmoothing NOTIFY changed)
+    /// Pulls down whatever stands beside a taller band, 0..1, so notes read as towers.
+    Q_PROPERTY(qreal peakFocus MEMBER m_peakFocus NOTIFY changed)
     /// Minimum drawn level, so idle bars stay visible.
     Q_PROPERTY(qreal floorLevel MEMBER m_floorLevel NOTIFY changed)
 
@@ -440,6 +442,7 @@ private:
     qreal m_attackMs = 5.0;
     qreal m_decayMs = 220.0;
     qreal m_spatialSmoothing = 0.15;
+    qreal m_peakFocus = 0.0;
     qreal m_floorLevel = 0.0;
 
     qreal m_bass = 0.0;

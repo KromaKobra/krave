@@ -104,6 +104,7 @@ class TestProject : public QObject
 
 private Q_SLOTS:
     void roundTripPreservesEveryProperty();
+    void separatorsRoundTripEverySetting();
     void projectFileContainsNoAudioPath();
     void rejectsNewerFormatVersion();
     void rejectsV2Files();
@@ -209,6 +210,53 @@ void TestProject::roundTripPreservesEveryProperty()
     // The edge set is part of the document too, and nothing in the meta-walk
     // covers it.
     QCOMPARE(edgeSet(loadGraph), edgeSet(saveGraph));
+}
+
+void TestProject::separatorsRoundTripEverySetting()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("separator.krv"));
+
+    NodeGraph saveGraph;
+    Project saveProject;
+    saveProject.setGraph(&saveGraph);
+    saveProject.newProject();
+    Node *saved = saveGraph.nodeById(saveGraph.addNode(QStringLiteral("separator"), 0, 0));
+    QVERIFY(saved);
+
+    // Off its default by type and not by name, so a setting added later is covered unasked.
+    QStringList names;
+    const QMetaObject *meta = saved->metaObject();
+    for (int i = QObject::staticMetaObject.propertyCount(); i < meta->propertyCount(); ++i) {
+        const QMetaProperty property = meta->property(i);
+        if (!property.isWritable())
+            continue;
+        const QVariant was = property.read(saved);
+        QVariant to;
+        if (was.typeId() == QMetaType::Double)
+            to = was.toDouble() + 0.25;
+        else if (was.typeId() == QMetaType::Int)
+            to = was.toInt() + 3;
+        else if (was.typeId() == QMetaType::QString)
+            to = was.toString() + QLatin1Char('x');
+        else
+            continue;
+        QVERIFY(property.write(saved, to));
+        names << QString::fromLatin1(property.name());
+    }
+    QVERIFY(names.contains(QStringLiteral("peakFocus")));
+    QVERIFY(names.contains(QStringLiteral("smoothingMode")));
+    QVERIFY(saveProject.save(QUrl::fromLocalFile(path)));
+
+    NodeGraph loadGraph;
+    Project loadProject;
+    loadProject.setGraph(&loadGraph);
+    QVERIFY(loadProject.load(QUrl::fromLocalFile(path)));
+    const Node *loaded = loadGraph.nodeById(saved->nodeId());
+    QVERIFY(loaded);
+    for (const QString &name : std::as_const(names))
+        QVERIFY2(loaded->property(qPrintable(name)) == saved->property(qPrintable(name)), qPrintable(name));
 }
 
 void TestProject::projectFileContainsNoAudioPath()

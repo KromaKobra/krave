@@ -52,12 +52,12 @@ Wherever the property is consumed:
   `everyDrivableSettingMovesThePicture` draws the new setting on a display; if something has to
   be switched on before it shows, switch it on there.
 - A **separator** property also needs a line in `SeparatorNode::analysisParams()`
-  (`Node.cpp:284-331`) mapping it into `SpectrumParams`, and then real use in
+  (`Node.cpp:284-332`) mapping it into `SpectrumParams`, and then real use in
   `SpectrumAnalyzer`.
 
 > If you add a field to `SpectrumParams` that affects the **band layout** or the buffer
 > sizes, it must also be added to the corresponding trigger set in `setParams`
-> (`SpectrumAnalyzer.cpp:50-68`) — otherwise changing it appears to do nothing.
+> (`SpectrumAnalyzer.cpp:51-69`) — otherwise changing it appears to do nothing.
 > `lowFreqMagnitude` is currently missing from that set and is the live example of this
 > bug. → [dsp-pipeline](../4-code/dsp-pipeline.md#the-biggest-trap-setparams-runs-every-frame)
 
@@ -102,7 +102,8 @@ property.
 
 ## 4 · Extend the round-trip test
 
-`tests/tst_project.cpp`. Find the case for your node — `roundTripPreservesEveryProperty`,
+`tests/tst_project.cpp`. A separator's needs nothing: `separatorsRoundTripEverySetting` pushes
+whatever is there. For another node find its case — `roundTripPreservesEveryProperty`,
 `blurNodesRoundTripEverySetting`, `transformNodesRoundTripTheirPlacement` — and push the
 new property **off its default** in the fixture.
 

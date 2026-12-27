@@ -44,6 +44,7 @@ void SpectrumAnalyzer::setParams(const SpectrumParams &params)
     p.minHz = std::clamp(p.minHz, -20000.0, 20000.0);
     p.maxHz = std::max(p.minHz + 1.0, p.maxHz);
     p.spatialSmoothing = std::clamp(p.spatialSmoothing, 0.0, 1.0);
+    p.peakFocus = std::clamp(p.peakFocus, 0.0, 1.0);
     p.floorLevel = std::clamp(p.floorLevel, 0.0, 1.0);
     p.bandNormalization = std::clamp(p.bandNormalization, 0.0, 1.0);
 
@@ -397,6 +398,30 @@ SpectrumFrame SpectrumAnalyzer::analyze(const AudioBuffer &buffer, double timeSe
             const float l = scratch[std::max(0, b - 1)];
             const float r = scratch[std::min(count - 1, b + 1)];
             m_raw[b] = (1.0f - s) * scratch[b] + s * 0.5f * (l + r);
+        }
+    }
+
+    // After the blur, which would fill in again what this clears. Each band is measured
+    // against the tallest near it, where a neighbour counts for less the further off it is,
+    // so a band that is its own tallest is left alone and nothing is ever lifted.
+    if (m_params.peakFocus > 0.0 && count > 2) {
+        constexpr double kStrength = 3.0; // the power of that ratio, at full focus
+        // A ninth of the row either way: the same width on screen for any number of bands.
+        const double reach = std::max(2.5, count / 9.0);
+        const float power = float(kStrength * m_params.peakFocus);
+        static thread_local QVector<float> before;
+        before = m_raw;
+        for (int b = 0; b < count; ++b) {
+            float tallest = before[b];
+            for (int d = 1; d < reach; ++d) {
+                const float counts = float(1.0 - (d / reach) * (d / reach));
+                if (b - d >= 0)
+                    tallest = std::max(tallest, before[b - d] * counts);
+                if (b + d < count)
+                    tallest = std::max(tallest, before[b + d] * counts);
+            }
+            if (tallest > before[b])
+                m_raw[b] = before[b] * std::pow(before[b] / tallest, power);
         }
     }
 

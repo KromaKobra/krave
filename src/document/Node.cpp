@@ -326,6 +326,7 @@ SpectrumParams SeparatorNode::analysisParams() const
     p.attackTau = std::max(0.0, m_attackMs) / 1000.0;
     p.decayTau = std::max(0.0, m_decayMs) / 1000.0;
     p.spatialSmoothing = m_spatialSmoothing;
+    p.peakFocus = m_peakFocus;
     p.floorLevel = m_floorLevel;
     return p;
 }

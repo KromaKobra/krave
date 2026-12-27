@@ -173,6 +173,14 @@ struct SpectrumParams
     /// spikes into a contour that reads as one shape.
     double spatialSmoothing = 0.15;
 
+    /// The other way: pulls a band down for standing beside a taller one, 0..1. A peak
+    /// keeps its height and the space around it clears.
+    ///
+    /// A loud bass hit lifts every band in its octave together, and they draw as one block.
+    /// Gamma does not take that apart, because they are all loud; what tells a note from
+    /// the block is only that it is louder than its neighbours.
+    double peakFocus = 0.0;
+
     /// Minimum drawn level, so idle bars stay visible instead of vanishing.
     double floorLevel = 0.0;
 };
