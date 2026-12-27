@@ -15,6 +15,9 @@ found the hard way and is commented at its call site.
 A delegate cannot expose a model role named `layer` as a required property, and no
 component can declare a property called `layer`. It is a hard error, not a style choice.
 
+**`focus` is one too**, which matters to a `ShaderEffect`: its uniforms are its properties. Hence `sharpAt`
+in `particles.vert`.
+
 Consequences, all deliberate:
 - `RenderList`'s role is **`layerObject`**, not `layer` (`RenderList.cpp:46-48`).
 - `LayerFrame`'s backing property is **`layerData`** (`LayerFrame.qml:28-30`).
@@ -172,7 +175,7 @@ code should be too.
 
 ## Build gotcha
 
-**All 88 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
+**All 91 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
 `gui/canvas/CMakeLists.txt`. There is no glob.** Adding a file without listing it is the single easiest way to
 break this build, and the error is not obvious.
 

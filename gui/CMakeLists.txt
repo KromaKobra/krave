@@ -40,6 +40,7 @@ qt_add_qml_module(krave_gui
         controls/LyricsStyles.qml
         controls/NoteDialog.qml
         controls/NoticeBar.qml
+        controls/ParticleStyles.qml
         controls/RemixStyles.qml
         controls/StyleButtons.qml
         controls/Tag.qml
@@ -74,6 +75,7 @@ qt_add_qml_module(krave_gui
         inspectors/NodeInspector.qml
         inspectors/NodeRow.qml
         inspectors/NumberRow.qml
+        inspectors/ParticlesInspector.qml
         inspectors/PlacementSection.qml
         inspectors/SeparatorInspector.qml
         inspectors/SourceMenu.qml

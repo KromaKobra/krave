@@ -21,7 +21,7 @@ Do not read the whole tree. Enter at the scope matching your change:
 | Change the save format | [`docs/4-code/project-format.md`](docs/4-code/project-format.md) |
 | Understand draw order | [`docs/4-code/render-list.md`](docs/4-code/render-list.md) |
 | Make a release, or change what is in one | [`docs/guides/release.md`](docs/guides/release.md) |
-| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 32 ADRs |
+| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 33 ADRs |
 
 ## Where things are
 
@@ -70,6 +70,10 @@ broken. The ones that fail *silently* are marked.
 - **And so are a text's glitch and light sweep** (`TextEffects.h`), so a glitch goes by chance in
   moments of a fixed length and never by counting hits. *Silent* until a seek or an export.
   → [ADR-0030](docs/decisions/0030-a-wiggle-is-a-function-of-the-track.md)
+- **So is a particle**, and it is worked out in `particles.vert`. What its place is multiplied up from
+  over time (the speeds, the direction, the spread, the depth, the box as it was set) may never be a
+  live value, or a beat throws all of them across the picture. *Silent* until late in a track.
+  → [ADR-0033](docs/decisions/0033-particles-are-a-function-of-the-track.md)
 - **`NodeTypeSpec::visual` must agree with the class hierarchy** — `isVisual()` reads the
   flag, but `flatten` branches on `qobject_cast<VisualNode*>`. Nothing enforces this.
   *Silent.*
@@ -90,7 +94,7 @@ broken. The ones that fail *silently* are marked.
 - **`.krv` must never contain an audio path.** It is a portable template; `session.json`
   holds machine state. → [ADR-0017](docs/decisions/0017-no-audio-path-in-project.md)
 - **Every new `.qml` must be listed in `gui/CMakeLists.txt`** (`gui/canvas/CMakeLists.txt`
-  for a layer view). All 88 are listed explicitly; there is no glob.
+  for a layer view). All 91 are listed explicitly; there is no glob.
 - **Do not write a control Quilt already has.** No colour, size or font literals outside
   `gui/theme/` either. → [ADR-0023](docs/decisions/0023-the-editor-is-built-on-quilt.md)
 - **To copy an element, take `VisualizerCanvas.layerItem(row)`**, never something inside it, and hide
@@ -123,6 +127,7 @@ broken. The ones that fail *silently* are marked.
 | `third_party/signalsmith/` | its `README.md`, and `packaging/linux/THIRD-PARTY.md` if a license changes |
 | `gui/canvas/BarLayerView.qml` geometry | `gui/canvas/SpectrumCurve.qml`, which places a curve, fluid bars and round bars where the bars would be |
 | `gui/inspectors/LyricsMotionSection.qml` settings, or their defaults | `gui/controls/LyricsStyles.qml`, where a style is a value for every one of them |
+| `gui/inspectors/ParticlesInspector.qml` settings, or their defaults | `gui/controls/ParticleStyles.qml`, where a style is a value for every one that makes the kind |
 | `src/document/NodePorts.cpp` | `docs/4-code/graph-rules.md` (the port grid) |
 | `src/document/Drive*` | `docs/4-code/graph-rules.md` (§ Drives) |
 | `src/document/Snapshot.*`, `src/document/History.*` | `docs/4-code/graph-rules.md` (§ Undo) |

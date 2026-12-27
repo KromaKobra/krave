@@ -83,6 +83,7 @@ private Q_SLOTS:
     void aWiggleDependsOnTheTimeAlone();
     void aWiggleIsSmoothAndStaysWithinItsAmount();
     void aWiggleIsNotAnEdit();
+    void particlesGoByTheTimeAlone();
     void aTearDependsOnTheTimeAlone();
     void aShareOfTheMomentsGlitches();
     void aStreakCrossesAndWaits();
@@ -145,7 +146,7 @@ void TestGraph::portTableCoversEveryNodeType()
         QStringLiteral("spectrum"),  QStringLiteral("text"),
         QStringLiteral("image"),     QStringLiteral("merge"),
         QStringLiteral("transform"), QStringLiteral("blur"),
-        QStringLiteral("lyrics"),
+        QStringLiteral("lyrics"),    QStringLiteral("particles"),
     };
     QCOMPARE(seen, expected);
 
@@ -158,9 +159,9 @@ void TestGraph::portTableCoversEveryNodeType()
     QCOMPARE(essential, QStringList({QStringLiteral("output"), QStringLiteral("audio")}));
 
     // createNode refuses a type it has never heard of rather than substituting one.
-    QTest::ignoreMessage(QtWarningMsg, "mv: no node type spec for 'particles'");
-    QVERIFY(!nodeTypeSpec(QStringLiteral("particles")));
-    QVERIFY(!NodeGraph::createNode(QStringLiteral("particles")));
+    QTest::ignoreMessage(QtWarningMsg, "mv: no node type spec for 'hologram'");
+    QVERIFY(!nodeTypeSpec(QStringLiteral("hologram")));
+    QVERIFY(!NodeGraph::createNode(QStringLiteral("hologram")));
 }
 
 void TestGraph::portTableInvariantsHold()
@@ -1181,6 +1182,10 @@ void TestGraph::onlyThePictureCanBeDriven()
     QCOMPARE(of("lyrics"), of("background") + (QSet<QString>{"fontScale", "letterSpacing", "glowSize",
                                                               "glowStrength", "shadowSize",
                                                               "shadowX", "shadowY"}));
+    // What a moment looks like, and nothing that a place is multiplied up from over time.
+    QCOMPARE(of("particles"), of("background") + (QSet<QString>{"size", "sizeVariation", "stretch",
+                                                                 "brightness", "twinkle", "sway", "push",
+                                                                 "defocus", "focus", "edgeFade"}));
     // Audio nodes have decimal settings too. Driving those is what could make a loop.
     for (const char *type : {"audio", "separator", "merge", "output"})
         QVERIFY2(of(type).isEmpty(), type);
@@ -1292,6 +1297,38 @@ void TestGraph::aWiggleIsNotAnEdit()
     node->wiggleTo(1.0); // paused
     QCOMPARE(moves.count(), 1);
     QCOMPARE(edits.count(), 0);
+}
+
+void TestGraph::particlesGoByTheTimeAlone()
+{
+    const std::unique_ptr<Node> made(NodeGraph::createNode(QStringLiteral("particles")));
+    auto *node = qobject_cast<ParticlesNode *>(made.get());
+    QVERIFY(node);
+    node->setProperty("speed", 0.1);
+    const auto now = [node] { return QList<qreal>{node->travel(), node->swayTurns(), node->twinkleTurns()}; };
+
+    for (int i = 0; i <= 60 * 7; ++i)
+        node->driftTo(i / 60.0);
+    const QList<qreal> at60 = now();
+    node->driftTo(500.0);
+    QVERIFY(now() != at60);
+    node->driftTo(7.0);
+    QCOMPARE(now(), at60);
+    QCOMPARE(node->travel(), 0.7);
+
+    // Not an edit, and nothing at all while paused.
+    QSignalSpy edits(node, &Node::changed);
+    QSignalSpy moves(node, &ParticlesNode::drifted);
+    node->driftTo(8.0);
+    node->driftTo(8.0);
+    QCOMPARE(moves.count(), 1);
+    QCOMPARE(edits.count(), 0);
+
+    // The size `travel` is a share of stays put while the box pulses with the music.
+    node->setProperty("sizeW", 0.5);
+    node->setDriven("sizeW", 2.0);
+    node->setLive("sizeW", 2.0);
+    QCOMPARE(node->restSize(), QSizeF(0.5, 1.0));
 }
 
 void TestGraph::aTearDependsOnTheTimeAlone()

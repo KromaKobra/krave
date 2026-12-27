@@ -53,7 +53,7 @@ particular to Krave.
 |---|---|
 | **`Appearance`** (`theme/`) | Owns the theme. A singleton because the theme has to outlive every popped-out window |
 | **`Fonts`** (`theme/`) | `sans` and `mono`: the best of each installed on this machine |
-| **`NodeTypes`** (`graph/`) | `{typeId, title, label, icon, hint}` for the eleven types. **Presentation only** |
+| **`NodeTypes`** (`graph/`) | `{typeId, title, label, icon, hint}` for the twelve types. **Presentation only** |
 | **`GraphLayout`** (`graph/`) | All node-editor geometry, as plain arithmetic |
 | **`GraphSettings`** (`graph/`) | How somebody likes their graph, kept on this computer, and the look of each project → [ADR-0029](../decisions/0029-the-look-belongs-to-the-computer.md) |
 
@@ -105,7 +105,7 @@ NumberRow {
 
 | Row | For | Its own properties |
 |---|---|---|
-| `NumberRow` | numbers: drag, step or type | `from`, `to`, `step`, `integer`, `unit`, `logarithmic`, `minimum`, `maximum` |
+| `NumberRow` | numbers: drag, step or type | `from`, `to`, `step`, `decimals`, `integer`, `unit`, `logarithmic`, `minimum`, `maximum` |
 | `CheckRow` | a yes/no detail | — |
 | `SwitchRow` | turning a whole feature on, usually with rows that depend on it | — |
 | `ChoiceRow` | 2–3 options, all in view | `options: [{text, value}]` |
@@ -166,6 +166,7 @@ which those are (`nodeGraph.isDrivable`); the inspector files say nothing about 
 | **`StyleButtons`** | Buttons that each set many settings of a node in one undo. The one that is lit is worked out from those settings, never stored |
 | **`RemixStyles`** | `StyleButtons` for the sound: Nightcore, Slowed and so on, all eight settings of the Audio node |
 | **`LyricsStyles`** | `StyleButtons` for how a line of lyrics comes on or goes off |
+| **`ParticleStyles`** | `StyleButtons` for a kind of particles: Dust, Snow, Petals and so on. All that makes the kind, and never the colours |
 | **`Tag`** | Small pill for read-only metadata (canvas size, fps, node type) |
 | **`VolumeRange`** | A live volume meter with two handles, for what a link counts as quiet and as loud. Quilt has no two-handled control |
 | **`WaveformStrip`** | `Canvas` drawing a min/max peak envelope. Repaints when the sound changes, only |

@@ -1,10 +1,10 @@
 # 4 · Shaders
 
-**Sources:** `gui/canvas/shaders/*.frag`, `gui/graph/shaders/*.frag`, `gui/stage/shaders/*.frag`, `gui/stage/ElementOutline.qml`, `gui/CMakeLists.txt`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/SpectrumCurve.qml`, `gui/canvas/LyricsLayerView.qml`, `gui/canvas/LyricsBlur.qml`, `gui/canvas/TextEffects.qml`, `gui/canvas/CMakeLists.txt`
+**Sources:** `gui/canvas/shaders/*`, `gui/graph/shaders/*.frag`, `gui/stage/shaders/*.frag`, `gui/stage/ElementOutline.qml`, `gui/CMakeLists.txt`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/SpectrumCurve.qml`, `gui/canvas/LyricsLayerView.qml`, `gui/canvas/LyricsBlur.qml`, `gui/canvas/TextEffects.qml`, `gui/canvas/ParticlesLayerView.qml`, `gui/canvas/CMakeLists.txt`
 
-The picture has nine fragment shaders, and the editor
+The picture has ten fragment shaders and one vertex shader, and the editor
 [three of its own](#the-editors-own). All are `#version 440`, all use the standard `ShaderEffect`
-contract (`qt_TexCoord0`, `qt_Matrix`, `qt_Opacity`, and, but for `spectrum_curve.frag`, `sampler2D source`), and all are
+contract (`qt_TexCoord0`, `qt_Matrix`, `qt_Opacity`, and, but for `spectrum_curve.frag` and `particles.frag`, `sampler2D source`), and all are
 compiled to `.qsb` by `qt_add_shaders` with the prefix of their QML module — so they sit beside the
 QML that references them.
 
@@ -19,6 +19,7 @@ QML that references them.
 | `lyrics_blur.frag` | two plain `ShaderEffect`s | `LyricsBlur`: for the glow and for the shadow of a line of lyrics, and for the light around a text |
 | `lyrics_focus.frag` | `layer.effect` | `LyricsLayerView`, for each piece of a line that is out of focus |
 | `text_effects.frag` | a plain `ShaderEffect` | `TextEffects`: a text that glitches or has light sweep over it |
+| `particles.vert`, `particles.frag` | a plain `ShaderEffect` with a `GridMesh` | `ParticlesLayerView`: all the particles of a node at once |
 
 ---
 
@@ -58,7 +59,8 @@ bright source pixels dominate while dark ones leave the backdrop alone.
 This is an **approximation** and the file says so — true Screen is `1-(1-a)(1-b)`, which
 needs the destination as an input. That is also why `multiply` is not offered at all.
 
-> `LayerFrame` enables `layer.enabled` only for `add` and `screen`, so a `normal` layer
+> `LayerFrame` enables `layer.enabled` only for `add` and `screen`, and not for a view that
+> [writes this alpha itself](#particles), so a `normal` layer
 > costs no offscreen buffer. The blend group spans the **whole canvas**, not the layer
 > box — a `layer.enabled` texture clips to its item, which would decapitate anything
 > drawn outside the box.
@@ -319,6 +321,44 @@ leaves their alpha alone.
 
 → [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md)
 
+## Particles
+
+```
+time in the track ─→ travel, swayTurns, twinkleTurns ─┐
+                                                      ├─→ particles.vert ─→ particles.frag ─→ the canvas
+settings (live) ──────────────────────────────────────┘   once a corner     once a pixel
+```
+
+**The mesh holds nothing but numbers.** It is a `GridMesh` one column wide with three rows a particle: a
+point, two corners, a point. That is a square on its tip. A mesh joins each row to the next, and what
+joins two particles is a line, with no area. `particles.vert` throws the mesh's own places away and
+makes every corner anew from the particle's number.
+
+**What adds up over time comes in as one number**, multiplied in C++ in doubles. In the shader it meets
+only what cannot be linked to audio. Everything live is applied to the place that comes out, or a beat
+would throw all of them across the picture. → [ADR-0033](../decisions/0033-particles-are-a-function-of-the-track.md)
+
+**One that leaves the box is gone before it comes back.** The way round is as much longer than the box as
+the particle is wide, blur and stretch included.
+
+**None is drawn smaller than a pixel.** It would come and go between pixels as it moves. It is drawn as
+large as one and as much dimmer, so a small preview has as much light in it as a 4K video.
+
+**One that gives no light has no area.** It is what makes a high count of twinkling ones cheap.
+
+**Out of focus is a wider edge.** A disc blurred by a disc is flat in the middle and falls off over the
+width of the smaller one, which is written down directly. No texture, and no Blur node.
+
+**Light and things are not alike.** A light that is spread out gets weaker. A petal covers what is behind
+it until it is more blur than petal, or it looks like smoke; and it is never seen quite edge on, which
+looks like a scratch.
+
+**The blend modes are done here**, by alpha, as [above](#the-premultiplied-alpha-trick). So particles add
+up among themselves, and what is too bright for its colour goes over into white.
+
+**The random numbers are a hash without a sine in it.** Sines differ between cards, and which
+arrangement a pattern is belongs to the look of a finished project.
+
 ---
 
 ## How the passes nest
@@ -386,4 +426,4 @@ the `ShaderEffect` QML properties with **exactly the uniform names**.
 
 - [3 · rendering](../3-components/rendering.md) — where these sit in the layer stack
 - [node-reference § Blur](node-reference.md#blurnode--blur) — the properties that drive them
-- [ADR-0012](../decisions/0012-blend-via-premultiplied-alpha.md) · [ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md)
+- [ADR-0012](../decisions/0012-blend-via-premultiplied-alpha.md) · [ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md) · [ADR-0033](../decisions/0033-particles-are-a-function-of-the-track.md)

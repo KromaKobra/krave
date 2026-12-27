@@ -17,7 +17,7 @@ it, and all of them must run headless in the tests with no QML engine anywhere.
 
 ### The grid
 
-`NodePorts.cpp:49-138`. Input ports are listed **in index order, and index order is
+`NodePorts.cpp:49-146`. Input ports are listed **in index order, and index order is
 meaningful** — see [compositing order](#port-index-is-compositing-order) below.
 
 | Type | Inputs (index → name · kind · accepts · required · stacked) | Output | essential | visual |
@@ -29,6 +29,7 @@ meaningful** — see [compositing order](#port-index-is-compositing-order) below
 | `spectrum` | 0 → `visual` · Visual · {Visual} · optional · stacked<br>1 → `audio` · Audio · {Audio} · **required** · *not* stacked | Visual | no | **yes** |
 | `text` | 0 → `visual` · Visual · {Visual} · optional · stacked | Visual | no | **yes** |
 | `lyrics` | 0 → `visual` · Visual · {Visual} · optional · stacked | Visual | no | **yes** |
+| `particles` | 0 → `visual` · Visual · {Visual} · optional · stacked | Visual | no | **yes** |
 | `image` | *(none)* | Visual | no | **yes** |
 | `merge` | 0 → `background` · Visual · {Visual} · optional · stacked<br>1 → `foreground` · Visual · {Visual} · optional · stacked | Visual | no | no |
 | `transform` | 0 → `visual` · Visual · {Visual} · optional · stacked | Visual | no | no |
@@ -89,7 +90,7 @@ In memory, an input is **one pointer**. `Node::m_inputs` is a `QVector<Node*>` s
 from the port table, and only `NodeGraph` may write it (`friend class NodeGraph`; QML
 cannot reach it at all).
 
-From `Node.h:166-173`:
+From `Node.h:167-174`:
 
 > "In memory an input is a SLOT, so 'one input, one source' is structurally impossible
 > to violate — there is nowhere to put a second source, the deletion cascade is one pass
@@ -106,7 +107,7 @@ called from the base constructor.
 
 ## `canLink` — the six checks, in order
 
-`NodeGraph.cpp:257-286`. QML runs this for the hover preview *and* `link()` re-runs it
+`NodeGraph.cpp:259-288`. QML runs this for the hover preview *and* `link()` re-runs it
 on drop, so the two can never disagree.
 
 1. **Self-link** — `fromId == toId` → false.
@@ -141,7 +142,7 @@ is guarded in three separate places because each is reachable without the others
 
 | Guard | Where | Protects against |
 |---|---|---|
-| `reachesUpstream` | `NodeGraph.cpp:240-255`, used by `canLink` | Building a cycle through the editor |
+| `reachesUpstream` | `NodeGraph.cpp:242-257`, used by `canLink` | Building a cycle through the editor |
 | `onPath` path-set | `RenderList::flatten` | A **hand-edited or corrupt file**, which never goes through `canLink`. Unguarded recursion on A→B→A is a hard crash, not a bad picture |
 | `seen` set | `AudioSourceNode::audioRoot` | A separator loop — "an unguarded walk over A→B→A never returns" |
 
@@ -173,9 +174,11 @@ takes no port, and it changes nothing about what is drawn over what.
 2. **The target has that drivable setting** — `Node::drivableSettings()`, every decimal
    property a non-audio type adds to `Node`, less those its `canBeDriven` turns down: `wiggleSpeed`
    and, of a text, `sweepEvery` and `sweepTakes`
-   (→ [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md)), and of lyrics the times
+   (→ [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md)); of lyrics, the times
    and everything about coming on and going off
-   (→ [ADR-0032](../decisions/0032-a-line-of-lyrics-is-a-function-of-the-track.md)). An audio node
+   (→ [ADR-0032](../decisions/0032-a-line-of-lyrics-is-a-function-of-the-track.md)); and of particles,
+   the three speeds, the direction, the spread and the depth
+   (→ [ADR-0033](../decisions/0033-particles-are-a-function-of-the-track.md)). An audio node
    has none, by rule.
 
 **So a loop is impossible and there is no guard for one.** Every drive runs from an audio node
@@ -193,7 +196,7 @@ to a node that is not one, and nothing runs back.
 
 ## The deletion cascade
 
-`NodeGraph.cpp:191-238`, in order. Steps 3 to 6 are `takeNode`, which undo shares:
+`NodeGraph.cpp:193-240`, in order. Steps 3 to 6 are `takeNode`, which undo shares:
 
 1. `canRemove` gate — the node exists **and** is not `essential`.
 2. **Drop its drives**, from either end, while both nodes are still there to be told.
@@ -307,7 +310,7 @@ behaviour; there is no code on the class.
 
 ## Loading: defensive at every level
 
-`resetNodes` (`NodeGraph.cpp:618-703`) takes ownership of parsed nodes and resolves
+`resetNodes` (`NodeGraph.cpp:620-705`) takes ownership of parsed nodes and resolves
 edges. Its policy is that **a slightly wrong file should open and be fixable rather than
 refuse**:
 
@@ -375,7 +378,7 @@ Model roles: `nodeObject`, `name`, `typeId`, `layerVisible`.
 
 | Test | Protects |
 |---|---|
-| `portTableCoversEveryNodeType` | the exact ten-type set; no duplicate ids; `createNode` refuses unknown types |
+| `portTableCoversEveryNodeType` | the exact twelve-type set; no duplicate ids; `createNode` refuses unknown types |
 | `portTableInvariantsHold` | port names unique per node; `accepts` non-empty; every Audio port required and unstacked |
 | `onlyDataDependenciesAreRequired` | the exact required-port lists |
 | `maskInputsAcceptVisualOutputs` | the Mask rules, ahead of first use |

@@ -106,6 +106,7 @@ class TestProject : public QObject
 private Q_SLOTS:
     void roundTripPreservesEveryProperty();
     void separatorsRoundTripEverySetting();
+    void particlesRoundTripEverySetting();
     void theRemixIsSavedWithTheProject();
     void anOldBoldIsAWeight_data();
     void anOldBoldIsAWeight();
@@ -130,6 +131,11 @@ private Q_SLOTS:
     void savingMidBeatWritesTheQuietValue();
     void version3FilesStillOpen();
     void aBadDriveIsDroppedAlone();
+
+private:
+    /// Saves a node of `type` with every setting off its default, and compares what comes back.
+    /// `named` have to be among them.
+    void roundTripEverySetting(const char *type, const QStringList &named);
 };
 
 void TestProject::roundTripPreservesEveryProperty()
@@ -221,15 +227,26 @@ void TestProject::roundTripPreservesEveryProperty()
 
 void TestProject::separatorsRoundTripEverySetting()
 {
+    roundTripEverySetting("separator", {QStringLiteral("peakFocus"), QStringLiteral("smoothingMode")});
+}
+
+void TestProject::particlesRoundTripEverySetting()
+{
+    roundTripEverySetting("particles", {QStringLiteral("push"), QStringLiteral("count"),
+                                        QStringLiteral("motion"), QStringLiteral("colorB")});
+}
+
+void TestProject::roundTripEverySetting(const char *type, const QStringList &named)
+{
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    const QString path = dir.filePath(QStringLiteral("separator.krv"));
+    const QString path = dir.filePath(QStringLiteral("node.krv"));
 
     NodeGraph saveGraph;
     Project saveProject;
     saveProject.setGraph(&saveGraph);
     saveProject.newProject();
-    Node *saved = saveGraph.nodeById(saveGraph.addNode(QStringLiteral("separator"), 0, 0));
+    Node *saved = saveGraph.nodeById(saveGraph.addNode(QString::fromLatin1(type), 0, 0));
     QVERIFY(saved);
 
     // Off its default by type and not by name, so a setting added later is covered unasked.
@@ -247,13 +264,17 @@ void TestProject::separatorsRoundTripEverySetting()
             to = was.toInt() + 3;
         else if (was.typeId() == QMetaType::QString)
             to = was.toString() + QLatin1Char('x');
+        else if (was.typeId() == QMetaType::QColor)
+            to = QColor(12, 34, 56, 78);
+        else if (was.typeId() == QMetaType::Bool)
+            to = !was.toBool();
         else
             continue;
         QVERIFY(property.write(saved, to));
         names << QString::fromLatin1(property.name());
     }
-    QVERIFY(names.contains(QStringLiteral("peakFocus")));
-    QVERIFY(names.contains(QStringLiteral("smoothingMode")));
+    for (const QString &name : named)
+        QVERIFY2(names.contains(name), qPrintable(name));
     QVERIFY(saveProject.save(QUrl::fromLocalFile(path)));
 
     NodeGraph loadGraph;

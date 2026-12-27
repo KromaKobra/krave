@@ -27,6 +27,8 @@ Column {
     property alias maximum: field.maximum
     property alias logarithmic: field.logarithmic
     property alias step: field.step
+    /// How many are shown, at most. 3 unless it is said.
+    property alias decimals: field.decimals
     property alias integer: field.integer
     property string unit: ""
 

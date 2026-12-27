@@ -52,6 +52,10 @@ Item {
     /// BlurNode's header.
     property var layerEffects: []
 
+    /// For a view whose shader writes what blend_add.frag or blend_screen.frag would have: it needs
+    /// no texture of the canvas to go through.
+    property bool blendsItself: false
+
     /// Where canvasArea and box actually live: inside the effect chain when
     /// there is one, directly in `group` when there is not.
     readonly property Item contentHost: (frame.layerEffects && frame.layerEffects.length > 0
@@ -115,7 +119,8 @@ Item {
         // premultiplied source-over compositing. See shaders/blend_add.frag.
         // Rendering to a texture costs an extra pass, so only do it when a
         // non-normal blend actually needs one.
-        layer.enabled: frame.blendMode === "add" || frame.blendMode === "screen"
+        layer.enabled: !frame.blendsItself
+                       && (frame.blendMode === "add" || frame.blendMode === "screen")
         layer.effect: frame.blendMode === "screen" ? screenBlend
                     : frame.blendMode === "add" ? addBlend
                     : null

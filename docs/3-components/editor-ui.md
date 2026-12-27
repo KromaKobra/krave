@@ -91,8 +91,9 @@ property that is not there.
 | `NodeInspector` | the name | output, merge as it is; audio, separator, transform, blur extend it |
 | `LayerInspector` | visibility, opacity, blend mode, placement | spectrum, text, background, image |
 
-`LyricsInspector` is a `NodeInspector` with the sections of a `LayerInspector` at its end. Without words
-the node draws nothing, so the words come first.
+`LyricsInspector` and `ParticlesInspector` are `NodeInspector`s with the sections of a `LayerInspector` at
+their end. Without words the one draws nothing, so the words come first; the other nearly always fills the
+canvas, so its styles do.
 
 A type with no file of its own gets `LayerInspector` if it has a `posX` and `NodeInspector`
 if not, so a new node is editable before anyone writes an inspector for it.

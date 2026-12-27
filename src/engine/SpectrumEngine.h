@@ -120,7 +120,7 @@ private:
     void applyResults(const QVector<AnalysisResult> &results);
     void advancePreviewDrives(double dt);
     /// Moves on to `seconds` into the track, heard at `speed`, whatever goes by the time and not
-    /// by the sound: every wiggle, and the words.
+    /// by the sound: every wiggle, the words, and what floats in the air.
     void moveTo(double seconds, double speed);
     void resetPreviewDrives();
     void tick();

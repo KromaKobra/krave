@@ -142,9 +142,9 @@ Knowing the boundary saves time before you start building something that was rul
 | Opening pre-v3 project files | Rejected, with a message naming the converter an older copy of the source has. | [ADR-0018](../decisions/0018-no-in-app-migration.md) |
 | Any command-line flag | `main.cpp` does no argument parsing at all. See *Known discrepancies* in the [docs index](../README.md#known-discrepancies). | — |
 
-Removed when the layer stack became a graph, and recoverable from git: the **particle
-layer** and the background layer's **still image** (the latter now belongs to an Image
-node).
+Removed when the layer stack became a graph, and recoverable from git: the background
+layer's **still image**, which now belongs to an Image node, and the old **particle layer**, whose place
+the Particles node has taken → [ADR-0033](../decisions/0033-particles-are-a-function-of-the-track.md).
 
 ---
 

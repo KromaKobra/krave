@@ -254,7 +254,7 @@ What it does:
 - `"bars"` → `"spectrum"`, and its hidden `providerId` becomes a visible edge.
 - Placement properties are stripped from separators — "they never did anything".
 - `orientation: "mirrored"` → `linear` + `mirrorBars`.
-- **`"particles"` layers are dropped, loudly.** Recover from git if needed.
+- **`"particles"` layers are dropped, loudly.** Add a Particles node instead; it shares nothing with them but the name.
 - Background **images** are not auto-converted — dropped with a warning telling you to add
   an Image node, because "an Image node placed over this background is a second node with
   its own placement — a judgement call rather than a mechanical rewrite".

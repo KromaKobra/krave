@@ -49,7 +49,8 @@ at `1/fps` during an export. That is invisible in practice because the export di
 modal.
 
 Note the decision predates the node graph: it arrived with the particle layer, which has
-since been removed. The driver survives because the reasoning never depended on particles
+since been removed, and today's particles have no animation in them
+([ADR-0033](0033-particles-are-a-function-of-the-track.md)). The driver survives because the reasoning never depended on particles
 — it applies to any QML animation, including ones a user adds today.
 
 ## Revisiting it

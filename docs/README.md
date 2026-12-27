@@ -102,7 +102,7 @@ here would create a second source of truth that silently rots.
 Every page opens with a `**Sources:**` line naming the files it describes. If those
 files change, that page is the one to check.
 
-**2. Decisions are pinned by tests.** The suite is 335 named cases, and the names are
+**2. Decisions are pinned by tests.** The suite is 358 named cases, and the names are
 invariants rather than descriptions — `analyzerSmoothingIsFrameRateIndependent`,
 `nodeIdsAreNotReusedAfterDeletion`, `projectFileContainsNoAudioPath`. Each ADR names
 the test enforcing it. Break the decision and `ctest` says so; the failing name leads
@@ -123,7 +123,7 @@ rather than silently corrected, because fixing them is a code change:
   `.vscode/launch.json:63,137` still define launch configs passing `--render`; they
   silently open the editor instead. That removal also took the export pipeline's only
   regression harness (`--render --cancel-after N`) with it.
-- **`Node.h:393` claims `windowMs` is "rounded up to a power of two internally".** It is
+- **`Node.h:394` claims `windowMs` is "rounded up to a power of two internally".** It is
   not — `Node.cpp:308-312` and `SpectrumAnalyzer.h:72-77` both say the window is
   zero-padded rather than rounded, specifically so resolution is continuous. The header
   comment is stale. See [ADR-0014](decisions/0014-zero-pad-the-analysis-window.md).

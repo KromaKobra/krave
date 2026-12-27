@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Thirty-two decisions that shape Krave. Each record states the context, the decision, its
+Thirty-three decisions that shape Krave. Each record states the context, the decision, its
 consequences, what would have to change to revisit it — and **the test that pins it**.
 
 Most were recovered from commit messages, several of which carry measured before/after
@@ -11,7 +11,7 @@ to run `git log`.
 
 ## Why each ADR names a test
 
-The test suite is 335 cases whose **names are invariants**, not descriptions. So a decision
+The test suite is 358 cases whose **names are invariants**, not descriptions. So a decision
 here is not just prose: break it and `ctest` fails, and the failing name leads straight
 back to the record explaining why the rule exists.
 
@@ -25,7 +25,7 @@ and it is the natural backlog:
 | [ADR-0019](0019-normalized-geometry.md) — normalized geometry | Render one project at two resolutions and compare normalized layer boxes |
 
 All three concern rendered pixels. The tests that look at any, `everyDrivableSettingMovesThePicture` and
-those of a line of lyrics in `tst_canvas`, leave these three alone — see
+those of a line of lyrics and of particles in `tst_canvas`, leave these three alone — see
 [Known discrepancies](../README.md#known-discrepancies).
 
 ---
@@ -56,6 +56,7 @@ those of a line of lyrics in `tst_canvas`, leave these three alone — see
 | [0019](0019-normalized-geometry.md) | All geometry is normalized 0..1 | `cornersKeepTheirShareOfThePicture`, for a corner radius; *none* for the rest |
 | [0030](0030-a-wiggle-is-a-function-of-the-track.md) | A wiggle is a function of the time in the track | `aWiggleDependsOnTheTimeAlone`, `aWiggleGoesByTheTrackNotTheClock` |
 | [0032](0032-a-line-of-lyrics-is-a-function-of-the-track.md) | A line of lyrics is a function of the time in the track | `anyOrderOfFramesGivesTheSame`, `theLineIsTheOneBeingHeard` |
+| [0033](0033-particles-are-a-function-of-the-track.md) | Particles are a function of the time in the track, worked out by the graphics card | `anyOrderOfFramesGivesTheSameParticles`, `aLinkNeverMakesParticlesJump` |
 
 ## Audio and DSP
 

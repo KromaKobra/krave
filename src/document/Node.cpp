@@ -632,6 +632,37 @@ bool LyricsNode::canBeDriven(const QString &setting) const
     return !ofTime.match(setting).hasMatch() && VisualNode::canBeDriven(setting);
 }
 
+// ------------------------------------------------------------- ParticlesNode
+
+ParticlesNode::ParticlesNode(QObject *parent)
+    : VisualNode(parent)
+{
+    m_name = tr("Particles");
+    // They are lights, more often than not.
+    m_blendMode = QStringLiteral("add");
+}
+
+void ParticlesNode::driftTo(double seconds)
+{
+    const qreal travel = seconds * m_speed;
+    const qreal swayTurns = seconds * m_swaySpeed;
+    const qreal twinkleTurns = seconds * m_twinkleSpeed;
+    if (m_travel == travel && m_swayTurns == swayTurns && m_twinkleTurns == twinkleTurns)
+        return;
+    m_travel = travel;
+    m_swayTurns = swayTurns;
+    m_twinkleTurns = twinkleTurns;
+    Q_EMIT drifted();
+}
+
+bool ParticlesNode::canBeDriven(const QString &setting) const
+{
+    static const QSet<QString> ofTime{
+        QStringLiteral("speed"),     QStringLiteral("direction"),    QStringLiteral("spread"),
+        QStringLiteral("swaySpeed"), QStringLiteral("twinkleSpeed"), QStringLiteral("depth")};
+    return !ofTime.contains(setting) && VisualNode::canBeDriven(setting);
+}
+
 // ----------------------------------------------------------------- ImageNode
 
 ImageNode::ImageNode(QObject *parent)

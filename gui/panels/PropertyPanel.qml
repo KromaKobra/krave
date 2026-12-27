@@ -29,6 +29,7 @@ Item {
         separator: "SeparatorInspector",
         text: "TextInspector",
         lyrics: "LyricsInspector",
+        particles: "ParticlesInspector",
         background: "BackgroundInspector",
         image: "ImageInspector",
         transform: "TransformInspector",

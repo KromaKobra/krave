@@ -13,6 +13,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QQmlPropertyMap>
+#include <QSizeF>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -963,6 +964,138 @@ private:
     QVariantList m_pieces;
     bool m_leaving = false;
     QList<qreal> m_amounts;
+};
+
+/// What floats in the air of the picture: dust, snow, embers, petals, lights out of focus.
+///
+/// WHERE EACH PARTICLE IS IS A FUNCTION OF THE TIME IN THE TRACK, as a wiggle is, and for the same
+/// reason: the preview, a jump along the timeline and an export have to agree. So nothing is
+/// pushed along and no particle is remembered. One is worked out from its number, the pattern and
+/// how far everything has moved by now, by the graphics card: see shaders/particles.vert.
+///
+/// WHAT CAN BE LINKED TO THE MUSIC FOLLOWS FROM THAT. A place is a speed times all the time before,
+/// so whatever goes into that product, two minutes in, is a jump to somewhere else when it changes
+/// a little: the speeds, the direction, the spread, and the depth, which has near ones go faster.
+/// The rest says how a moment looks and may move as it likes. `push` is there for the beat: it
+/// moves things without anything having to be added up.
+///
+/// Sizes and distances are fractions of the canvas's HEIGHT, both ways, and speeds are heights a
+/// second, so that a direction is the same angle on any canvas.
+class ParticlesNode : public VisualNode
+{
+    Q_OBJECT
+
+    // --- What they are -------------------------------------------------------
+    /// "glow", "disc", "star" or "petal"
+    Q_PROPERTY(QString shape MEMBER m_shape NOTIFY changed)
+    Q_PROPERTY(int count MEMBER m_count NOTIFY changed)
+    /// From side to side, of one half way between near and far.
+    Q_PROPERTY(qreal size MEMBER m_size NOTIFY changed)
+    /// 0 has them all alike, but for the depth.
+    Q_PROPERTY(qreal sizeVariation MEMBER m_sizeVariation NOTIFY changed)
+    /// How much longer they are than wide, along the way they go: 0 is round, 10 is rain.
+    Q_PROPERTY(qreal stretch MEMBER m_stretch NOTIFY changed)
+    /// Which random arrangement. Two nodes with the same one lie on top of each other.
+    Q_PROPERTY(int seed MEMBER m_seed NOTIFY changed)
+
+    // --- Light ---------------------------------------------------------------
+    /// Each particle has a colour of its own, somewhere between the two.
+    Q_PROPERTY(QColor colorA MEMBER m_colorA NOTIFY changed)
+    Q_PROPERTY(QColor colorB MEMBER m_colorB NOTIFY changed)
+    /// Above 1 their middles burn out to white, which opacity cannot do.
+    Q_PROPERTY(qreal brightness MEMBER m_brightness NOTIFY changed)
+    /// How far they go dark in between, each at its own time.
+    Q_PROPERTY(qreal twinkle MEMBER m_twinkle NOTIFY changed)
+    /// Times a second.
+    Q_PROPERTY(qreal twinkleSpeed MEMBER m_twinkleSpeed NOTIFY changed)
+
+    // --- Movement ------------------------------------------------------------
+    /// "drift" across the box, or "flight": towards whoever is watching, out of its middle.
+    Q_PROPERTY(QString motion MEMBER m_motion NOTIFY changed)
+    /// In flight, how many times a second one gets all the way here.
+    Q_PROPERTY(qreal speed MEMBER m_speed NOTIFY changed)
+    /// Drift only: degrees clockwise from straight up.
+    Q_PROPERTY(qreal direction MEMBER m_direction NOTIFY changed)
+    /// Drift only: how far apart their directions are, in degrees. 360 is every way there is.
+    Q_PROPERTY(qreal spread MEMBER m_spread NOTIFY changed)
+    /// How far each strays from its straight line.
+    Q_PROPERTY(qreal sway MEMBER m_sway NOTIFY changed)
+    /// Times a second, to and fro. Petals turn over by it as well.
+    Q_PROPERTY(qreal swaySpeed MEMBER m_swaySpeed NOTIFY changed)
+    /// Out from the middle of the box, the near ones further than the far: a step forward by
+    /// whoever is watching. This is what to link to a kick.
+    Q_PROPERTY(qreal push MEMBER m_push NOTIFY changed)
+
+    // --- Depth ---------------------------------------------------------------
+    /// How much larger and faster the near ones are than the far ones, 0..1.
+    Q_PROPERTY(qreal depth MEMBER m_depth NOTIFY changed)
+    /// How large a point gets that is as far out of focus as they go.
+    Q_PROPERTY(qreal defocus MEMBER m_defocus NOTIFY changed)
+    /// What is sharp: 0 is the furthest, 1 the nearest.
+    Q_PROPERTY(qreal focus MEMBER m_focus NOTIFY changed)
+    /// How much of the box, from each side, they take to appear and to be gone.
+    Q_PROPERTY(qreal edgeFade MEMBER m_edgeFade NOTIFY changed)
+
+    // --- This frame ----------------------------------------------------------
+    /// How far everything has gone by now. Worked out here, in doubles, because it is the time
+    /// multiplied up; a graphics card would run out of digits.
+    Q_PROPERTY(qreal travel READ travel NOTIFY drifted STORED false)
+    Q_PROPERTY(qreal swayTurns READ swayTurns NOTIFY drifted STORED false)
+    Q_PROPERTY(qreal twinkleTurns READ twinkleTurns NOTIFY drifted STORED false)
+    /// The size the box was set to, for the one place that needs it and not the live one: what
+    /// `travel` is a share of. Shared by a size that follows the music, it would be a jump.
+    Q_PROPERTY(QSizeF restSize READ restSize NOTIFY changed STORED false)
+
+public:
+    explicit ParticlesNode(QObject *parent = nullptr);
+    QString typeId() const override { return QStringLiteral("particles"); }
+
+    qreal travel() const { return m_travel; }
+    qreal swayTurns() const { return m_swayTurns; }
+    qreal twinkleTurns() const { return m_twinkleTurns; }
+    QSizeF restSize() const { return {m_sizeW, m_sizeH}; }
+
+    /// Moves on to `seconds` into the track. Once a frame.
+    void driftTo(double seconds);
+
+Q_SIGNALS:
+    /// Apart from `changed`, because this is not an edit.
+    void drifted();
+
+protected:
+    /// Nothing that a place is multiplied up from. See above.
+    bool canBeDriven(const QString &setting) const override;
+
+private:
+    QString m_shape = QStringLiteral("glow");
+    int m_count = 160;
+    qreal m_size = 0.008;
+    qreal m_sizeVariation = 0.6;
+    qreal m_stretch = 0.0;
+    int m_seed = 0;
+
+    QColor m_colorA = QColor(QStringLiteral("#ffffff"));
+    QColor m_colorB = QColor(QStringLiteral("#ffd9b8"));
+    qreal m_brightness = 1.0;
+    qreal m_twinkle = 0.5;
+    qreal m_twinkleSpeed = 0.25;
+
+    QString m_motion = QStringLiteral("drift");
+    qreal m_speed = 0.03;
+    qreal m_direction = 20.0;
+    qreal m_spread = 120.0;
+    qreal m_sway = 0.03;
+    qreal m_swaySpeed = 0.1;
+    qreal m_push = 0.0;
+
+    qreal m_depth = 0.6;
+    qreal m_defocus = 0.03;
+    qreal m_focus = 0.4;
+    qreal m_edgeFade = 0.05;
+
+    qreal m_travel = 0.0;
+    qreal m_swayTurns = 0.0;
+    qreal m_twinkleTurns = 0.0;
 };
 
 /// A still picture loaded from disk.

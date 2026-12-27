@@ -1,6 +1,6 @@
 # 3 · Rendering
 
-**Sources:** `gui/canvas/VisualizerCanvas.qml`, `gui/canvas/*.qml`, `gui/canvas/shaders/*.frag`, `src/document/RenderList.cpp`
+**Sources:** `gui/canvas/VisualizerCanvas.qml`, `gui/canvas/*.qml`, `gui/canvas/shaders/*`, `src/document/RenderList.cpp`
 
 How an ordered list of nodes becomes a composited frame — identically in the preview and
 in the export.
@@ -14,7 +14,7 @@ graph TB
     rl["RenderList model<br/>layerObject · layerTransforms · layerEffects"]
     rep["Repeater in VisualizerCanvas<br/>z: index — 0 is furthest back"]
     ld["Loader — switch on typeId"]
-    views["BarLayerView · BackgroundLayerView<br/>TextLayerView · LyricsLayerView · ImageLayerView"]
+    views["BarLayerView · BackgroundLayerView<br/>TextLayerView · LyricsLayerView<br/>ParticlesLayerView · ImageLayerView"]
     lf["<b>LayerFrame</b><br/>root spans the CANVAS<br/>transform matrix · blend group · content box"]
     chain["BlurChain — recursive, one level per blur node"]
     sg["Qt Quick scene graph"]
@@ -31,7 +31,7 @@ graph TB
 property, and is driven purely by the data handed to it. That is exactly what lets
 `ExportController` instantiate it standalone in an offscreen window.
 
-Type dispatch is a `switch (layerObject.typeId)` over five components, with
+Type dispatch is a `switch (layerObject.typeId)` over six components, with
 `default: return null` — only visual nodes reach a render list at all, so there is nothing
 to do for audio, separator, merge, transform, blur or output.
 
@@ -39,7 +39,7 @@ to do for audio, separator, merge, transform, blur or output.
 
 ## `LayerFrame` — the one abstraction to understand
 
-All five layer views *are* `LayerFrame`s. Its structure is forced by a Qt behaviour:
+All six layer views *are* `LayerFrame`s. Its structure is forced by a Qt behaviour:
 
 > **A `Loader` always overwrites its item's `width` and `height`.** Any size binding on
 > the loaded item's root is silently clobbered.
@@ -73,6 +73,7 @@ The rule: **all node geometry is 0..1; multiply by `frame.width` / `frame.height
 | Text size | `fontScale × frame.height` — a fraction of canvas height, not of the layer box. A line of lyrics is laid out at 100 px and scaled, so that it breaks after the same word at every size |
 | A text's glitch and streak | the jumps, the colour split and the glow are fractions of the **font size**; the streak is one of the width of the written line |
 | Glow, shadow | sizes and distances are fractions of canvas **height**, both ways |
+| Particles | sizes, distances and speeds are fractions of canvas **height**, both ways, so a direction is the same angle on any canvas |
 | A line's slide | `inSlideX × frame.width`, `inSlideY × frame.height` |
 | Blur radii, chroma radius, separation | fractions of canvas **height**, converted to pixels in QML before reaching the shader |
 | Mask circle | fraction of height, with the aspect correction done **in the shader**, so it stays circular at any aspect |
@@ -125,6 +126,10 @@ expose, so it is not offered at all.
 
 > `group` is **canvas-sized**, not box-sized. A `layer.enabled` texture clips to its item,
 > so a box-sized group would cut off anything drawn outside the layer box.
+
+**A view may blend by itself.** `ParticlesLayerView` sets `blendsItself`: its shader writes the same alpha
+straight away, and there is no texture. Inside a blur it does not, since the chain needs an ordinary
+picture to blur. A new view can do the same if one shader draws all of it.
 
 ---
 

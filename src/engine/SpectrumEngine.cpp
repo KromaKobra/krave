@@ -188,6 +188,8 @@ void SpectrumEngine::moveTo(double seconds, double speed)
             text->effectsTo(seconds);
         if (auto *lyrics = qobject_cast<LyricsNode *>(node))
             lyrics->showAt(seconds, speed);
+        if (auto *particles = qobject_cast<ParticlesNode *>(node))
+            particles->driftTo(seconds);
     }
 }
 

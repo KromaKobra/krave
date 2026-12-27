@@ -99,6 +99,14 @@ const QVector<NodeTypeSpec> &table()
         lyrics.visual = true;
         t.append(lyrics);
 
+        // In front of whatever it is given, like text: that is where dust is.
+        NodeTypeSpec particles;
+        particles.typeId = QStringLiteral("particles");
+        particles.inputs = {visualIn()};
+        particles.hasOutput = true;
+        particles.visual = true;
+        t.append(particles);
+
         // A picture from disk. No visual input of its own: stacking one thing
         // over another is what Merge is for, and giving every visual type a
         // pass-through input is what made the graph a chain in the first place.

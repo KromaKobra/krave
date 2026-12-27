@@ -213,6 +213,7 @@ private Q_SLOTS:
     void wordsPastTheEndOfTheTrackSaySo();
     void everyLyricStyleIsOneUndo();
     void theLyricStyleThatMatchesIsLit();
+    void everyParticleStyleIsOneUndo();
 
     void everyCommandWithKeysHasItsShortcut();
     void keysTypedIntoAFieldStayThere();
@@ -1313,6 +1314,63 @@ void TestUi::theLyricStyleThatMatchesIsLit()
         QCOMPARE(node->property(way + "Pieces").toString(), QStringLiteral("letters"));
         node->setProperty(way + "Overlap", 0.4);
         QCOMPARE(litStyles(row), QString());
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::everyParticleStyleIsOneUndo()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int id = graph.addNode(QStringLiteral("particles"), 0, 0);
+    Node *node = graph.nodeById(id);
+    QQuickItem *styles = itemsOf(inspectorFor(id), QStringLiteral("ParticleStyles")).value(0);
+    QVERIFY(styles);
+    QCOMPARE(litStyles(styles), QStringLiteral("dust")); // a new node is one
+
+    // Something in every setting, for a style that leaves one of them as it was. What a style is not
+    // about stays: the colours above all, which belong to the picture behind.
+    const QSet<QString> kept{"name", "graphX", "graphY", "layerVisible", "layerOpacity", "posX", "posY",
+                             "sizeW", "sizeH", "layerRotation", "wiggleX", "wiggleY", "wiggleRotation",
+                             "wiggleSpeed", "wiggleSeed", "seed", "colorA", "colorB", "push", "edgeFade"};
+    QHash<QString, QVariant> odd;
+    const QMetaObject *meta = node->metaObject();
+    for (int i = QObject::staticMetaObject.propertyCount(); i < meta->propertyCount(); ++i) {
+        const QMetaProperty property = meta->property(i);
+        const QString name = QString::fromLatin1(property.name());
+        const QVariant was = property.read(node);
+        if (!property.isWritable() || name == QLatin1String("name"))
+            continue;
+        const QVariant to = was.typeId() == QMetaType::Double ? QVariant(was.toDouble() + 0.37)
+                          : was.typeId() == QMetaType::Int    ? QVariant(was.toInt() + 7)
+                          : was.typeId() == QMetaType::QColor ? QVariant(QColor(12, 34, 56))
+                          : name == QLatin1String("blendMode") ? QVariant(QStringLiteral("screen"))
+                          : name == QLatin1String("motion")    ? QVariant(QStringLiteral("flight"))
+                          : name == QLatin1String("shape")     ? QVariant(QStringLiteral("star"))
+                                                               : was;
+        QVERIFY2(property.write(node, to), property.name());
+        odd.insert(name, to);
+    }
+    QCoreApplication::processEvents();
+    QCOMPARE(litStyles(styles), QString());
+    const Snapshot before = Snapshot::of(graph);
+
+    const QList<QQuickItem *> buttons = itemsOf(styles, QStringLiteral("Button"));
+    QCOMPARE(buttons.size(), 9);
+    for (QQuickItem *button : buttons) {
+        const QString key = button->objectName();
+        QVERIFY(QMetaObject::invokeMethod(button, "click"));
+        QCOMPARE(litStyles(styles), key); // and no other is the same thing
+        for (auto it = odd.cbegin(); it != odd.cend(); ++it) {
+            const bool same = node->property(qPrintable(it.key())) == it.value();
+            if (kept.contains(it.key()))
+                QVERIFY2(same, qPrintable(key + QLatin1Char(' ') + it.key()));
+            else if (it.value().typeId() == QMetaType::Double || it.value().typeId() == QMetaType::Int)
+                QVERIFY2(!same, qPrintable(key + QLatin1Char(' ') + it.key()));
+        }
+        QCoreApplication::processEvents();
+        history().undo();
+        QVERIFY2(Snapshot::of(graph) == before, qPrintable(key));
+        QCoreApplication::processEvents();
     }
     NO_QML_WARNINGS();
 }
@@ -3341,6 +3399,11 @@ void TestUi::aWiggleGoesByTheTrackNotTheClock()
     auto *node = qobject_cast<PlacedNode *>(
         graph.nodeById(graph.addNode(QStringLiteral("transform"), 0, 0)));
     QVERIFY(node);
+    // And so do particles.
+    auto *particles = qobject_cast<ParticlesNode *>(
+        graph.nodeById(graph.addNode(QStringLiteral("particles"), 0, 0)));
+    QVERIFY(particles);
+    particles->setProperty("speed", 0.2);
 
     engine.stop();
     engine.setBuffer(toneThenSilence(1));
@@ -3350,6 +3413,7 @@ void TestUi::aWiggleGoesByTheTrackNotTheClock()
     QTRY_VERIFY(applied.count() >= 3);
     const QVector3D preview = node->wiggle();
     QVERIFY(!preview.isNull());
+    QCOMPARE(particles->travel(), 0.25);
 
     // Paused, so it stands still.
     QSignalSpy moved(node, &PlacedNode::wiggled);
@@ -3363,8 +3427,10 @@ void TestUi::aWiggleGoesByTheTrackNotTheClock()
     engine.resetExportState();
     engine.renderFrameSync(0.0, 1.0 / 24.0);
     QVERIFY(node->wiggle() != preview);
+    QCOMPARE(particles->travel(), 0.0);
     engine.renderFrameSync(1.25, 1.0 / 24.0);
     QCOMPARE(node->wiggle(), preview);
+    QCOMPARE(particles->travel(), 0.25);
 }
 
 void TestUi::anEditShowsWhilePaused()

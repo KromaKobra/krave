@@ -22,15 +22,15 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 | `tst_fft` | `krave_core` | none needed | 16 |
 | `tst_remix` | `krave_core` | none — `QTEST_GUILESS_MAIN` | 18 |
 | `tst_h264` | `krave_core` | none needed | 3 |
-| `tst_graph` | `krave_document` | `offscreen` | 57 |
-| `tst_project` | `krave_document` | `offscreen` | 24 |
+| `tst_graph` | `krave_document` | `offscreen` | 58 |
+| `tst_project` | `krave_document` | `offscreen` | 25 |
 | `tst_lyrics` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 20 |
 | `tst_session` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 6 |
 | `tst_history` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 19 |
 | `tst_pictures` | `krave_engine` | `offscreen` | 18 |
 | `tst_playback` | `krave_engine` | `offscreen` | 16 |
-| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 29 |
-| `tst_ui` | `krave_gui` | `offscreen` | 109 |
+| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 46 |
+| `tst_ui` | `krave_gui` | `offscreen` | 113 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
@@ -52,7 +52,7 @@ temporary folder, so it neither reads nor changes your own panel layout.
 
 ## The suite as an executable spec
 
-The 285 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 358 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -112,9 +112,9 @@ Which encoder an MP4 export uses. The ffmpegs are shell scripts, one per kind of
 `usesTheEncoderThisFfmpegHas` (both, only `libopenh264`, neither), `qualityReachesTheEncoder`,
 `theRealFfmpegWritesAVideo` (skips where there is none).
 
-### `tst_graph` — 57 cases
+### `tst_graph` — 58 cases
 
-Port table: `portTableCoversEveryNodeType` (the **exact** eleven-type set, spelled out so
+Port table: `portTableCoversEveryNodeType` (the **exact** twelve-type set, spelled out so
 adding one is a deliberate edit), `portTableInvariantsHold`,
 `onlyDataDependenciesAreRequired`, `maskInputsAcceptVisualOutputs` (vacuous today, by
 design), `portKindNamesRoundTrip`.
@@ -143,6 +143,9 @@ Live values: `aLiveValueFollowsItsSettingUntilDriven`, `aLiveValueIsNotAnEdit`,
 Wiggle: `aWiggleDependsOnTheTimeAlone` (any frame rate, any order), `aWiggleIsSmoothAndStaysWithinItsAmount`,
 `aWiggleIsNotAnEdit`. → [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md)
 
+Particles: `particlesGoByTheTimeAlone` (in any order, and not an edit).
+→ [ADR-0033](../decisions/0033-particles-are-a-function-of-the-track.md)
+
 Drives: `audioSettingsCannotBeDriven`, `aSettingHasOneDrive`, `aNewDriveMovesNothing`,
 `deletingEitherEndRemovesTheDrive`, `renamingASourceKeepsItsDrives`, `drivesAreNotTopology`,
 `driveLinesJoinPairsOfNodes`.
@@ -158,10 +161,10 @@ For the editor: `defaultValuesComeFromAFreshNode` (what Reset to Default restore
 `replacingTheNodesNeverExposesADeadOne` (a QML binding runs again from inside the destructor
 of a node it read, so the graph must be consistent at that moment).
 
-### `tst_project` — 24 cases
+### `tst_project` — 25 cases
 
 `roundTripPreservesEveryProperty`, `separatorsRoundTripEverySetting`, `blurNodesRoundTripEverySetting`,
-`transformNodesRoundTripTheirPlacement`, `imageNodesRoundTripTheirSourceAndCrop`,
+`transformNodesRoundTripTheirPlacement`, `imageNodesRoundTripTheirSourceAndCrop`, `particlesRoundTripEverySetting`,
 `connectionsRoundTripByPortName`, `aMergesTwoEdgesSurviveAsDistinctPorts`,
 `graphPositionsRoundTrip`, `nodeIdsAreStableAcrossSaveAndLoad`,
 `projectFileContainsNoAudioPath`, `rejectsNewerFormatVersion`,
@@ -222,7 +225,7 @@ The pictures on the graph's cards, from a sheet of copies on.
   second compares two times on the same machine, so it does not depend on how fast that is.
 - `whatIsUnderThePointerFrontToBack`: a click on the canvas.
 
-### `tst_canvas` — 29 cases
+### `tst_canvas` — 46 cases
 
 `drawsEveryVisualNodeByItself` loads the canvas in a program with **no Quilt and no editor in
 it**. That is the test: a file in `gui/canvas/` that imports either cannot load there, though
@@ -253,7 +256,17 @@ line that is half on, `theGlowFadesWithItsLetter`; at the edges of what is drawn
 `offCostsNothing`, `aSizeThatFollowsTheMusicStartsNothingOver`, `whatIsFarAwayTakesNoRoom`. Most skip without a
 display.
 
-### `tst_ui` — 109 cases
+Particles are worked out in a shader, so nothing but the picture can say where they are, and all of these
+skip without a display too. **`anyOrderOfFramesGivesTheSameParticles`** compares frames reached
+in different orders, pixel by pixel. **`aLinkNeverMakesParticlesJump`** has a row for every setting that can
+be linked: a nudge ten minutes into a track may move the light by hardly more than it does at the start.
+`particlesGoWhereTheyAreSent` measures direction and speed; `particlesComeAndGoOutOfSight` watches the edge
+of the box; `particlesAreTheSameAtEverySize` compares a small preview with a large picture;
+`particlesAddTheirOwnLight` holds the shader's own blend modes to the ones of `LayerFrame`; and there are
+`thereAreAsManyParticlesAsAskedFor` and `particlesTakeAnyValue`.
+→ [ADR-0033](../decisions/0033-particles-are-a-function-of-the-track.md)
+
+### `tst_ui` — 113 cases
 
 | Test | Invariant |
 |---|---|
@@ -268,7 +281,7 @@ display.
 | `theStyleThatMatchesIsLit`, `aRemixSaysWhatItDoes`, `aSpeedCannotLeaveItsRange` | the rest of the remix's settings |
 | `everyFontIsOnOffer`, `aFontThatIsNotHereIsStillNamed`, `aMissingFontSaysWhatIsDrawn`, `theWeightStaysWhenTheFontChanges` | a font is only a name, and the name is never lost |
 | `importingLyricsIsOneUndo`, `aFileThatCannotBeReadSaysSo`, `theLyricsSayWhatWasRead`, `wordsPastTheEndOfTheTrackSaySo` | the words, and what is wrong with them |
-| **`everyLyricStyleIsOneUndo`**, `theLyricStyleThatMatchesIsLit` | as with the remix's |
+| **`everyLyricStyleIsOneUndo`**, `theLyricStyleThatMatchesIsLit`, **`everyParticleStyleIsOneUndo`** | as with the remix's |
 | **`theLineIsTheOneBeingHeard`**, `anExportShowsTheSameLines`, `anEditShowsWhilePaused` | at the speed of the sound that is playing, and not of the one still being made |
 | `theTimelineFitsAtAnyWidth` | the bar over the timeline, with a very long title |
 | `everyCommandWithKeysHasItsShortcut` | and no two commands share a key |
@@ -323,7 +336,7 @@ display.
 
 ### The ones that need a display
 
-⌧ above, and eighteen in `tst_canvas`. Shaders, copies of an item and exporting need a GPU API that the
+⌧ above, and 34 in `tst_canvas`. Shaders, copies of an item and exporting need a GPU API that the
 offscreen platform lacks, so **under `ctest` they skip, and a pass there says nothing about them.** Run
 whatever was skipped on a hidden X display, each in a process of its own:
 

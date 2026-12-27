@@ -57,6 +57,13 @@ QtObject {
             hint: qsTr("The words of the song, each line while it is sung")
         },
         {
+            typeId: "particles",
+            title: qsTr("Particles"),
+            label: qsTr("particles"),
+            icon: "particles",
+            hint: qsTr("Dust, snow, petals or lights that float through the picture")
+        },
+        {
             typeId: "background",
             title: qsTr("Background"),
             label: qsTr("background"),
@@ -129,6 +136,16 @@ QtObject {
         shadowSize: qsTr("Shadow size"),
         shadowX: qsTr("Shadow X"),
         shadowY: qsTr("Shadow Y"),
+        size: qsTr("Size"),
+        sizeVariation: qsTr("Size variation"),
+        stretch: qsTr("Stretch"),
+        brightness: qsTr("Brightness"),
+        twinkle: qsTr("Twinkle"),
+        sway: qsTr("Sway"),
+        push: qsTr("Push"),
+        defocus: qsTr("Out of focus"),
+        focus: qsTr("Focus"),
+        edgeFade: qsTr("Edge fade"),
         cropX: qsTr("Left"),
         cropY: qsTr("Top"),
         cropW: qsTr("Width"),

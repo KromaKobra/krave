@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QMatrix4x4>
+#include <QMetaProperty>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -234,6 +235,47 @@ struct LyricsPicture
     bool ready = false;
 };
 
+/// A window with nothing on the canvas but particles, white on black, that neither twinkle, stray nor
+/// fade unless a test wants them to.
+struct ParticlesPicture
+{
+    explicit ParticlesPicture(const QVariantMap &settings = {}, QSize size = QSize(320, 180))
+    {
+        graphOf(graph, "particles");
+        node = qobject_cast<ParticlesNode *>(graph.nodeById(3));
+        QVariantMap all{{"colorA", QColor(Qt::white)}, {"colorB", QColor(Qt::white)}, {"twinkle", 0.0},
+                        {"sway", 0.0}, {"edgeFade", 0.0}, {"defocus", 0.0}};
+        all.insert(settings);
+        for (auto it = all.cbegin(); it != all.cend(); ++it) {
+            if (!node->setProperty(qPrintable(it.key()), it.value()))
+                qFatal("no setting %s", qPrintable(it.key()));
+        }
+        canvas = makeCanvas(engine, graph);
+        if (!canvas)
+            return;
+        canvas->setSize(size);
+        canvas->setProperty("canvasColor", QColor(Qt::black));
+        window.setColor(Qt::black);
+        window.resize(size);
+        canvas->setParentItem(window.contentItem());
+        window.show();
+        ready = QTest::qWaitForWindowExposed(&window);
+    }
+
+    QImage at(double seconds)
+    {
+        node->driftTo(seconds);
+        return window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    }
+
+    NodeGraph graph;
+    ParticlesNode *node = nullptr;
+    QQmlEngine engine;
+    QQuickWindow window;
+    std::unique_ptr<QQuickItem> canvas;
+    bool ready = false;
+};
+
 /// A window with nothing on the canvas but a text, white on black, and what glitches and shines.
 struct TextPicture
 {
@@ -284,6 +326,28 @@ struct TextPicture
     std::unique_ptr<QQuickItem> canvas;
     bool ready = false;
 };
+
+/// All the light in a picture, in pixels' worth of white.
+double lightIn(const QImage &image)
+{
+    double sum = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x)
+            sum += qGray(image.pixel(x, y)) / 255.0;
+    }
+    return sum;
+}
+
+/// The light that is in one of the two pictures and not in the other.
+double lightMoved(const QImage &a, const QImage &b)
+{
+    double sum = 0;
+    for (int y = 0; y < a.height(); ++y) {
+        for (int x = 0; x < a.width(); ++x)
+            sum += std::abs(qGray(a.pixel(x, y)) - qGray(b.pixel(x, y))) / 255.0;
+    }
+    return sum;
+}
 
 /// The smallest rectangle with everything in it that is brighter than `least`.
 QRect extentOf(const QImage &image, int least = 60)
@@ -417,6 +481,20 @@ private Q_SLOTS:
     void aLineTurnsAndGrowsAboutItsOwnMiddle_data();
     void aLineTurnsAndGrowsAboutItsOwnMiddle();
     void aWordInTwoRowsMovesAsOne();
+
+    // ---- particles
+    void anyOrderOfFramesGivesTheSameParticles();
+    void aLinkNeverMakesParticlesJump_data();
+    void aLinkNeverMakesParticlesJump();
+    void particlesGoWhereTheyAreSent();
+    void particlesComeAndGoOutOfSight_data();
+    void particlesComeAndGoOutOfSight();
+    void particlesAreTheSameAtEverySize_data();
+    void particlesAreTheSameAtEverySize();
+    void thereAreAsManyParticlesAsAskedFor();
+    void particlesAddTheirOwnLight_data();
+    void particlesAddTheirOwnLight();
+    void particlesTakeAnyValue();
 
     void aHiddenLayerCanStillBeCopied();
     void aCopyHasTheWholePlacement();
@@ -628,6 +706,10 @@ void TestCanvas::everyDrivableSettingMovesThePicture()
         if (setting == QLatin1String("sizeH"))
             lyrics->setProperty("fontScale", 0.3); // so that two rows only just fit
         lyrics->showAt(2.0, 1.0);
+    }
+    if (auto *particles = qobject_cast<ParticlesNode *>(node)) {
+        particles->setProperty("size", 0.05);
+        particles->driftTo(1.0);
     }
     if (auto *spectrum = qobject_cast<SpectrumNode *>(node)) {
         if (setting == QLatin1String("melt"))
@@ -1305,6 +1387,258 @@ void TestCanvas::aWiggleMovesLayersAndGroups()
     // And on its own from then on, frame by frame.
     layer->wiggleTo(3.0);
     QVERIFY(std::abs(box->x() - 0.1 * 320 * layer->wiggle().x()) < 0.01);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::anyOrderOfFramesGivesTheSameParticles()
+{
+    // Played up to, jumped to from either side, or drawn first of all by an export.
+    NEEDS_A_DISPLAY();
+    for (const char *motion : {"drift", "flight"}) {
+        const QVariantMap settings{{"motion", QString::fromLatin1(motion)}, {"twinkle", 0.8},
+                                   {"sway", 0.05}, {"speed", 0.1}, {"defocus", 0.03}, {"size", 0.03}};
+        ParticlesPicture picture(settings);
+        QVERIFY(picture.ready);
+        for (int i = 0; i < 20; ++i)
+            picture.at(i / 7.0);
+        const QImage played = picture.at(47.0);
+        QVERIFY(lightIn(played) > 50);
+        picture.at(300.0);
+        QCOMPARE(picture.at(47.0), played);
+        QVERIFY(picture.at(47.5) != played);
+        ParticlesPicture fresh(settings);
+        QVERIFY(fresh.ready);
+        QCOMPARE(fresh.at(47.0), played);
+    }
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aLinkNeverMakesParticlesJump_data()
+{
+    QTest::addColumn<QString>("setting");
+    const std::unique_ptr<Node> node(NodeGraph::createNode(QStringLiteral("particles")));
+    const QStringList drivable = node->drivableSettings();
+    for (const QString &setting : drivable)
+        QTest::newRow(qPrintable(setting)) << setting;
+}
+
+void TestCanvas::aLinkNeverMakesParticlesJump()
+{
+    // A setting that gets multiplied by the time does what it should at the start of a track, and
+    // throws everything about ten minutes in. So the same nudge is given at both.
+    NEEDS_A_DISPLAY();
+    QFETCH(QString, setting);
+    for (const char *motion : {"drift", "flight"}) {
+        // Large and soft, for a small step to change little.
+        ParticlesPicture picture({{"motion", QString::fromLatin1(motion)}, {"size", 0.12}, {"count", 40},
+                                  {"speed", 0.13}, {"twinkle", 0.3}, {"sway", 0.05}, {"defocus", 0.05},
+                                  {"edgeFade", 0.1}, {"sizeW", 0.8}, {"sizeH", 0.7}});
+        QVERIFY(picture.ready);
+        const double rest = picture.node->property(qPrintable(setting)).toDouble();
+        const double nudge = setting.endsWith(QLatin1String("otation")) ? 0.5 : 0.004;
+        picture.node->setDriven(setting, rest + nudge);
+        const auto changeAt = [&](double seconds) {
+            picture.node->setLive(setting, rest);
+            const QImage before = picture.at(seconds);
+            picture.node->setLive(setting, rest + nudge);
+            return lightMoved(before, picture.at(seconds)) / std::max(1.0, lightIn(before));
+        };
+        const double early = changeAt(0.5);
+        const double late = changeAt(613.0);
+        QVERIFY2(late < early * 2 + 0.03, qPrintable(QStringLiteral("%1: %2, and %3 at the start")
+                                                         .arg(QLatin1String(motion)).arg(late).arg(early)));
+        QVERIFY2(late < 0.2, qPrintable(QStringLiteral("%1: %2").arg(QLatin1String(motion)).arg(late)));
+    }
+}
+
+void TestCanvas::particlesGoWhereTheyAreSent()
+{
+    NEEDS_A_DISPLAY();
+    // One, all alike, a canvas height across in four seconds and a bit.
+    ParticlesPicture picture({{"count", 1}, {"shape", QStringLiteral("disc")}, {"size", 0.1},
+                              {"sizeVariation", 0.0}, {"depth", 0.0}, {"spread", 0.0}, {"speed", 0.1}});
+    QVERIFY(picture.ready);
+    const auto middleAt = [&picture](double seconds) {
+        return QRectF(extentOf(picture.at(seconds))).center();
+    };
+    // Any moment it is in full view, for a second.
+    for (const auto &[direction, across, down] : std::initializer_list<std::tuple<double, int, int>>{
+             {0.0, 0, -1}, {90.0, 1, 0}, {180.0, 0, 1}, {270.0, -1, 0}, {45.0, 1, -1}}) {
+        picture.node->setProperty("direction", direction);
+        double start = 0.0;
+        while (start < 60.0
+               && (extentOf(picture.at(start)).size() != extentOf(picture.at(start + 1.0)).size()
+                   || std::abs(middleAt(start + 1.0).x() - middleAt(start).x()) > 40
+                   || std::abs(middleAt(start + 1.0).y() - middleAt(start).y()) > 40)) {
+            start += 0.5;
+        }
+        QVERIFY(start < 60.0);
+        const QPointF moved = middleAt(start + 1.0) - middleAt(start);
+        const double far = std::hypot(moved.x(), moved.y());
+        // 0.7 to 1.3 times the speed, and a little more for the way out of the box and back in.
+        QVERIFY2(far > 11 && far < 28, qPrintable(QString::number(far)));
+        const double straight = (moved.x() * across + moved.y() * down) / std::hypot(across, down);
+        QVERIFY2(straight > far * 0.98, qPrintable(QStringLiteral("%1: %2, %3").arg(direction)
+                                                       .arg(moved.x()).arg(moved.y())));
+    }
+}
+
+void TestCanvas::particlesComeAndGoOutOfSight_data()
+{
+    QTest::addColumn<QString>("shape");
+    QTest::addColumn<QString>("motion");
+    QTest::addColumn<double>("stretch");
+    for (const char *shape : {"glow", "disc", "star", "petal"})
+        QTest::newRow(shape) << QString::fromLatin1(shape) << "drift" << 0.0;
+    QTest::newRow("stretched") << "disc" << "drift" << 4.0;
+    QTest::newRow("in flight") << "glow" << "flight" << 0.0;
+}
+
+void TestCanvas::particlesComeAndGoOutOfSight()
+{
+    // One that leaves on one side comes in on the other. Anything of it that could still be seen
+    // would be gone from one frame to the next, however short that is. Moving and fading are not like
+    // that: a quarter of the time, a quarter of the change.
+    NEEDS_A_DISPLAY();
+    QFETCH(QString, shape);
+    QFETCH(QString, motion);
+    QFETCH(double, stretch);
+    ParticlesPicture picture({{"count", 3}, {"shape", shape}, {"motion", motion}, {"stretch", stretch},
+                              {"size", 0.2}, {"sizeVariation", 0.0}, {"depth", 0.3}, {"defocus", 0.1},
+                              {"direction", 30.0}, {"spread", 0.0}, {"speed", 0.5}, {"swaySpeed", 0.0}});
+    QVERIFY(picture.ready);
+    const auto mostIn = [&picture](double step) {
+        QImage before = picture.at(100.0);
+        double most = 0;
+        for (int i = 1; i * step <= 4.0; ++i) {
+            const QImage now = picture.at(100.0 + i * step);
+            // By place: half of one gone on the left and half of one new on the right are as much light.
+            most = std::max(most, lightMoved(before, now));
+            before = now;
+        }
+        return most;
+    };
+    const double most = mostIn(1.0 / 50.0);
+    const double mostInAQuarter = mostIn(1.0 / 200.0);
+    QVERIFY(most > 5); // something did cross an edge
+    QVERIFY2(mostInAQuarter < 0.4 * most,
+             qPrintable(QStringLiteral("%1, and %2").arg(most).arg(mostInAQuarter)));
+}
+
+void TestCanvas::particlesAreTheSameAtEverySize_data()
+{
+    QTest::addColumn<double>("size");
+    QTest::newRow("dust, under a pixel in the preview") << 0.004;
+    QTest::newRow("lights") << 0.03;
+}
+
+void TestCanvas::particlesAreTheSameAtEverySize()
+{
+    NEEDS_A_DISPLAY();
+    QFETCH(double, size);
+    const QVariantMap settings{{"size", size}, {"count", 300}, {"defocus", 0.02}};
+    ParticlesPicture small(settings, QSize(320, 180));
+    ParticlesPicture large(settings, QSize(1280, 720));
+    QVERIFY(small.ready && large.ready);
+    const QImage preview = small.at(20.0);
+    const QImage video = large.at(20.0);
+    // As much light, for the area there is, and in the same places: seen from far enough away they
+    // are one picture.
+    const double inPreview = lightIn(preview) / (320 * 180);
+    const double inVideo = lightIn(video) / (1280 * 720);
+    QVERIFY(inVideo > 0.0005);
+    QVERIFY2(std::abs(inPreview / inVideo - 1.0) < 0.2,
+             qPrintable(QStringLiteral("%1 of it").arg(inPreview / inVideo)));
+    const auto fromAfar = [](const QImage &image) {
+        return image.scaled(40, 23, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    };
+    QVERIFY(lightMoved(fromAfar(preview), fromAfar(video)) < 0.35 * lightIn(fromAfar(video)));
+}
+
+void TestCanvas::thereAreAsManyParticlesAsAskedFor()
+{
+    // Counted, small and far apart, up to the most there can be: the mesh holds no more.
+    NEEDS_A_DISPLAY();
+    const auto lightOf = [](int count) {
+        ParticlesPicture picture({{"count", count}, {"shape", QStringLiteral("disc")}, {"size", 0.004},
+                                  {"sizeVariation", 0.0}, {"depth", 0.0}, {"brightness", 0.05}},
+                                 QSize(1280, 720));
+        return picture.ready ? lightIn(picture.at(5.0)) : -1.0;
+    };
+    QCOMPARE(lightOf(0), 0.0);
+    QCOMPARE(lightOf(-5), 0.0);
+    const double hundred = lightOf(100);
+    QVERIFY(hundred > 0);
+    QVERIFY(std::abs(lightOf(1000) / hundred - 10.0) < 1.0);
+    const double most = lightOf(10000);
+    QVERIFY(std::abs(most / hundred - 100.0) < 15.0);
+    QCOMPARE(lightOf(50000), most);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::particlesAddTheirOwnLight_data()
+{
+    QTest::addColumn<QString>("blendMode");
+    QTest::newRow("add") << "add";
+    QTest::newRow("screen") << "screen";
+}
+
+void TestCanvas::particlesAddTheirOwnLight()
+{
+    // Other layers go through a texture of the whole canvas for this. These write what would have
+    // come out of it, so the two have to agree, and the texture has to be gone.
+    NEEDS_A_DISPLAY();
+    QFETCH(QString, blendMode);
+    ParticlesPicture picture({{"blendMode", blendMode}, {"shape", QStringLiteral("disc")}, {"count", 1},
+                              {"size", 0.6}, {"sizeVariation", 0.0}, {"depth", 0.0},
+                              {"colorA", QColor(120, 60, 200)}, {"colorB", QColor(120, 60, 200)}});
+    QVERIFY(picture.ready);
+    picture.canvas->setProperty("canvasColor", QColor(50, 100, 30));
+    QQuickItem *frame = frameAt(picture.canvas.get(), 0);
+    QVERIFY(frame);
+    QVERIFY(frame->property("blendsItself").toBool());
+    // Wherever it is at some moment, its middle is what differs most from the canvas.
+    const QImage itself = picture.at(1.0);
+    QVERIFY(frame->setProperty("blendsItself", false));
+    const QImage through = picture.at(1.0);
+    int covered = 0;
+    for (int y = 0; y < 180; ++y) {
+        for (int x = 0; x < 320; ++x)
+            covered += itself.pixelColor(x, y).blue() > 100;
+    }
+    QVERIFY(covered > 1000);
+    QVERIFY2(largestDifference(itself, through) <= 3,
+             qPrintable(QString::number(largestDifference(itself, through))));
+}
+
+void TestCanvas::particlesTakeAnyValue()
+{
+    // A link can take a setting past its slider, and a file can say anything.
+    NEEDS_A_DISPLAY();
+    ParticlesPicture picture({{"count", 50}});
+    QVERIFY(picture.ready);
+    const std::unique_ptr<Node> untouched(NodeGraph::createNode(QStringLiteral("particles")));
+    const QImage before = picture.at(3.0);
+    const QMetaObject *meta = picture.node->metaObject();
+    for (int i = meta->indexOfProperty("shape"); i < meta->propertyCount(); ++i) {
+        const QMetaProperty property = meta->property(i);
+        if (!property.isWritable() || property.metaType() != QMetaType::fromType<double>())
+            continue;
+        const QVariant was = property.read(picture.node);
+        for (const double value : {-3.0, 0.0, 1.0, 40.0}) {
+            property.write(picture.node, value);
+            // Not the whole canvas in one colour, which is what a division by nothing looks like.
+            // One as large as the canvas does cover it.
+            QVERIFY2(lightIn(picture.at(3.0)) < 0.97 * 320 * 180 || value > 0.0,
+                     qPrintable(QStringLiteral("%1 = %2").arg(QLatin1String(property.name())).arg(value)));
+        }
+        property.write(picture.node, was);
+        QCOMPARE(picture.at(3.0), before);
+    }
+    for (const char *name : {"shape", "motion", "blendMode"}) {
+        picture.node->setProperty(name, QStringLiteral("nothing known"));
+        QVERIFY(lightIn(picture.at(3.0)) > 0);
+    }
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 
