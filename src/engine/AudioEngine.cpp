@@ -1,4 +1,5 @@
 #include "AudioEngine.h"
+#include "RemixRenderer.h"
 
 #include <QAudioDevice>
 #include <QAudioFormat>
@@ -7,7 +8,9 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <utility>
 
 namespace mv {
 
@@ -20,30 +23,67 @@ PcmCursorDevice::PcmCursorDevice(QObject *parent)
 
 void PcmCursorDevice::setBuffer(const AudioBuffer &buffer)
 {
+    const QMutexLocker lock(&m_mutex);
     m_buffer = buffer;
     m_cursorFrame = 0;
     m_finishedEmitted = false;
+    m_fading = {};
+    m_faded = kFadeFrames;
+}
+
+PcmCursorDevice::Swap PcmCursorDevice::replaceBuffer(const AudioBuffer &buffer, double lengthRatio)
+{
+    const QMutexLocker lock(&m_mutex);
+    Swap swap;
+    swap.before = m_cursorFrame;
+    swap.after = qBound<qint64>(0, std::llround(double(m_cursorFrame) * lengthRatio),
+                                buffer.frameCount());
+    m_fading = std::exchange(m_buffer, buffer);
+    m_fadingCursor = std::exchange(m_cursorFrame, swap.after);
+    m_faded = 0;
+    return swap;
+}
+
+void PcmCursorDevice::dropFaded()
+{
+    AudioBuffer done; // destroyed after the lock is gone
+    const QMutexLocker lock(&m_mutex);
+    if (m_faded >= kFadeFrames)
+        done = std::exchange(m_fading, {});
+}
+
+qint64 PcmCursorDevice::cursorFrame() const
+{
+    const QMutexLocker lock(&m_mutex);
+    return m_cursorFrame;
 }
 
 void PcmCursorDevice::setCursorFrame(qint64 frame)
 {
+    const QMutexLocker lock(&m_mutex);
     m_cursorFrame = qBound<qint64>(0, frame, m_buffer.frameCount());
     m_finishedEmitted = false;
+    // The fade belongs to the place that was left.
+    m_fading = {};
+    m_faded = kFadeFrames;
 }
 
 bool PcmCursorDevice::atEnd() const
 {
+    const QMutexLocker lock(&m_mutex);
     return m_cursorFrame >= m_buffer.frameCount();
 }
 
 qint64 PcmCursorDevice::bytesAvailable() const
 {
+    const QMutexLocker lock(&m_mutex);
     const qint64 framesLeft = std::max<qint64>(0, m_buffer.frameCount() - m_cursorFrame);
     return framesLeft * m_buffer.channels() * qint64(sizeof(float)) + QIODevice::bytesAvailable();
 }
 
 qint64 PcmCursorDevice::readData(char *data, qint64 maxSize)
 {
+    const QMutexLocker lock(&m_mutex);
     if (m_buffer.isEmpty() || maxSize <= 0)
         return 0;
 
@@ -70,8 +110,20 @@ qint64 PcmCursorDevice::readData(char *data, qint64 maxSize)
     const qint64 byteCount = framesToRead * frameBytes;
     const float *src = m_buffer.samples().constData() + m_cursorFrame * channels;
     std::memcpy(data, src, size_t(byteCount));
-
     m_cursorFrame += framesToRead;
+
+    // The end of the version before, on top of the beginning of this one.
+    auto *out = reinterpret_cast<float *>(data);
+    for (qint64 i = 0; i < framesToRead && m_faded < kFadeFrames; ++i, ++m_faded, ++m_fadingCursor) {
+        const float here = (float(m_faded) + 0.5f) / kFadeFrames;
+        const bool there = m_fadingCursor < m_fading.frameCount();
+        for (int c = 0; c < channels; ++c) {
+            float &sample = out[i * channels + c];
+            const float old
+                = there ? m_fading.samples().at(qsizetype(m_fadingCursor * channels + c)) : 0.0f;
+            sample = here * sample + (1.0f - here) * old;
+        }
+    }
     return byteCount;
 }
 
@@ -85,6 +137,7 @@ qint64 PcmCursorDevice::writeData(const char *, qint64)
 AudioEngine::AudioEngine(QObject *parent)
     : QObject(parent)
     , m_decoder(new AudioDecoder(this))
+    , m_renderer(new RemixRenderer(this))
     , m_device(new PcmCursorDevice(this))
 {
     connect(m_decoder, &AudioDecoder::decoded, this, &AudioEngine::onDecoded);
@@ -93,6 +146,9 @@ AudioEngine::AudioEngine(QObject *parent)
         m_loadProgress = p;
         Q_EMIT loadProgressChanged();
     });
+
+    connect(m_renderer, &RemixRenderer::rendered, this, &AudioEngine::onRendered);
+    connect(m_renderer, &RemixRenderer::busyChanged, this, &AudioEngine::remixingChanged);
 
     // Queued: playbackFinished fires from inside readData(), and stop() tears down
     // the very sink and device that are mid-pull. Let the read return first.
@@ -103,7 +159,10 @@ AudioEngine::AudioEngine(QObject *parent)
 
     // Drives the playhead readout. The visualizer has its own tick.
     m_positionTimer.setInterval(16);
-    connect(&m_positionTimer, &QTimer::timeout, this, &AudioEngine::positionChanged);
+    connect(&m_positionTimer, &QTimer::timeout, this, [this] {
+        m_device->dropFaded();
+        Q_EMIT positionChanged();
+    });
 }
 
 AudioEngine::~AudioEngine()
@@ -159,25 +218,90 @@ void AudioEngine::onDecodeFailed(const QString &message)
 
 void AudioEngine::onDecoded(const mv::AudioBuffer &buffer, const QString &filePath)
 {
-    setLoading(false);
+    // Still loading: a track is there once it can be heard, and that is with the remix on it.
+    // Until then the one before stays, whole.
+    m_original = buffer;
+    m_originalPath = filePath;
+    ++m_originalTrack;
+    requestSound();
+}
 
-    m_buffer = buffer;
-    m_trackPath = filePath;
-    m_device->setBuffer(m_buffer);
-    m_playheadFrame = 0;
+void AudioEngine::setRemix(const RemixSettings &settings)
+{
+    if (m_wanted == settings)
+        return;
+    m_wanted = settings;
+    if (!m_original.isEmpty())
+        requestSound();
+}
 
-    QVector<float> mins;
-    QVector<float> maxs;
-    m_buffer.computePeaks(kWaveformBuckets, mins, maxs);
-    m_waveform.resize(mins.size() * 2);
-    for (int i = 0; i < mins.size(); ++i) {
-        m_waveform[i * 2] = qreal(mins[i]);
-        m_waveform[i * 2 + 1] = qreal(maxs[i]);
+void AudioEngine::requestSound()
+{
+    m_renderer->render(m_originalTrack, m_original, m_wanted);
+}
+
+void AudioEngine::finishRemix()
+{
+    m_renderer->finish();
+}
+
+bool AudioEngine::isRemixing() const
+{
+    return m_renderer->isBusy();
+}
+
+void AudioEngine::onRendered(const mv::RemixedSound &sound)
+{
+    if (sound.track != m_originalTrack)
+        return;
+    if (!sound.error.isEmpty()) {
+        setLoading(false);
+        setError(sound.error);
+        return;
+    }
+    if (sound.track == m_track) {
+        takeOver(sound);
+        return;
     }
 
+    setLoading(false);
+    m_track = sound.track;
+    m_trackPath = m_originalPath;
+    m_buffer = sound.buffer;
+    m_heard = sound.settings;
+    m_waveform = sound.waveform;
+    m_device->setBuffer(m_buffer);
+    m_playheadFrame = 0;
     rebuildSink();
 
+    Q_EMIT soundChanged();
     Q_EMIT trackChanged();
+    Q_EMIT positionChanged();
+}
+
+void AudioEngine::takeOver(const RemixedSound &sound)
+{
+    // The same moment of the song is somewhere else when the song goes by at another speed.
+    const double lengthRatio = m_heard.speed / sound.settings.speed;
+
+    if (isPlaying()) {
+        // The sink is left running. What it has been given and not played yet is still the old
+        // version, so the playhead goes as far behind the new cursor as it was behind the old.
+        const qint64 audible = audibleFrame();
+        const PcmCursorDevice::Swap swap = m_device->replaceBuffer(sound.buffer, lengthRatio);
+        m_startFrame = swap.after - std::max<qint64>(0, swap.before - audible);
+        m_playClock.start();
+        m_buffer = sound.buffer;
+    } else {
+        m_playheadFrame = std::llround(double(m_playheadFrame) * lengthRatio);
+        m_buffer = sound.buffer;
+        m_device->setBuffer(m_buffer);
+        resetDeviceTo(m_playheadFrame);
+    }
+    m_heard = sound.settings;
+    m_waveform = sound.waveform;
+
+    Q_EMIT soundChanged();
     Q_EMIT positionChanged();
 }
 

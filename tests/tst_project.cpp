@@ -105,6 +105,7 @@ class TestProject : public QObject
 private Q_SLOTS:
     void roundTripPreservesEveryProperty();
     void separatorsRoundTripEverySetting();
+    void theRemixIsSavedWithTheProject();
     void projectFileContainsNoAudioPath();
     void rejectsNewerFormatVersion();
     void rejectsV2Files();
@@ -258,6 +259,45 @@ void TestProject::separatorsRoundTripEverySetting()
     QVERIFY(loaded);
     for (const QString &name : std::as_const(names))
         QVERIFY2(loaded->property(qPrintable(name)) == saved->property(qPrintable(name)), qPrintable(name));
+}
+
+void TestProject::theRemixIsSavedWithTheProject()
+{
+    QTemporaryDir dir;
+    const QUrl file = QUrl::fromLocalFile(dir.filePath(QStringLiteral("remix.krv")));
+
+    NodeGraph graph;
+    Project project;
+    project.setGraph(&graph);
+    project.newProject();
+    // A project nobody has remixed anything in leaves the track alone.
+    QVERIFY(graph.audioNode()->remix().isNeutral());
+
+    AudioNode *audio = graph.audioNode();
+    audio->setProperty("speed", 1.25);
+    audio->setProperty("keepPitch", true);
+    audio->setProperty("pitch", -2.5);
+    audio->setProperty("eqBass", 8.0);
+    audio->setProperty("eqLowMids", -1.0);
+    audio->setProperty("eqMids", 2.0);
+    audio->setProperty("eqHighMids", 3.5);
+    audio->setProperty("eqTreble", -4.0);
+    RemixSettings expected;
+    expected.speed = 1.25;
+    expected.keepPitch = true;
+    expected.pitch = -2.5;
+    expected.gains = {8.0, -1.0, 2.0, 3.5, -4.0};
+    QVERIFY(audio->remix() == expected);
+
+    QVERIFY(project.save(file));
+    project.newProject();
+    QVERIFY(graph.audioNode()->remix().isNeutral());
+    QVERIFY(project.load(file));
+    QVERIFY(graph.audioNode()->remix() == expected);
+
+    // Written by hand, or by something that is not Krave.
+    graph.audioNode()->setProperty("speed", 0.0);
+    QCOMPARE(graph.audioNode()->remix().speed, RemixSettings::kSlowest);
 }
 
 void TestProject::projectFileContainsNoAudioPath()

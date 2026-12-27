@@ -24,6 +24,7 @@ Item {
     // The types with settings of their own. The rest get LayerInspector if they are drawn
     // and NodeInspector if not, so a new type is editable before it has a file here.
     readonly property var inspectors: ({
+        audio: "AudioInspector",
         spectrum: "SpectrumInspector",
         separator: "SeparatorInspector",
         text: "TextInspector",

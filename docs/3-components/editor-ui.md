@@ -88,7 +88,7 @@ property that is not there.
 
 | Base | Adds | Used by |
 |---|---|---|
-| `NodeInspector` | the name | output, audio, merge as it is; separator, transform, blur extend it |
+| `NodeInspector` | the name | output, merge as it is; audio, separator, transform, blur extend it |
 | `LayerInspector` | visibility, opacity, blend mode, placement | spectrum, text, background, image |
 
 A type with no file of its own gets `LayerInspector` if it has a `posX` and `NodeInspector`
@@ -297,9 +297,14 @@ kept there too, for each project apart.
 Transport, a time ruler, a draggable playhead and a waveform. Scrubbing seeks audio and
 visuals together.
 
+The **Remix** button says at what speed the track plays, and is lit while its sound is changed in
+any way. It opens the Audio node's settings, in the Properties panel like every other node's
+(`Commands.remix`, key R). All times here are times in the remix.
+→ [ADR-0031](../decisions/0031-a-remix-is-a-new-track.md)
+
 The waveform is drawn **twice**: a neutral copy, and an accent copy clipped at the
 playhead. So advancing the cursor costs **no repaint at all** — the `Canvas` repaints only
-on track change or resize.
+when the sound changes or on resize.
 
 ---
 

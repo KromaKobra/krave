@@ -8,6 +8,7 @@ add_library(krave_engine STATIC
     EditorContext.h    EditorContext.cpp
     ElementPictures.h  ElementPictures.cpp
     ExportController.h ExportController.cpp
+    RemixRenderer.h    RemixRenderer.cpp
     SpectrumEngine.h   SpectrumEngine.cpp
 )
 

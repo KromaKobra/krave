@@ -4,7 +4,7 @@ import Quilt.Controls
 // The inspector of a node that has no settings: its name and nothing else. Every other
 // inspector is this one with sections added below.
 //
-// Output, Audio and Merge use it as it is. Merge really has nothing to set -- the
+// Output and Merge use it as it is. Merge really has nothing to set -- the
 // compositing is its port order.
 Inspector {
     id: root

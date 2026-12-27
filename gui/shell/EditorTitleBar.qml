@@ -75,6 +75,8 @@ TitleBar {
         CommandItem { command: bar.commands.playPause }
         CommandItem { command: bar.commands.stop }
         CommandItem { command: bar.commands.backToStart }
+        MenuSeparator { }
+        CommandItem { command: bar.commands.remix }
     }
 
     Menu {

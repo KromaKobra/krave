@@ -17,10 +17,11 @@ Do not read the whole tree. Enter at the scope matching your change:
 | Add a property to a node | [`docs/guides/add-a-node-property.md`](docs/guides/add-a-node-property.md) |
 | Change the audio analysis | [`docs/4-code/dsp-pipeline.md`](docs/4-code/dsp-pipeline.md) |
 | Touch anything in QML | [`docs/4-code/qt-quirks.md`](docs/4-code/qt-quirks.md) **first**, then [`qml-kit.md`](docs/4-code/qml-kit.md) |
+| Change what a remix does to the sound | [`docs/4-code/remix-pipeline.md`](docs/4-code/remix-pipeline.md) |
 | Change the save format | [`docs/4-code/project-format.md`](docs/4-code/project-format.md) |
 | Understand draw order | [`docs/4-code/render-list.md`](docs/4-code/render-list.md) |
 | Make a release, or change what is in one | [`docs/guides/release.md`](docs/guides/release.md) |
-| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 30 ADRs |
+| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 31 ADRs |
 
 ## Where things are
 
@@ -31,7 +32,7 @@ Do not read the whole tree. Enter at the scope matching your change:
 |---|---|
 | `gui/` | the editor, QML module `krave`: `Main.qml`, `shell/`, `panels/`, `inspectors/`, `graph/`, `stage/` (what lies over the canvas), `controls/`, `theme/` |
 | `gui/canvas/` | the picture, QML module `krave.canvas`: the preview and the exporter both draw it |
-| `src/core/` | decode, FFT, analysis, finding ffmpeg and an encoder. Qt Core only |
+| `src/core/` | decode, remix, FFT, analysis, finding ffmpeg and an encoder. Qt Core only |
 | `src/document/` | nodes, graph, render list, project, session. No Quick |
 | `src/engine/` | playback, live analysis, export, the pictures on the cards, and `EditorContext`, what the QML binds to |
 | `src/app/` | `main.cpp` |
@@ -69,6 +70,10 @@ broken. The ones that fail *silently* are marked.
 - **`topologyChanged` is for structure; `graphChanged` is for edits.** A drag writes
   `graphX` at 60 Hz; routing that to the render list strobes the canvas.
   → [ADR-0006](docs/decisions/0006-topology-vs-graph-changed.md)
+- **`AudioEngine::buffer()` is the remixed track**, and every time in the editor is a time in it. The
+  original is there for making the next remix only. → [ADR-0031](docs/decisions/0031-a-remix-is-a-new-track.md)
+- **A remix is made in pieces of a fixed length**, never one that depends on the number of cores, or
+  two computers export two different sounds. *Silent.*
 - **Node ids are never reused within a session.** Analyzer state is keyed by id.
   → [ADR-0007](docs/decisions/0007-node-ids-are-never-reused.md)
 - **A drag of your own says when it starts and ends**: `history.begin(item)`,
@@ -79,7 +84,7 @@ broken. The ones that fail *silently* are marked.
 - **`.krv` must never contain an audio path.** It is a portable template; `session.json`
   holds machine state. → [ADR-0017](docs/decisions/0017-no-audio-path-in-project.md)
 - **Every new `.qml` must be listed in `gui/CMakeLists.txt`** (`gui/canvas/CMakeLists.txt`
-  for a layer view). All 75 are listed explicitly; there is no glob.
+  for a layer view). All 77 are listed explicitly; there is no glob.
 - **Do not write a control Quilt already has.** No colour, size or font literals outside
   `gui/theme/` either. → [ADR-0023](docs/decisions/0023-the-editor-is-built-on-quilt.md)
 - **To copy an element, take `VisualizerCanvas.layerItem(row)`**, never something inside it, and hide
@@ -107,6 +112,9 @@ broken. The ones that fail *silently* are marked.
 |---|---|
 | `src/document/Node.h` | `docs/4-code/node-reference.md` |
 | `src/core/SpectrumAnalyzer.*` | `docs/4-code/dsp-pipeline.md` |
+| `src/core/Remixer.*` and its stages, `src/engine/RemixRenderer.*` | `docs/4-code/remix-pipeline.md` |
+| `src/core/RemixSettings.h` limits | `gui/inspectors/AudioInspector.qml`, which has them as `minimum` and `maximum` |
+| `third_party/signalsmith/` | its `README.md`, and `packaging/linux/THIRD-PARTY.md` if a license changes |
 | `gui/canvas/BarLayerView.qml` geometry | `gui/canvas/SpectrumCurve.qml`, which places a curve and fluid bars where the bars would be |
 | `src/document/NodePorts.cpp` | `docs/4-code/graph-rules.md` (the port grid) |
 | `src/document/Drive*` | `docs/4-code/graph-rules.md` (§ Drives) |

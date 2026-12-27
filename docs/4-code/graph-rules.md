@@ -88,7 +88,7 @@ In memory, an input is **one pointer**. `Node::m_inputs` is a `QVector<Node*>` s
 from the port table, and only `NodeGraph` may write it (`friend class NodeGraph`; QML
 cannot reach it at all).
 
-From `Node.h:157-164`:
+From `Node.h:158-165`:
 
 > "In memory an input is a SLOT, so 'one input, one source' is structurally impossible
 > to violate — there is nowhere to put a second source, the deletion cascade is one pass
@@ -223,7 +223,7 @@ This is the most load-bearing line of design in the class.
 Editing a drive's numbers is `graphChanged` alone, so the dashed lines are not rebuilt under a
 drag. A **live value** is none of the three: it is not an edit, and it arrives every frame.
 
-From `NodeGraph.h:213-228`:
+From `NodeGraph.h:215-230`:
 
 > "Kept separate from graphChanged because dragging a node writes graphX at 60 Hz, and a
 > render list that re-flattened on that would reset the canvas model every frame of every

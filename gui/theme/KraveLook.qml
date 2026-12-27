@@ -49,6 +49,13 @@ QuiltLook {
         disabled { border: look.tokens.borderStrong; ink: look.palette.textTertiary }
     }
 
+    // A button that is one of several to pick from, and says which one it is now.
+    PartStyle {
+        name: "choice"
+        base: look.button
+        checked { fill: look.alpha(look.palette.accent, 0.24); border: look.palette.accent; ink: look.tokens.text }
+    }
+
     PartStyle {
         name: "dialog"
         radius: 14

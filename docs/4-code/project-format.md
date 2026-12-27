@@ -127,6 +127,7 @@ stands. → [graph-rules § Drives](graph-rules.md#drives)
 | **The draw order** | Derived from topology by `RenderList`. Nothing persists it |
 | Selection, dirty flag, window/editor state | Not modelled |
 | Playback position, volume | `session.json`'s job |
+| The remixed sound | Made from the settings, which are properties of the Audio node like any other |
 
 The absence of a `"layers"` key is asserted too — "a file still claiming one would be a
 half-done migration".

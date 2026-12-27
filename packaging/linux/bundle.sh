@@ -59,6 +59,8 @@ for lib in "$tree"/lib/*.so*; do
 done
 cp /usr/share/common-licenses/{GPL-2,GPL-3,LGPL-2,LGPL-2.1,LGPL-3} "$notices/licenses/"
 cp "$build/_deps/quilt_release-src/LICENSE" "$notices/licenses/Quilt.txt"
+cp /src/third_party/signalsmith/LICENSE-stretch.txt "$notices/licenses/Signalsmith-Stretch.txt"
+cp /src/third_party/signalsmith/LICENSE-linear.txt "$notices/licenses/Signalsmith-Linear.txt"
 cp /src/packaging/linux/THIRD-PARTY.md "$notices/"
 
 echo "== Packing"

@@ -272,6 +272,16 @@ SpectrumParams AudioNode::analysisParams() const
     return p;
 }
 
+RemixSettings AudioNode::remix() const
+{
+    RemixSettings s;
+    s.speed = m_speed;
+    s.keepPitch = m_keepPitch;
+    s.pitch = m_pitch;
+    s.gains = {m_eqBass, m_eqLowMids, m_eqMids, m_eqHighMids, m_eqTreble};
+    return s.limited();
+}
+
 // ------------------------------------------------------------- SeparatorNode
 
 SeparatorNode::SeparatorNode(QObject *parent)

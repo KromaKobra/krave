@@ -72,6 +72,8 @@ class NodeGraph : public QAbstractListModel
     /// selects that node and nothing else.
     Q_PROPERTY(int selectedNodeId READ selectedNodeId WRITE setSelectedNodeId NOTIFY selectionChanged)
     Q_PROPERTY(mv::Node *selectedNode READ selectedNode NOTIFY selectionChanged)
+    /// The one Audio node, which is where the settings of the remix are.
+    Q_PROPERTY(mv::Node *audioNode READ audioNode NOTIFY topologyChanged)
     Q_PROPERTY(mv::RenderList *renderList READ renderList CONSTANT)
     /// What is not connected to the Output, flattened the same way. Not part of any picture
     /// but the ones on the cards.

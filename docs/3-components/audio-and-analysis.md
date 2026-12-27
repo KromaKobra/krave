@@ -1,6 +1,6 @@
 # 3 · Audio and analysis
 
-**Sources:** `src/core/AudioBuffer.*`, `src/core/AudioDecoder.*`, `src/core/Fft.*`, `src/core/SpectrumAnalyzer.*`, `src/core/FfmpegLocator.*`, `src/engine/AudioEngine.*`, `src/engine/SpectrumEngine.*`, `src/document/DriveRunner.*`
+**Sources:** `src/core/AudioBuffer.*`, `src/core/AudioDecoder.*`, `src/core/Fft.*`, `src/core/SpectrumAnalyzer.*`, `src/core/FfmpegLocator.*`, `src/core/Remixer.*`, `src/engine/AudioEngine.*`, `src/engine/RemixRenderer.*`, `src/engine/SpectrumEngine.*`, `src/document/DriveRunner.*`
 
 Everything between a file on disk and a number a bar can be drawn from.
 
@@ -13,6 +13,7 @@ graph LR
     subgraph krave_core
         dec["AudioDecoder<br/>ffmpeg subprocess → PCM"]
         buf["AudioBuffer<br/>interleaved f32, peaks, mono windows"]
+        mix["Remixer<br/>speed, pitch, equalizer → another buffer"]
         ana["SpectrumAnalyzer<br/>(buffer, time, dt) → bands"]
         fft["Fft<br/>radix-2, precomputed twiddles"]
         loc["FfmpegLocator"]
@@ -25,6 +26,8 @@ graph LR
     nodes["AudioSourceNode / SpectrumNode<br/>hold the band data"]
 
     dec --> buf
+    ae -->|RemixRenderer| mix
+    mix --> buf
     buf --> ae
     buf --> sw
     sw --> ana
@@ -52,9 +55,14 @@ AudioEngine::importFile(url)                                       [GUI]
          ffmpeg   -f f32le -acodec pcm_f32le -ac 2 -ar 48000 -
          drain stdout continuously, emitting progress()
   → decoded(buffer, path)                                          [GUI]
-  → AudioEngine::onDecoded: store buffer, computePeaks(2000), rebuildSink()
+  → AudioEngine::onDecoded: keep it as the original, ask for the remix
+  → RemixRenderer: Remixer::render, computePeaks(2000)             [pool thread]
+  → AudioEngine::onRendered: that is the track now, rebuildSink()          [GUI]
   → SpectrumEngine::setBuffer(...)                        [GUI → worker, queued]
 ```
+
+With nothing changed about the sound, the remix *is* the original, and costs nothing. From a
+change of the settings on: [4 · remix-pipeline](../4-code/remix-pipeline.md).
 
 Everything is decoded to **48 kHz stereo `f32le`**, always. Downstream code — including
 `SeparatorNode`'s `windowMs → windowSamples` conversion — assumes that rate.
@@ -224,16 +232,18 @@ Two resets are wired in `EditorContext` for related reasons:
   before any decode can start.
 - **`SpectrumEngine::frameApplied()` is emitted and has zero consumers.** Either dead code
   or an extension point; nothing says which.
-- **`PcmCursorDevice::m_cursorFrame` crosses threads unsynchronized** — see
-  [2 · Containers](../2-containers/README.md#the-one-unsynchronized-access).
-- **None of this layer's GUI half is tested.** `tst_ui` has them running behind the
-  editor, but asserts nothing about either. Only `krave_core` — the decoder, FFT, buffer and
-  analyzer — has coverage of its own.
+- **`trackChanged`, `soundChanged` and `seeked` are three things**: another file, another version of
+  what is heard, and a jump. Only the second leaves the bars moving →
+  [remix-pipeline](../4-code/remix-pipeline.md#from-a-click-to-the-speakers).
+- **`SpectrumEngine` has no tests of its own.** `tst_ui` and `tst_playback` have it running and look
+  at a few things it does. `tst_playback` covers `AudioEngine`, and `krave_core` — the decoder, FFT,
+  buffer, remixer and analyzer — has `tst_fft` and `tst_remix`.
 
 ---
 
 ## See also
 
 - [4 · dsp-pipeline](../4-code/dsp-pipeline.md) — the exact order of operations
+- [4 · remix-pipeline](../4-code/remix-pipeline.md) — what happens to the sound before all this
 - [4 · node-reference § Separator](../4-code/node-reference.md#separatornode--separator)
 - [3 · export](export.md) — the same analyzer, driven synchronously

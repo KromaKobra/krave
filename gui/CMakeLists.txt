@@ -39,6 +39,7 @@ qt_add_qml_module(krave_gui
         controls/AppDialog.qml
         controls/NoteDialog.qml
         controls/NoticeBar.qml
+        controls/RemixStyles.qml
         controls/Tag.qml
         controls/VolumeRange.qml
         controls/WaveformStrip.qml
@@ -52,6 +53,7 @@ qt_add_qml_module(krave_gui
         graph/NodeCard.qml
         graph/OverviewMap.qml
         graph/PortDot.qml
+        inspectors/AudioInspector.qml
         inspectors/BackgroundInspector.qml
         inspectors/BlurInspector.qml
         inspectors/CheckRow.qml

@@ -20,6 +20,7 @@ descend only into the branch you need.
 | **Add a new node type** | [guides/add-a-node-type](guides/add-a-node-type.md) → [4 · node-reference](4-code/node-reference.md) → [4 · graph-rules](4-code/graph-rules.md) |
 | **Add a property to an existing node** | [guides/add-a-node-property](guides/add-a-node-property.md) |
 | **Change how the audio is analysed** | [3 · audio-and-analysis](3-components/audio-and-analysis.md) → [4 · dsp-pipeline](4-code/dsp-pipeline.md) |
+| **Change what a remix does to the sound** | [4 · remix-pipeline](4-code/remix-pipeline.md) → [ADR-0031](decisions/0031-a-remix-is-a-new-track.md) |
 | **Make the bars look different** | [4 · node-reference § Spectrum](4-code/node-reference.md#spectrumnode--spectrum) → [3 · rendering](3-components/rendering.md) |
 | **Fix something about export** | [3 · export](3-components/export.md) → [4 · export-pipeline](4-code/export-pipeline.md) |
 | **Understand why export matches preview** | [1 · Context § the founding idea](1-context/README.md#the-founding-idea) → [ADR-0010](decisions/0010-smoothing-is-a-time-constant.md), [ADR-0011](decisions/0011-fixed-step-animation-driver.md) |
@@ -32,7 +33,7 @@ descend only into the branch you need.
 | **Understand the draw order / layering** | [4 · render-list](4-code/render-list.md) → [ADR-0001](decisions/0001-graph-replaces-layer-stack.md) |
 | **Make a release** | [guides/release](guides/release.md) |
 | **Write or run tests** | [guides/testing-and-debugging](guides/testing-and-debugging.md) |
-| **Know why something is the way it is** | [decisions/](decisions/README.md) — 30 architecture decision records |
+| **Know why something is the way it is** | [decisions/](decisions/README.md) — 31 architecture decision records |
 | **Avoid the traps** | [4 · qt-quirks](4-code/qt-quirks.md) — read this before touching QML |
 
 ---
@@ -53,7 +54,7 @@ that no single file can show.
 
 | Document | Covers |
 |---|---|
-| [audio-and-analysis](3-components/audio-and-analysis.md) | decode → buffer → analyzer → `AudioEngine` / `SpectrumEngine` |
+| [audio-and-analysis](3-components/audio-and-analysis.md) | decode → remix → buffer → analyzer → `AudioEngine` / `SpectrumEngine` |
 | [document-model](3-components/document-model.md) | `Node`, `NodePorts`, `NodeGraph`, `RenderList`, `Project`, `Session` |
 | [rendering](3-components/rendering.md) | `VisualizerCanvas` → layer views → blend modes → the blur chain |
 | [editor-ui](3-components/editor-ui.md) | windows and panels, inspectors, the graph editor |
@@ -66,6 +67,7 @@ The reference tier. Exhaustive, and the place to look up an exact value.
 |---|---|
 | [node-reference](4-code/node-reference.md) | All 10 node types and every property: type, default, range, what reads it |
 | [dsp-pipeline](4-code/dsp-pipeline.md) | The exact order of operations in `SpectrumAnalyzer` |
+| [remix-pipeline](4-code/remix-pipeline.md) | Speed, pitch and equalizer: the stages, the pieces, the swap under the playhead |
 | [graph-rules](4-code/graph-rules.md) | The port table, `canLink`, cycle detection, the deletion cascade |
 | [render-list](4-code/render-list.md) | The flatten algorithm, step by step |
 | [project-format](4-code/project-format.md) | `.krv` v4 schema, `session.json`, migration |
@@ -75,7 +77,7 @@ The reference tier. Exhaustive, and the place to look up an exact value.
 | [qt-quirks](4-code/qt-quirks.md) | The Qt/QML constraints this codebase is shaped by |
 
 ### [Decisions](decisions/README.md)
-Thirty architecture decision records, mined from the commit history and the source
+Thirty-one architecture decision records, mined from the commit history and the source
 comments. Each states the context, the decision, its consequences, what would have to
 change to revisit it — and **the test that pins it**, where one exists.
 
@@ -100,7 +102,7 @@ here would create a second source of truth that silently rots.
 Every page opens with a `**Sources:**` line naming the files it describes. If those
 files change, that page is the one to check.
 
-**2. Decisions are pinned by tests.** The suite is 240 named cases, and the names are
+**2. Decisions are pinned by tests.** The suite is 285 named cases, and the names are
 invariants rather than descriptions — `analyzerSmoothingIsFrameRateIndependent`,
 `nodeIdsAreNotReusedAfterDeletion`, `projectFileContainsNoAudioPath`. Each ADR names
 the test enforcing it. Break the decision and `ctest` says so; the failing name leads
@@ -121,8 +123,8 @@ rather than silently corrected, because fixing them is a code change:
   `.vscode/launch.json:63,137` still define launch configs passing `--render`; they
   silently open the editor instead. That removal also took the export pipeline's only
   regression harness (`--render --cancel-after N`) with it.
-- **`Node.h:340` claims `windowMs` is "rounded up to a power of two internally".** It is
-  not — `Node.cpp:286-290` and `SpectrumAnalyzer.h:72-77` both say the window is
+- **`Node.h:381` claims `windowMs` is "rounded up to a power of two internally".** It is
+  not — `Node.cpp:296-300` and `SpectrumAnalyzer.h:72-77` both say the window is
   zero-padded rather than rounded, specifically so resolution is continuous. The header
   comment is stale. See [ADR-0014](decisions/0014-zero-pad-the-analysis-window.md).
 - **`SeparatorNode::lowFreqMagnitude` may not take effect on its own.** It is folded
@@ -131,6 +133,7 @@ rather than silently corrected, because fixing them is a code change:
 - **A stalled ffmpeg wedges an export silently.** Once the 32 MiB write high-water mark
   pauses the frame loop, it waits for ffmpeg to read or to exit. One that does neither is
   waited for without end: there is no watchdog, so the symptom is a frozen progress bar.
-- **`AudioEngine`, `SpectrumEngine` and `ExportController` have next to no tests.** `tst_ui`
-  runs them behind the editor and exports one clip, and the export cases skip without a display.
-  How `SpectrumEngine` paces the links, through a pause, a seek and an export, is covered.
+- **`SpectrumEngine` and `ExportController` have few tests.** `tst_ui` runs them behind the editor
+  and exports some short clips, and the export cases skip without a display. How `SpectrumEngine`
+  paces the links, through a pause, a seek and an export, is covered, and so is the sound of an
+  exported video. `AudioEngine` has `tst_playback`.

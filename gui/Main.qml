@@ -94,6 +94,11 @@ ApplicationWindow {
         // The name is asked for in the graph, and what is asked in a closed panel is not
         // seen. NodeGraphPanel hears this one itself.
         onRenameRequested: graphPanel.open()
+        // The settings of the remix are the Audio node's.
+        onRemixRequested: {
+            propertiesPanel.open()
+            nodeGraph.selectedNodeId = nodeGraph.audioNode.nodeId
+        }
     }
 
     CommandShortcuts { commands: editorCommands }
@@ -167,6 +172,7 @@ ApplicationWindow {
             }
         }
         DockPanel {
+            id: propertiesPanel
             panelId: "properties"
             title: qsTr("Properties")
             area: Dock.Right

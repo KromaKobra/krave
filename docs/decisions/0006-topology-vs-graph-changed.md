@@ -1,6 +1,6 @@
 # ADR-0006 — `topologyChanged` is separate from `graphChanged`
 
-**Status:** Accepted · **Source:** commit `3281a95`, `src/document/NodeGraph.h:213-228` · **Pinned by:** `renderListIgnoresPropertyChanges`, `blursAccumulateOutermostFirst`
+**Status:** Accepted · **Source:** commit `3281a95`, `src/document/NodeGraph.h:215-230` · **Pinned by:** `renderListIgnoresPropertyChanges`, `blursAccumulateOutermostFirst`
 
 ## Context
 

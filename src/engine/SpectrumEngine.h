@@ -51,6 +51,7 @@ public:
 
 public Q_SLOTS:
     void setBuffer(const mv::AudioBuffer &buffer);
+    void replaceBuffer(const mv::AudioBuffer &buffer);
     void requestAnalysis(double timeSeconds, double dt,
                          const QVector<mv::AnalysisRequest> &requests);
     void resetState();
@@ -85,6 +86,9 @@ public:
 
     void setGraph(NodeGraph *graph);
     void setBuffer(const AudioBuffer &buffer);
+    /// Another version of the same track, heard from the same moment on. The bars go on from
+    /// where they are: starting them over with every step of a slider would make them flicker.
+    void replaceBuffer(const AudioBuffer &buffer);
 
     /// Start/stop the live preview tick.
     void start();

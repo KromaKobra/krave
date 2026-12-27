@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Thirty decisions that shape Krave. Each record states the context, the decision, its
+Thirty-one decisions that shape Krave. Each record states the context, the decision, its
 consequences, what would have to change to revisit it — and **the test that pins it**.
 
 Most were recovered from commit messages, several of which carry measured before/after
@@ -11,7 +11,7 @@ to run `git log`.
 
 ## Why each ADR names a test
 
-The test suite is 240 cases whose **names are invariants**, not descriptions. So a decision
+The test suite is 285 cases whose **names are invariants**, not descriptions. So a decision
 here is not just prose: break it and `ctest` fails, and the failing name leads straight
 back to the record explaining why the rule exists.
 
@@ -64,6 +64,7 @@ All three concern rendered pixels. The one test that looks at any,
 | [0014](0014-zero-pad-the-analysis-window.md) | Zero-pad the analysis window rather than round it to a power of two | `windowLengthSetsResolutionContinuously` |
 | [0015](0015-linear-amplitude-and-expansion.md) | Linear amplitude, a black level, and expansion rather than compression | `bandNormalizationFlattensWithoutCrushingDynamics` |
 | [0016](0016-unresolvable-bands-are-flagged.md) | Bands that collapse onto one bin are flagged, not drawn | `unresolvableLowBandsAreFlagged` |
+| [0031](0031-a-remix-is-a-new-track.md) | A remix is a new track, made whole and swapped in | `aRemixKeepsThePlaceInTheSong`, `theSameOnOneCoreAndOnMany`, `anExportCarriesTheRemix` |
 
 ## Persistence and structure
 

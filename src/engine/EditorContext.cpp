@@ -14,8 +14,19 @@ EditorContext::EditorContext()
     spectrumEngine.setGraph(&nodeGraph);
     spectrumEngine.setTimeSource([this] { return audioEngine.position(); });
 
+    // A new remix is the same music, and the bars carry on. A new track is not.
+    QObject::connect(&audioEngine, &AudioEngine::soundChanged, &spectrumEngine,
+                     [this] { spectrumEngine.replaceBuffer(audioEngine.buffer()); });
     QObject::connect(&audioEngine, &AudioEngine::trackChanged, &spectrumEngine,
                      [this] { spectrumEngine.setBuffer(audioEngine.buffer()); });
+
+    // What is done to the track is set on the Audio node. graphChanged comes for every edit
+    // there is, a load and an undo included; the engine sees for itself when nothing changed
+    // that it can hear.
+    QObject::connect(&nodeGraph, &NodeGraph::graphChanged, &audioEngine, [this] {
+        if (const AudioNode *track = nodeGraph.audioNode())
+            audioEngine.setRemix(track->remix());
+    });
 
     // A jump is not a continuation: drop the smoothing envelopes so the old
     // position's spectrum does not bleed into the new one.

@@ -73,7 +73,7 @@ peak by lifting the Hann skirts (→ [ADR-0015](0015-linear-amplitude-and-expans
 `windowLengthSetsResolutionContinuously` asserts that a window between two powers of two
 gives a peak width between them, rather than snapping to one.
 
-> **Stale comment.** `Node.h:340-341` still claims `windowMs` is "Rounded up to a power of
+> **Stale comment.** `Node.h:381-382` still claims `windowMs` is "Rounded up to a power of
 > two internally". It is not, and the opposite is the whole point of this record.
 
 ## Revisiting it

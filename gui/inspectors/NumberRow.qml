@@ -22,6 +22,10 @@ Column {
 
     property alias from: field.from
     property alias to: field.to
+    /// The range nothing can leave, typed or not. For a setting that has one.
+    property alias minimum: field.minimum
+    property alias maximum: field.maximum
+    property alias logarithmic: field.logarithmic
     property alias step: field.step
     property alias integer: field.integer
     property string unit: ""

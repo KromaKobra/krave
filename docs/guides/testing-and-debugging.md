@@ -15,19 +15,21 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 ./build/linux-debug/bin/tst_graph cyclesAreRejected                    # one case
 ```
 
-## The nine targets
+## The eleven targets
 
 | Target | Links | Platform plugin | Cases |
 |---|---|---|---|
-| `tst_fft` | `krave_core` | none needed | 15 |
+| `tst_fft` | `krave_core` | none needed | 16 |
+| `tst_remix` | `krave_core` | none — `QTEST_GUILESS_MAIN` | 18 |
 | `tst_h264` | `krave_core` | none needed | 3 |
 | `tst_graph` | `krave_document` | `offscreen` | 57 |
-| `tst_project` | `krave_document` | `offscreen` | 21 |
+| `tst_project` | `krave_document` | `offscreen` | 23 |
 | `tst_session` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 6 |
 | `tst_history` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 19 |
 | `tst_pictures` | `krave_engine` | `offscreen` | 18 |
-| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 12 |
-| `tst_ui` | `krave_gui` | `offscreen` | 89 |
+| `tst_playback` | `krave_engine` | `offscreen` | 16 |
+| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 13 |
+| `tst_ui` | `krave_gui` | `offscreen` | 96 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
@@ -39,17 +41,17 @@ separately".
 `tst_ui` loads the real `Main.qml` over the real C++ objects. It keeps its settings in a
 temporary folder, so it neither reads nor changes your own panel layout.
 
-> **`AudioEngine`, `SpectrumEngine` and `ExportController` have next to no coverage.**
+> **`SpectrumEngine` and `ExportController` have little coverage.**
 > `tst_ui` runs them behind the editor, checks how a link follows a pause, a seek and an
-> export, and exports a few short clips. It checks nothing about the sound or the bands, and of an
-> exported pixel only that the editor's marks change none.
+> export, and exports a few short clips. It checks the sound of one, nothing about the bands, and of
+> an exported pixel only that the editor's marks change none.
 > That is the largest coverage gap in the project.
 
 ---
 
 ## The suite as an executable spec
 
-The 240 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 285 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -71,6 +73,36 @@ without opening the file.
 | `unresolvableLowBandsAreFlagged` | `activeFrom` |
 | `bandNormalizationFlattensWithoutCrushingDynamics` | auto-gain lifts without pinning |
 | `peakFocusClearsTheSpaceAroundATower` | a loud and a quiet note keep their height, what is beside them falls, nothing rises |
+
+### `tst_remix` — 18 cases
+
+The sound itself, measured: tones, clicks and levels go in, and frequencies, places and decibels are
+read off what comes out. Compiled with `-O2` in every configuration, or it would take minutes.
+→ [remix-pipeline](../4-code/remix-pipeline.md)
+
+- Each stage: `resamplingKeepsATonePure`, `speedingUpFoldsNothingBack`, `stretchingKeepsThePitch`,
+  `eachBandMovesItsOwnRange`, `theLimiterHoldsTheCeilingAndLeavesTheRestAlone`,
+  `aMorphKeepsANoteThatIsUpsideDown`.
+- The whole track: `neutralIsTheOriginal` (the same memory), `lengthFollowsSpeed`,
+  `speedMovesThePitchUnlessKept`, `clicksLandWhereTheyShould`, `aBoostNeverClips`.
+- **`cuttingTheTrackUpChangesNothing`** and **`joinsCannotBeHeard`**: what working on many cores must
+  not cost. **`theSameOnOneCoreAndOnMany`** is bit for bit.
+- `anEqualizerChangeSoundsLikeStartingOver` (the stretch that is kept), `settingsAreHeldToTheirLimits`,
+  `shortAndOddTracksSurvive`, `cancellingGivesUpQuickly`.
+
+### `tst_playback` — 16 cases
+
+A remix put under a track that is open. One case plays for real, at volume 0.
+
+- What the speakers read: `aSwapKeepsThePlace`, `aSwapFadesInsteadOfClicking`, `aSeekEndsTheFade`,
+  `readingPastTheEndIsSilence`.
+- **`aRemixKeepsThePlaceInTheSong`**, `aRemixWhilePlayingKeepsPlaying`, `aRemixChangesTheLength`,
+  `backToNeutralIsTheOriginal`, `aNewTrackIsRemixedToo`.
+- What overtakes what: `onlyTheLastOfManyChangesIsMade`, `aLateRemixOfTheOldTrackIsDropped`,
+  `aTrackIsNeverHeardUnderAnothersName`, `finishingWaitsForTheLastChange`,
+  `quittingDoesNotWaitForARemix`.
+- With the editor's other objects: `aProjectRemixesTheTrackThatIsOpen`,
+  `aRemixDoesNotRestartTheBars`.
 
 ### `tst_h264` — 3 cases
 
@@ -125,7 +157,7 @@ For the editor: `defaultValuesComeFromAFreshNode` (what Reset to Default restore
 `replacingTheNodesNeverExposesADeadOne` (a QML binding runs again from inside the destructor
 of a node it read, so the graph must be consistent at that moment).
 
-### `tst_project` — 22 cases
+### `tst_project` — 23 cases
 
 `roundTripPreservesEveryProperty`, `separatorsRoundTripEverySetting`, `blurNodesRoundTripEverySetting`,
 `transformNodesRoundTripTheirPlacement`, `imageNodesRoundTripTheirSourceAndCrop`,
@@ -134,6 +166,7 @@ of a node it read, so the graph must be consistent at that moment).
 `projectFileContainsNoAudioPath`, `rejectsNewerFormatVersion`,
 `loadingAFileWithoutAnOutputSynthesizesOne`,
 `loadingAFileWithAnInvalidConnectionDropsOnlyThatEdge`, `everyExampleProjectLoads`,
+`theRemixIsSavedWithTheProject`,
 `renderListFollowsTheVisualChain`, `audioSourcesAreDiscovered`, `mirrorSpectrumIsSymmetric`.
 
 Links: `drivesRoundTrip`, `savingMidBeatWritesTheQuietValue`, `version3FilesStillOpen`,
@@ -196,7 +229,7 @@ and as a curve and compares the pictures, so it skips without a display too.
 `fluidBarsAreRoundAndFlowOutOfTheGround` looks at the tips, the valleys and the silence between.
 `aWiggleMovesLayersAndGroups` checks where a wiggle is added.
 
-### `tst_ui` — 89 cases
+### `tst_ui` — 96 cases
 
 | Test | Invariant |
 |---|---|
@@ -206,6 +239,10 @@ and as a curve and compares the pictures, so it skips without a display too.
 | `anInspectorFollowsTheSelection` | any type to any other, and the node deleted while shown |
 | `severalSelectedShowsNoSettings` | one set of settings cannot be about several nodes |
 | `everyExampleOpensInTheEditor` | with a node of the last one still in the inspector |
+| `theRemixButtonOpensItsSettings` | with the Properties panel closed, and for the Audio node of the project that is open *now* |
+| **`everyStyleIsOneUndoAndOneRemix`** | and sets every setting, whatever they were before |
+| `theStyleThatMatchesIsLit`, `aRemixSaysWhatItDoes`, `aSpeedCannotLeaveItsRange` | the rest of the remix's settings |
+| `theTimelineFitsAtAnyWidth` | the bar over the timeline, with a very long title |
 | `everyCommandWithKeysHasItsShortcut` | and no two commands share a key |
 | `keysTypedIntoAFieldStayThere` | Delete and Space, in a text field and in a number field |
 | `deleteRemovesTheNodeOnShow`, `renamingOpensTheGraphPanel` | the keyboard, end to end |
@@ -254,6 +291,7 @@ and as a curve and compares the pictures, so it skips without a display too.
 | `scrubbingKeepsThePictureMoving` | even if every frame was asked for before the latest seek |
 | ⌧ `poppedOutPanelsAreLockedDuringAnExport` | Makes an MP4 where ffmpeg can |
 | ⌧ `anExportEndsWhenFfmpegDies` | with its message, rather than at "Rendering…" for good |
+| ⌧ **`anExportCarriesTheRemix`** | exported the moment after a change, and the video read back: its length and its pitch |
 
 ### The ones that need a display
 

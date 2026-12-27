@@ -14,6 +14,7 @@ class QQuickItem;
 class QQuickRenderControl;
 class QQuickWindow;
 class QProcess;
+class QTemporaryFile;
 class QRhi;
 class QRhiTexture;
 class QRhiRenderBuffer;
@@ -101,6 +102,9 @@ Q_SIGNALS:
 private:
     bool buildScene();
     void teardownScene();
+    /// Write the remixed track to where ffmpeg can read it. False, with the export failed, when
+    /// there is no room for it.
+    bool writeSound();
     bool startProcess();
     void renderNextFrame();
     void finish(bool success);
@@ -126,6 +130,8 @@ private:
     std::unique_ptr<QRhiRenderPassDescriptor> m_renderPass;
 
     QProcess *m_process = nullptr;
+    /// The remixed track. Null for one that is not, whose file ffmpeg reads itself.
+    std::unique_ptr<QTemporaryFile> m_sound;
     std::unique_ptr<QAnimationDriver> m_animationDriver;
     QTimer m_frameTimer;
     QElapsedTimer m_clock;

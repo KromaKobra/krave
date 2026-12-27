@@ -16,12 +16,16 @@ Part {
     name: "tag"
     theme: ThemeScope.instance
     checked: root.accent
-    implicitWidth: label.implicitWidth + theme.metrics.spacing * 2
+    // Whole pixels, because a layout gives nothing else: a quarter of one too few cuts the text.
+    implicitWidth: Math.ceil(label.implicitWidth) + theme.metrics.spacing * 2
     implicitHeight: label.implicitHeight + theme.metrics.spacingTiny * 2 + 2
 
     Label {
         id: label
         anchors.centerIn: parent
+        // For one that is given less room than its text takes, like a long title in the timeline.
+        width: Math.min(implicitWidth, root.width - root.theme.metrics.spacing * 2)
+        elide: Text.ElideRight
         text: root.text
         textStyle: "caption"
         color: root.ink

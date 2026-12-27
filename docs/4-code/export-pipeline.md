@@ -44,25 +44,26 @@ on `progressChanged` rather than on their own signals.
 
 ## `start()` — preconditions and setup
 
-`ExportController.cpp:316`:
+`ExportController.cpp:344`:
 
 1. Validate wiring, `audio->hasTrack()`, ffmpeg availability, output path.
 2. Round `w`/`h` to even; clamp `fps`.
-3. `totalFrames = ceil(duration × fps)`.
+3. `AudioEngine::finishRemix()`, since a change made a moment ago may still be on its way, and then
+   `totalFrames = ceil(duration × fps)`.
    For H.264, `ffmpeg::h264Arguments()` finds an encoder that works, or this stops here with
    a message saying what to do.
 4. **Stop the spectrum tick and pause playback** — both would fight the export for the
    layer band values, since all three write the same `Node` objects.
    `m_spectrumWasRunning` is remembered and restored in `finish()`.
 5. `resetExportState()` — the export analyzers start from a clean envelope.
-6. `buildScene()`, `startProcess()`, install the animation driver.
+6. `buildScene()`, `writeSound()`, `startProcess()`, install the animation driver.
 7. `m_frameTimer.start()` — **interval 0, repeating**.
 
 ---
 
 ## The offscreen scene
 
-`buildScene()`, `ExportController.cpp:128-206`:
+`buildScene()`, `ExportController.cpp:129-207`:
 
 1. `QQuickRenderControl` + `QQuickWindow(renderControl)`, geometry `0,0,w,h`, background
    `project->canvasColor()`.
@@ -81,7 +82,7 @@ on `progressChanged` rather than on their own signals.
 
 > "`QQuickWindow::grabWindow()` returns a null image for a render-control-backed window,
 > so the export renders into an explicit texture and reads that back."
-> — `ExportController.cpp:178-179`
+> — `ExportController.cpp:179-180`
 
 Qt 5's `QQuickRenderControl::grab()` is gone. This is also the entire reason
 `Qt6::GuiPrivate` is a hard link dependency: `QRhi` lives behind private Gui headers, and
@@ -101,7 +102,7 @@ the file needs `#include <rhi/qrhi.h>`.
 `renderNextFrame()` runs on a **zero-interval repeating timer** — one frame per
 event-loop pass, so the editor UI keeps repainting and progress keeps updating.
 
-Order per frame (`ExportController.cpp:396-470`):
+Order per frame (`ExportController.cpp:429-503`):
 
 1. Done check.
 2. `process->state() != Running` → fail with ffmpeg's stderr.
@@ -164,6 +165,7 @@ trouble".
 -y -hide_banner -loglevel error
 -f rawvideo -pixel_format rgba -video_size {W}x{H} -framerate {fps} -i -
 [withAudio]        -i {audio->trackPath()}
+  or, remixed      -f f32le -ar {rate} -ac {channels} -i {temporary file}
 [prores]           -c:v prores_ks -profile:v 3 -pix_fmt yuv422p10le
 [h264, libx264]    -c:v libx264 -preset medium -crf {quality} -pix_fmt yuv420p
 [h264, otherwise]  -c:v libopenh264 -profile:v high -rc_mode quality
@@ -192,6 +194,10 @@ Two choices are commented in place:
 
 > **The muxed audio is the original file, decoded a second time by ffmpeg** — not the
 > 48 kHz f32 PCM that drove the analysis. Any A/V sync argument has to account for that.
+>
+> **A remixed track is that PCM.** `writeSound()` puts it into a temporary file, because stdin is
+> taken by the picture. It is about 23 MB a minute, and a full disk fails the export with a message.
+> → [remix-pipeline](remix-pipeline.md)
 
 `startProcess()` uses `SeparateChannels`, connects `bytesWritten` (the resume hook), `finished`
 (the wake hook) and `errorOccurred`, then `start()` + `waitForStarted(10000)`.
@@ -217,7 +223,7 @@ Two choices are commented in place:
    flushes and finalizes the container" — then `waitForFinished(120000)`, killing on
    timeout. On failure, `kill()` + `waitForFinished(2000)`.
 4. Read stderr; downgrade to failure on a non-zero exit.
-5. `deleteLater()` the process; `teardownScene()`.
+5. `deleteLater()` the process; remove the temporary sound file; `teardownScene()`.
 6. **On failure, `QFile::remove(outputPath)`** — "never leave a half-written file behind
    pretending to be a finished export".
 7. Clear `exporting`; set status; **restart the spectrum tick if it was running**; emit
@@ -241,12 +247,13 @@ not redundant: a popped-out panel is in a window the dialog does not cover.
 
 ## Testing
 
-**Three tests run an export, and they need a display.**
+**Four tests run an export, and they need a display.**
 `tst_ui::poppedOutPanelsAreLockedDuringAnExport` renders two seconds, to MP4 where ffmpeg can,
 and checks that it finishes without an error. `tst_ui::anExportEndsWhenFfmpegDies` checks that
 a dead ffmpeg is reported. The offscreen platform has no RHI to render with, so under `ctest`
 they skip. → [how to run them](../guides/testing-and-debugging.md#the-ones-that-need-a-display)
-Neither of those looks at the pixels. `tst_ui::anExportedFrameHasNoMarks` does, but only to see that
+`tst_ui::anExportCarriesTheRemix` reads the video back and listens to it: length and pitch.
+None of those looks at the pixels. `tst_ui::anExportedFrameHasNoMarks` does, but only to see that
 an outline and a fade in the editor change none of them. The headless `--render --cancel-after N` mode that once provided
 regression coverage was deleted in `5fa7fa8` along with all CLI parsing — see
 [Known discrepancies](../README.md#known-discrepancies).

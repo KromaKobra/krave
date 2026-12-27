@@ -2,6 +2,7 @@
 
 #include "NodePorts.h"
 
+#include <RemixSettings.h>
 #include <SpectrumAnalyzer.h>
 
 #include <QColor>
@@ -308,9 +309,34 @@ protected:
 /// Deliberately exposes only the `level` every source has and NOT bass/mid/treble: with
 /// a single band the centre frequency lands in exactly one of those three buckets and
 /// the other two read 0.0, which would be a trap rather than an API.
+///
+/// What is done to the track is set here as well. A project has exactly one of these and it
+/// stands for the track, so whatever changes the sound changes it for everything wired after
+/// it, for the speakers and for the export. The node only holds the numbers: AudioEngine is
+/// given remix() and does the work.
 class AudioNode : public AudioSourceNode
 {
     Q_OBJECT
+
+    /// 1.25 is a quarter faster, and a quarter shorter.
+    Q_PROPERTY(qreal speed MEMBER m_speed NOTIFY changed)
+    /// Off, the pitch goes with the speed, as on a record.
+    Q_PROPERTY(bool keepPitch MEMBER m_keepPitch NOTIFY changed)
+    /// In semitones, on top of what the speed does to it.
+    Q_PROPERTY(qreal pitch MEMBER m_pitch NOTIFY changed)
+
+    // --- Equalizer, in decibels -------------------------------------------
+    Q_PROPERTY(qreal eqBass MEMBER m_eqBass NOTIFY changed)
+    Q_PROPERTY(qreal eqLowMids MEMBER m_eqLowMids NOTIFY changed)
+    Q_PROPERTY(qreal eqMids MEMBER m_eqMids NOTIFY changed)
+    Q_PROPERTY(qreal eqHighMids MEMBER m_eqHighMids NOTIFY changed)
+    Q_PROPERTY(qreal eqTreble MEMBER m_eqTreble NOTIFY changed)
+
+    /// How much higher the music sounds than the original, in semitones: what the speed does to
+    /// it and what `pitch` does, together.
+    Q_PROPERTY(qreal semitones READ semitones NOTIFY changed)
+    /// Whether any of this makes a difference to the sound.
+    Q_PROPERTY(bool remixed READ isRemixed NOTIFY changed)
 
 public:
     explicit AudioNode(QObject *parent = nullptr);
@@ -318,6 +344,21 @@ public:
     QString typeId() const override { return QStringLiteral("audio"); }
 
     SpectrumParams analysisParams() const override;
+
+    /// The settings above, held to what the sound can be made from. A file can say anything.
+    RemixSettings remix() const;
+    qreal semitones() const { return remix().semitones(); }
+    bool isRemixed() const { return !remix().isNeutral(); }
+
+private:
+    qreal m_speed = 1.0;
+    bool m_keepPitch = false;
+    qreal m_pitch = 0.0;
+    qreal m_eqBass = 0.0;
+    qreal m_eqLowMids = 0.0;
+    qreal m_eqMids = 0.0;
+    qreal m_eqHighMids = 0.0;
+    qreal m_eqTreble = 0.0;
 };
 
 /// Conditions the audio into the numbers the spectrum nodes actually draw.

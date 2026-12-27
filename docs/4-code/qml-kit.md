@@ -105,7 +105,7 @@ NumberRow {
 
 | Row | For | Its own properties |
 |---|---|---|
-| `NumberRow` | numbers: drag, step or type | `from`, `to`, `step`, `integer`, `unit` |
+| `NumberRow` | numbers: drag, step or type | `from`, `to`, `step`, `integer`, `unit`, `logarithmic`, `minimum`, `maximum` |
 | `CheckRow` | a yes/no detail | — |
 | `SwitchRow` | turning a whole feature on, usually with rows that depend on it | — |
 | `ChoiceRow` | 2–3 options, all in view | `options: [{text, value}]` |
@@ -126,7 +126,8 @@ from it:
 - **Help.** `info` is the label's tooltip. `details` is the long version, for the few
   settings that need one; it is reached from the row's right-click menu.
 
-`from` and `to` are the range a drag covers, not a limit — a typed value may pass them.
+`from` and `to` are the range a drag covers, not a limit — a typed value may pass them. The few
+settings that have a limit give it as `minimum` and `maximum`.
 
 `InspectorNote` is a line of explanation between rows.
 
@@ -152,9 +153,10 @@ which those are (`nodeGraph.isDrivable`); the inspector files say nothing about 
 | **`AppDialog`** | A modal box with a title, content and `actions`. Quilt has no dialog; this is Qt's template on Quilt's parts |
 | **`NoteDialog`** | An `AppDialog` that only says something: errors, and `details` |
 | **`NoticeBar`** | Dismissable strip under the title bar; carries `sessionWarning` |
+| **`RemixStyles`** | Nightcore, Slowed and so on: buttons that set all eight settings of the Audio node. The one that is lit is worked out from those, never stored |
 | **`Tag`** | Small pill for read-only metadata (canvas size, fps, node type) |
 | **`VolumeRange`** | A live volume meter with two handles, for what a link counts as quiet and as loud. Quilt has no two-handled control |
-| **`WaveformStrip`** | `Canvas` drawing a min/max peak envelope. Repaints on track change only |
+| **`WaveformStrip`** | `Canvas` drawing a min/max peak envelope. Repaints when the sound changes, only |
 
 > **`WaveformStrip` is worth copying as a pattern.** Playback progress is not a repaint —
 > the timeline draws the strip twice and clips the second copy at the playhead, so
@@ -173,7 +175,7 @@ To add one: declare the `Command`, **add it to `all` if it has keys**, and put a
 it is left out of `all`, or if its keys are already taken.
 
 `CommandShortcuts` goes in every window, the popped-out ones included. Set `typable: true`
-on a command whose key means something to a text field (Space, Delete). Undo and redo are not:
+on a command whose key means something to a text field (Space, Delete, R). Undo and redo are not:
 a text cursor takes those keys before a shortcut sees them, and gives them up on Return.
 
 A command that replaces or closes the project goes through `leaveRequested`, or unsaved changes

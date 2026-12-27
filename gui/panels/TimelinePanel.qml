@@ -90,6 +90,8 @@ Item {
                 textStyle: "mono"
             }
             Label {
+                // The ruler says it too. In a narrow panel the room is needed for the buttons.
+                visible: root.width >= 540
                 text: "/ " + root.formatTime(root.duration)
                 textStyle: "mono"
                 color: Theme.palette.textTertiary
@@ -98,9 +100,33 @@ Item {
             Item { Layout.fillWidth: true }
 
             Tag {
-                Layout.rightMargin: Theme.metrics.spacing
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: implicitWidth
                 visible: audioEngine.hasTrack
                 text: audioEngine.trackTitle
+            }
+            // For the remix that takes a while. Most are there before this would be.
+            BusyIndicator {
+                visible: showing
+                running: audioEngine.remixing && !audioEngine.loading
+            }
+            Button {
+                Layout.rightMargin: Theme.metrics.spacing
+
+                readonly property var settings: nodeGraph.audioNode
+                readonly property real speed: settings ? settings.speed : 1
+
+                objectName: "remixButton"
+                // The speed, because it is why the track is not as long as it was.
+                text: speed === 1 ? qsTr("Remix")
+                                  : qsTr("Remix %1×").arg(Math.round(speed * 100) / 100)
+                styleName: "choice"
+                checkable: true
+                checked: settings !== null && settings.remixed
+                enabled: root.commands.remix.enabled
+                Accessible.description: qsTr("Speed, pitch and equalizer")
+                onClicked: root.commands.remix.trigger()
             }
             IconButton {
                 iconName: audioEngine.volume > 0 ? "speaker" : "speaker-mute"

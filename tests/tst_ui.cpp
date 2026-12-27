@@ -189,6 +189,14 @@ private Q_SLOTS:
     void severalSelectedShowsNoSettings();
     void everyExampleOpensInTheEditor();
 
+    // ---- the remix
+    void theRemixButtonOpensItsSettings();
+    void everyStyleIsOneUndoAndOneRemix();
+    void theStyleThatMatchesIsLit();
+    void aRemixSaysWhatItDoes();
+    void aSpeedCannotLeaveItsRange();
+    void theTimelineFitsAtAnyWidth();
+
     void everyCommandWithKeysHasItsShortcut();
     void keysTypedIntoAFieldStayThere();
     void deleteRemovesTheNodeOnShow();
@@ -241,6 +249,8 @@ private Q_SLOTS:
     void theCanvasSurvivesBeingPoppedOut();
     void poppedOutPanelsAreLockedDuringAnExport();
     void anExportEndsWhenFfmpegDies();
+    void anExportCarriesTheRemix_data();
+    void anExportCarriesTheRemix();
 
     void aLinkMovesThePictureWithoutTouchingTheProject();
     void aFrameFromBeforeASeekLeavesNothingBehind();
@@ -805,6 +815,221 @@ void TestUi::everyExampleOpensInTheEditor()
 }
 
 // -------------------------------------------------------------------- commands
+
+void TestUi::theRemixButtonOpensItsSettings()
+{
+    m_editor->nodeGraph.setSelectedIds({});
+    QQuickItem *properties = panel(QStringLiteral("properties"));
+    QMetaObject::invokeMethod(properties, "close");
+    QTest::qWait(300);
+    QVERIFY(!properties->property("isOpen").toBool());
+
+    QQuickItem *timeline = item(QStringLiteral("TimelinePanel"));
+    auto *button = timeline->findChild<QQuickItem *>(QStringLiteral("remixButton"));
+    QVERIFY(button);
+    // There with no track open, too: a remix is part of the project.
+    QVERIFY(button->isEnabled());
+    click(button);
+    QTRY_VERIFY(properties->property("isOpen").toBool());
+    const AudioNode *track = m_editor->nodeGraph.audioNode();
+    QCOMPARE(m_editor->nodeGraph.selectedNodeId(), track->nodeId());
+    QTRY_VERIFY(!itemsOf(item(QStringLiteral("PropertyPanel")), QStringLiteral("RemixStyles")).isEmpty());
+
+    // The same from the keyboard.
+    m_editor->nodeGraph.setSelectedIds({});
+    panel(QStringLiteral("canvas"))->forceActiveFocus(Qt::MouseFocusReason);
+    QTest::keyClick(m_window, Qt::Key_R);
+    QTRY_COMPARE(m_editor->nodeGraph.selectedNodeId(), track->nodeId());
+
+    // A project that is opened has another Audio node, under the same id as the last one.
+    m_editor->project.newProject();
+    QTest::qWait(50);
+    m_editor->nodeGraph.audioNode()->setProperty("speed", 1.25);
+    QTRY_COMPARE(button->property("text").toString(), QStringLiteral("Remix 1.25×"));
+    QVERIFY(button->property("checked").toBool());
+    m_editor->nodeGraph.audioNode()->setProperty("speed", 1.0);
+    QTRY_COMPARE(button->property("text").toString(), QStringLiteral("Remix"));
+    QVERIFY(!button->property("checked").toBool());
+    NO_QML_WARNINGS();
+}
+
+/// The button of one style. By what is shown, because a Repeater's items are nobody's children.
+static QQuickItem *styleButton(QQuickItem *styles, const QString &key)
+{
+    for (QQuickItem *button : itemsOf(styles, QStringLiteral("Button"))) {
+        if (button->objectName() == key)
+            return button;
+    }
+    return nullptr;
+}
+
+void TestUi::everyStyleIsOneUndoAndOneRemix()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    QQuickItem *inspector = inspectorFor(graph.audioNode()->nodeId());
+    const auto styles = itemsOf(inspector, QStringLiteral("RemixStyles"));
+    QCOMPARE(styles.size(), 1);
+    // Something in every setting, for a style that leaves one of them as it was.
+    for (const char *setting : {"speed", "pitch", "eqBass", "eqLowMids", "eqMids", "eqHighMids", "eqTreble"})
+        graph.audioNode()->setProperty(setting, 1.5);
+    graph.audioNode()->setProperty("keepPitch", true);
+    QCoreApplication::processEvents();
+    const Snapshot before = Snapshot::of(graph);
+
+    const QStringList keys{QStringLiteral("original"), QStringLiteral("nightcore"), QStringLiteral("slowed"),
+                           QStringLiteral("slowedBass"), QStringLiteral("bass")};
+    for (const QString &key : keys) {
+        QQuickItem *button = styleButton(styles.first(), key);
+        QVERIFY2(button, qPrintable(key));
+        click(button);
+        QVERIFY2(styles.first()->property("current").toString() == key, qPrintable(key));
+        const RemixSettings now = graph.audioNode()->remix();
+        QCOMPARE(now.isNeutral(), key == QLatin1String("original"));
+        QCOMPARE(now.speed > 1, key == QLatin1String("nightcore"));
+        QCOMPARE(now.speed < 1, key.startsWith(QLatin1String("slowed")));
+        QCOMPARE(now.gains[RemixSettings::Bass] > 0, key.endsWith(QLatin1String("ass")));
+        QVERIFY(!now.keepPitch && now.pitch == 0 && now.gains[RemixSettings::Treble] == 0);
+        history().undo();
+        QVERIFY2(Snapshot::of(graph) == before, qPrintable(key));
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theStyleThatMatchesIsLit()
+{
+    AudioNode *track = m_editor->nodeGraph.audioNode();
+    QQuickItem *styles = itemsOf(inspectorFor(track->nodeId()), QStringLiteral("RemixStyles")).value(0);
+    QVERIFY(styles);
+    const auto lit = [styles] {
+        QStringList keys;
+        for (const QQuickItem *button : itemsOf(styles, QStringLiteral("Button"))) {
+            if (button->property("checked").toBool())
+                keys << button->objectName();
+        }
+        return keys.join(u' ');
+    };
+    QCOMPARE(lit(), QStringLiteral("original"));
+
+    // Set by hand is as good as clicked.
+    track->setProperty("speed", 0.85);
+    QTRY_COMPARE(lit(), QStringLiteral("slowed"));
+    track->setProperty("eqBass", 8.0);
+    QTRY_COMPARE(lit(), QStringLiteral("slowedBass"));
+    track->setProperty("eqBass", 7.0);
+    QTRY_COMPARE(lit(), QString());
+
+    // A click on the one that is lit leaves it lit.
+    QQuickItem *nightcore = styleButton(styles, QStringLiteral("nightcore"));
+    click(nightcore);
+    QTRY_COMPARE(lit(), QStringLiteral("nightcore"));
+    click(nightcore);
+    QTest::qWait(50);
+    QCOMPARE(lit(), QStringLiteral("nightcore"));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aRemixSaysWhatItDoes()
+{
+    AudioNode *track = m_editor->nodeGraph.audioNode();
+    QQuickItem *inspector = inspectorFor(track->nodeId());
+    QQuickItem *note = itemsOf(inspector, QStringLiteral("InspectorNote")).value(0);
+    QVERIFY(note);
+    QVERIFY(!note->isVisible());
+
+    track->setProperty("speed", 1.25);
+    QTRY_VERIFY(note->isVisible());
+    QCOMPARE(note->property("text").toString(), QStringLiteral("Sounds 3.9 semitones higher."));
+    track->setProperty("pitch", -6.0);
+    QCOMPARE(note->property("text").toString(), QStringLiteral("Sounds 2.1 semitones lower."));
+    track->setProperty("pitch", 0.0);
+    track->setProperty("keepPitch", true);
+    QCOMPARE(note->property("text").toString(), QStringLiteral("Sounds as high as the original."));
+
+    if (!ffmpeg::isAvailable())
+        return;
+    QTemporaryDir dir;
+    const QString file = dir.filePath(QStringLiteral("tone.wav"));
+    QProcess make;
+    make.start(ffmpeg::ffmpegPath(), {QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-f"),
+                                      QStringLiteral("lavfi"), QStringLiteral("-i"),
+                                      QStringLiteral("sine=440:d=100"), file});
+    QVERIFY(make.waitForFinished());
+    m_editor->audioEngine.importFile(QUrl::fromLocalFile(file));
+    QTRY_COMPARE(note->property("text").toString(),
+                 QStringLiteral("Sounds as high as the original. Plays in 1:20 instead of 1:40."));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aSpeedCannotLeaveItsRange()
+{
+    AudioNode *track = m_editor->nodeGraph.audioNode();
+    QQuickItem *row = rowFor(inspectorFor(track->nodeId()), QStringLiteral("speed"));
+    auto *field = row->property("control").value<QQuickItem *>();
+    // Further than a drag goes, and no further than there is a sound for.
+    for (const auto &[typed, held] : {std::pair("3", 3.0), std::pair("0", 0.25), std::pair("100", 4.0)}) {
+        QVERIFY(QMetaObject::invokeMethod(field, "pasteText", Q_ARG(QString, QString::fromLatin1(typed))));
+        QCOMPARE(track->property("speed").toDouble(), held);
+    }
+}
+
+void TestUi::theTimelineFitsAtAnyWidth()
+{
+    waitForThePanels();
+    if (ffmpeg::isAvailable()) {
+        // With a title longer than the panel, and the widest the button gets.
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QString(120, u'M') + QStringLiteral(".wav"));
+        QProcess make;
+        make.start(ffmpeg::ffmpegPath(), {QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-f"),
+                                          QStringLiteral("lavfi"), QStringLiteral("-i"),
+                                          QStringLiteral("sine=440:d=2"), file});
+        QVERIFY(make.waitForFinished());
+        m_editor->nodeGraph.audioNode()->setProperty("speed", 1.25);
+        m_editor->audioEngine.importFile(QUrl::fromLocalFile(file));
+        QTRY_VERIFY(m_editor->audioEngine.hasTrack());
+    }
+    QQuickItem *timeline = item(QStringLiteral("TimelinePanel"));
+    QQuickItem *dockPanel = timeline->parentItem();
+    QQuickItem holder(m_window->contentItem());
+    holder.setHeight(160);
+    timeline->setParentItem(&holder);
+    const auto putBack = qScopeGuard([&] { timeline->setParentItem(dockPanel); });
+    auto *button = timeline->findChild<QQuickItem *>(QStringLiteral("remixButton"));
+    QVERIFY(button);
+    if (m_editor->audioEngine.hasTrack()) {
+        // The title is all there when there is room for it, and only then.
+        QQuickItem *title = itemsOf(itemsOf(timeline, QStringLiteral("Tag")).value(0), QStringLiteral("Label")).value(0);
+        QVERIFY(title);
+        holder.setWidth(4000);
+        QTRY_VERIFY2(!title->property("truncated").toBool(),
+                     qPrintable(QStringLiteral("%1 wide, in a tag %2 wide, needs %3 and %4")
+                                    .arg(title->width()).arg(title->parentItem()->width())
+                                    .arg(title->implicitWidth()).arg(title->parentItem()->implicitWidth())));
+        holder.setWidth(420);
+        QTRY_VERIFY(title->property("truncated").toBool());
+    }
+    // 420 is the narrowest the dock makes it.
+    for (const qreal width : {420.0, 539.0, 540.0, 700.0, 1400.0}) {
+        holder.setWidth(width);
+        QTest::qWait(30);
+        QCOMPARE(timeline->width(), width);
+        QList<QQuickItem *> row = button->parentItem()->childItems();
+        std::sort(row.begin(), row.end(), [](QQuickItem *a, QQuickItem *b) { return a->x() < b->x(); });
+        qreal last = 0;
+        for (const QQuickItem *part : std::as_const(row)) {
+            if (!part->isVisible() || part->width() <= 0)
+                continue;
+            QVERIFY2(part->x() >= last - 0.5,
+                     qPrintable(QStringLiteral("%1 px wide: a %2 at %3 is over something")
+                                    .arg(width).arg(qmlType(part)).arg(part->x())));
+            last = part->x() + part->width();
+        }
+        QVERIFY2(last <= button->parentItem()->width() + 0.5,
+                 qPrintable(QStringLiteral("%1 px wide: %2 > %3").arg(width).arg(last)
+                                .arg(button->parentItem()->width())));
+    }
+    NO_QML_WARNINGS();
+}
 
 void TestUi::everyCommandWithKeysHasItsShortcut()
 {
@@ -2468,6 +2693,68 @@ void TestUi::anExportEndsWhenFfmpegDies()
     QTRY_VERIFY_WITH_TIMEOUT(!exporter.isExporting(), 10000);
     QVERIFY2(exporter.lastError().contains(QStringLiteral("No space left on device")),
              qPrintable(exporter.lastError()));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::anExportCarriesTheRemix_data()
+{
+    QTest::addColumn<double>("speed");
+    QTest::addColumn<QString>("codec");
+    QTest::newRow("remixed, ProRes") << 2.0 << QStringLiteral("prores");
+    QTest::newRow("remixed, H.264") << 2.0 << QStringLiteral("h264");
+    QTest::newRow("as it is") << 1.0 << QStringLiteral("prores");
+}
+
+void TestUi::anExportCarriesTheRemix()
+{
+    QFETCH(double, speed);
+    QFETCH(QString, codec);
+    if (!ffmpeg::isAvailable())
+        QSKIP("no ffmpeg on this machine");
+
+    // Two seconds of 440 Hz and two of 880. Twice as fast that is 880, then 1760.
+    QTemporaryDir dir;
+    const QString track = dir.filePath(QStringLiteral("tone.wav"));
+    QProcess make;
+    make.start(ffmpeg::ffmpegPath(),
+               {QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-f"),
+                QStringLiteral("lavfi"), QStringLiteral("-i"),
+                QStringLiteral("aevalsrc=0.4*sin(2*PI*440*t*(1+gte(t\\,2))):s=48000:d=4"), track});
+    QVERIFY(make.waitForFinished());
+    AudioEngine &audio = m_editor->audioEngine;
+    audio.importFile(QUrl::fromLocalFile(track));
+    QTRY_VERIFY(audio.hasTrack());
+
+    // And exported at once, without waiting for it to be heard.
+    m_editor->nodeGraph.audioNode()->setProperty("speed", speed);
+    ExportController &exporter = m_editor->exportController;
+    exporter.setProperty("width", 320);
+    exporter.setProperty("height", 180);
+    exporter.setProperty("videoCodec", codec);
+    const QString video = dir.filePath(QStringLiteral("out.") + exporter.suggestedExtension());
+    if (!exporter.start(QUrl::fromLocalFile(video)))
+        QSKIP(qPrintable(QStringLiteral("cannot export here: ") + exporter.lastError()));
+    QCOMPARE(exporter.totalFrames(), int(std::ceil(4.0 / speed * 30)));
+    QSignalSpy finished(&exporter, &ExportController::finished);
+    QTRY_VERIFY_WITH_TIMEOUT(!exporter.isExporting(), 60000);
+    QVERIFY2(finished.value(0).value(0).toBool(), qPrintable(exporter.lastError()));
+
+    // Read back the way any track is.
+    AudioEngine heard;
+    heard.importFile(QUrl::fromLocalFile(video));
+    QTRY_VERIFY(heard.hasTrack());
+    const double length = 4.0 / speed;
+    QVERIFY2(std::abs(heard.duration() - length) < 0.1, qPrintable(QString::number(heard.duration())));
+    const auto pitchAt = [&heard](double from) {
+        const QVector<float> &samples = heard.buffer().samples();
+        const int channels = heard.buffer().channels();
+        int crossings = 0;
+        for (int i = int(from * 48000); i < int((from + 0.5) * 48000); ++i)
+            crossings += samples.at(i * channels) < 0 && samples.at((i + 1) * channels) >= 0;
+        return crossings / 0.5;
+    };
+    QVERIFY2(std::abs(pitchAt(length * 0.1) - 440 * speed) < 6, qPrintable(QString::number(pitchAt(length * 0.1))));
+    QVERIFY2(std::abs(pitchAt(length * 0.6) - 880 * speed) < 6, qPrintable(QString::number(pitchAt(length * 0.6))));
     NO_QML_WARNINGS();
 }
 

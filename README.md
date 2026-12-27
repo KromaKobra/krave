@@ -38,7 +38,7 @@ matches what you are doing.
 | Work on a subsystem | [3 · Components](docs/3-components/) |
 | Look up an exact value | [4 · Code](docs/4-code/) |
 | Add a node type | [guides/add-a-node-type](docs/guides/add-a-node-type.md) |
-| Know *why* something is so | [decisions/](docs/decisions/README.md) — 30 ADRs |
+| Know *why* something is so | [decisions/](docs/decisions/README.md) — 31 ADRs |
 | Avoid the traps | [4 · qt-quirks](docs/4-code/qt-quirks.md) |
 
 ## Requirements
@@ -108,6 +108,11 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
 - **Import audio** (`Ctrl+I`) loads mp3/wav/flac/aac/m4a/ogg. A waveform, a time ruler and
   a draggable playhead fill the timeline along the bottom; scrubbing seeks audio and
   visuals together.
+- **Remix** (`R`, or the button in the timeline) makes the track nightcore, slowed or bass boosted in
+  one click, or anything else with the settings under it: speed, pitch, a box that keeps the pitch
+  when the speed changes, and a five-band equalizer. You hear it while the music plays, the visuals
+  follow it, and it is in the exported video. It is saved with the project, so a project can turn
+  any track you import into nightcore.
 - The **node graph** (left) is where the scene is built. Drag from an output to an input to
   connect. Ctrl+scroll zooms, scrolling and middle-drag move the view, and a map appears when not
   all of it is in sight. Drag on empty space to select several nodes. Double-click to rename,

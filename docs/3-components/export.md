@@ -128,7 +128,7 @@ H.264 is `yuv420p` because "some players and most hardware decoders will not tou
 frame.
 
 **The muxed audio is the original file**, decoded a second time by ffmpeg — not the 48 kHz
-f32 PCM that drove the analysis.
+f32 PCM that drove the analysis. **Of a remixed track it is that PCM**, through a temporary file.
 
 Full argument list in [4 · export-pipeline](../4-code/export-pipeline.md#ffmpeg-arguments).
 

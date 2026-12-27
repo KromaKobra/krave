@@ -11,6 +11,9 @@ licenses are in `licenses/`.
 | ICU, which comes with Qt | Unicode License | <https://icu.unicode.org> |
 | Libraries from Ubuntu 22.04 | each has a file in `licenses/` | <https://packages.ubuntu.com/jammy/> |
 
-[Quilt](https://github.com/KromaKobra/quilt), under the MIT License, is compiled into Krave.
+Compiled into Krave, all under the MIT License: [Quilt](https://github.com/KromaKobra/quilt), and
+[Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) with
+[Signalsmith Linear](https://github.com/Signalsmith-Audio/linear), which change the length of a track
+without changing its pitch.
 
 ffmpeg does not come with Krave. It uses the one on your system.

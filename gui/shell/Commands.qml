@@ -18,6 +18,7 @@ QtObject {
     signal saveDialogRequested()
     signal importDialogRequested()
     signal exportDialogRequested()
+    signal remixRequested()
     signal renameRequested(int nodeId)
     signal arrangeRequested()
     signal fitGraphRequested()
@@ -154,10 +155,20 @@ QtObject {
         onTriggered: audioEngine.seek(0)
     }
 
+    // Without a track as well: a remix is part of the project, and one can be made ready first.
+    readonly property Command remix: Command {
+        text: qsTr("Remix the track")
+        keys: ["R"]
+        typable: true
+        enabled: root.unlocked
+        onTriggered: root.remixRequested()
+    }
+
     /// Every command with keys, for CommandShortcuts. One that is left out of here still
     /// works from its menu, and its keys silently do nothing -- tst_ui checks that none is.
     readonly property list<Command> all: [
         newProject, open, save, saveAs, importAudio, exportVideo, quit,
-        undo, redo, deleteNodes, selectAll, rename, fitGraph, zoomGraphToFull, playPause
+        undo, redo, deleteNodes, selectAll, rename, fitGraph, zoomGraphToFull, playPause,
+        remix
     ]
 }

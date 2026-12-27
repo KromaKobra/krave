@@ -19,6 +19,7 @@
 #include <QQuickRenderControl>
 #include <QQuickRenderTarget>
 #include <QQuickWindow>
+#include <QTemporaryFile>
 
 #include <rhi/qrhi.h>
 
@@ -243,8 +244,14 @@ QStringList ExportController::buildFfmpegArgs() const
          << QStringLiteral("-i") << QStringLiteral("-");
 
     const bool withAudio = m_includeAudio && m_audio && m_audio->hasTrack();
-    if (withAudio)
+    if (withAudio && m_sound) {
+        args << QStringLiteral("-f") << QStringLiteral("f32le")
+             << QStringLiteral("-ar") << QString::number(m_audio->buffer().sampleRate())
+             << QStringLiteral("-ac") << QString::number(m_audio->buffer().channels())
+             << QStringLiteral("-i") << m_sound->fileName();
+    } else if (withAudio) {
         args << QStringLiteral("-i") << m_audio->trackPath();
+    }
 
     if (m_videoCodec == QLatin1String("prores")) {
         // ProRes 422 HQ.
@@ -272,6 +279,27 @@ QStringList ExportController::buildFfmpegArgs() const
 
     args << m_outputPath;
     return args;
+}
+
+bool ExportController::writeSound()
+{
+    // The imported file is better than what was decoded from it, so without a remix that is
+    // still what goes into the video. With one, these samples are what was heard.
+    if (!m_includeAudio || !m_audio->isRemixed())
+        return true;
+
+    // A file and not a pipe: stdin is taken by the picture.
+    m_sound = std::make_unique<QTemporaryFile>();
+    const QVector<float> &samples = m_audio->buffer().samples();
+    const qint64 size = samples.size() * qint64(sizeof(float));
+    if (!m_sound->open()
+        || m_sound->write(reinterpret_cast<const char *>(samples.constData()), size) != size
+        || !m_sound->flush()) {
+        fail(tr("Could not write the remixed sound to a temporary file: %1")
+                 .arg(m_sound->errorString()));
+        return false;
+    }
+    return true;
 }
 
 bool ExportController::startProcess()
@@ -341,6 +369,9 @@ bool ExportController::start(const QUrl &outputUrl)
     m_height = qMax(16, m_height - (m_height % 2));
     m_fps = qBound(1, m_fps, 240);
 
+    // Before asking how long the track is. A change made a moment ago may still be on its way.
+    m_audio->finishRemix();
+
     const double duration = m_audio->duration();
     m_totalFrames = int(std::ceil(duration * m_fps));
     if (m_totalFrames <= 0) {
@@ -378,6 +409,8 @@ bool ExportController::start(const QUrl &outputUrl)
     setStatus(tr("Preparing…"));
 
     if (!buildScene())
+        return false;
+    if (!writeSound())
         return false;
     if (!startProcess())
         return false;
@@ -516,6 +549,7 @@ void ExportController::finish(bool success)
         m_process->deleteLater();
         m_process = nullptr;
     }
+    m_sound.reset();
 
     teardownScene();
 

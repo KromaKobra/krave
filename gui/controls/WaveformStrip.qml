@@ -18,7 +18,8 @@ Canvas {
 
     Connections {
         target: audioEngine
-        function onTrackChanged() { root.requestPaint() }
+        // Another track, or the same one remixed.
+        function onSoundChanged() { root.requestPaint() }
     }
 
     onPaint: {

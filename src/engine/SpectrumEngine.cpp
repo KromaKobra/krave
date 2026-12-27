@@ -46,6 +46,11 @@ void SpectrumWorker::setBuffer(const mv::AudioBuffer &buffer)
     resetState();
 }
 
+void SpectrumWorker::replaceBuffer(const mv::AudioBuffer &buffer)
+{
+    m_buffer = buffer;
+}
+
 void SpectrumWorker::requestAnalysis(double timeSeconds, double dt,
                                      const QVector<mv::AnalysisRequest> &requests)
 {
@@ -105,6 +110,18 @@ void SpectrumEngine::setBuffer(const AudioBuffer &buffer)
                               Q_ARG(mv::AudioBuffer, buffer));
     m_exportWorker.setBuffer(buffer);
     resetPreviewDrives();
+}
+
+void SpectrumEngine::replaceBuffer(const AudioBuffer &buffer)
+{
+    m_buffer = buffer;
+    QMetaObject::invokeMethod(m_worker, "replaceBuffer", Qt::QueuedConnection,
+                              Q_ARG(mv::AudioBuffer, buffer));
+    m_exportWorker.setBuffer(buffer);
+    // With the music paused the links hold, and the sound they hold on to is gone. As after a
+    // seek, let them run until they have arrived at the new one.
+    m_settling = true;
+    m_lastTime.reset();
 }
 
 void SpectrumEngine::start()
