@@ -122,6 +122,7 @@ private Q_SLOTS:
     void imageNodesRoundTripTheirSourceAndCrop();
     void transformNodesRoundTripTheirPlacement();
     void blurNodesRoundTripEverySetting();
+    void maskNodesRoundTripWithWhatTheyCutWith();
     void textsRoundTripTheirEffects();
     void aMergesTwoEdgesSurviveAsDistinctPorts();
     void loadingAFileWithoutAnOutputSynthesizesOne();
@@ -860,6 +861,39 @@ void TestProject::blurNodesRoundTripEverySetting()
                                      prop.read(reloaded).toString(),
                                      prop.read(blur).toString())));
     }
+}
+
+void TestProject::maskNodesRoundTripWithWhatTheyCutWith()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QUrl file = QUrl::fromLocalFile(dir.filePath(QStringLiteral("mask.krv")));
+
+    NodeGraph saveGraph;
+    Project saveProject;
+    saveProject.setGraph(&saveGraph);
+    saveProject.newProject();
+    const int mask = saveGraph.addNode(QStringLiteral("mask"), 0, 0);
+    const int seen = saveGraph.addNode(QStringLiteral("image"), 0, 0);
+    const int hole = saveGraph.addNode(QStringLiteral("text"), 0, 0);
+    saveGraph.nodeById(mask)->setProperty("invert", true);
+    QVERIFY(saveGraph.link(seen, mask, QStringLiteral("visual")));
+    QVERIFY(saveGraph.link(hole, mask, QStringLiteral("mask")));
+    QVERIFY(saveGraph.link(mask, saveGraph.outputNode()->nodeId(), QStringLiteral("visual")));
+    QVERIFY(saveProject.save(file));
+
+    NodeGraph loadGraph;
+    Project loadProject;
+    loadProject.setGraph(&loadGraph);
+    QVERIFY2(loadProject.load(file), qPrintable(loadProject.lastError()));
+    auto *reloaded = qobject_cast<MaskNode *>(loadGraph.nodeById(mask));
+    QVERIFY(reloaded);
+    QCOMPARE(reloaded->property("invert").toBool(), true);
+    QCOMPARE(reloaded->sourceId(QStringLiteral("visual")), seen);
+    QCOMPARE(reloaded->sourceId(QStringLiteral("mask")), hole);
+    // And is ready to be drawn, without an edit first.
+    QCOMPARE(reloaded->matte()->nodeAt(0), loadGraph.nodeById(hole));
+    QCOMPARE(loadGraph.renderList()->entries().first().effects, QVector<Node *>{reloaded});
 }
 
 void TestProject::aMergesTwoEdgesSurviveAsDistinctPorts()

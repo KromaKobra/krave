@@ -16,7 +16,7 @@ graph TB
     ld["Loader — switch on typeId"]
     views["BarLayerView · BackgroundLayerView<br/>TextLayerView · LyricsLayerView<br/>ParticlesLayerView · ImageLayerView"]
     lf["<b>LayerFrame</b><br/>root spans the CANVAS<br/>transform matrix · blend group · content box"]
-    chain["BlurChain — recursive, one level per blur node"]
+    chain["EffectChain — recursive, one level per blur or mask node"]
     sg["Qt Quick scene graph"]
 
     rl --> rep --> ld --> views --> lf
@@ -33,7 +33,7 @@ property, and is driven purely by the data handed to it. That is exactly what le
 
 Type dispatch is a `switch (layerObject.typeId)` over six components, with
 `default: return null` — only visual nodes reach a render list at all, so there is nothing
-to do for audio, separator, merge, transform, blur or output.
+to do for audio, separator, merge, transform, blur, mask or output.
 
 ---
 
@@ -52,7 +52,7 @@ single most confusing thing about reading `gui/canvas/` until you know it.
 LayerFrame (canvas-sized)
   transform: Matrix4x4 ← folded from layerTransforms
   └── group            ← visible / opacity; layer.enabled only for add|screen
-       ├── effectsLoader → BlurChain   (only when layerEffects is non-empty)
+       ├── effectsLoader → EffectChain   (only when layerEffects is non-empty)
        ├── canvasArea    → parent: frame.contentHost   z:0
        └── box           → parent: frame.contentHost   z:1   placed and rotated
 ```
@@ -133,17 +133,18 @@ picture to blur. A new view can do the same if one shader draws all of it.
 
 ---
 
-## The blur chain
+## The effect chain
 
-`layerEffects` is the stack of enclosing `BlurNode`s, outermost first. `BlurChain`
-recurses one level per node — through `Loader { source: "BlurChain.qml" }`, because a QML
+`layerEffects` is the stack of enclosing `BlurNode`s and `MaskNode`s, outermost first. `EffectChain`
+recurses one level per node — through `Loader { source: "EffectChain.qml" }`, because a QML
 file cannot instantiate itself by type name.
 
 ```
 blurV    (layer.effect = BlurPass dir=(0,1))
 └ blurH  (layer.effect = BlurPass dir=(1,0))
   └ split (layer.effect = chroma_split)
-    └ next level, or the content hole
+    └ cut (layer.effect = mask)
+      └ next level, or the content hole
 ```
 
 **Nesting rather than sequencing**, because `layer.enabled` renders a subtree to one
@@ -151,6 +152,16 @@ texture for one `ShaderEffect`; a second pass must be a second wrapping `Item`. 
 split sits *inside* the blur so its fringe is softened along with everything else. Each
 `layer.enabled` is individually gated, so a disabled effect costs no buffer and an all-off
 blur node is free. Two blur nodes on one path **nest** rather than conflict.
+
+### Masks
+
+At the level of a mask node, only `cut` is on. The picture it cuts with is a second `VisualizerCanvas`, drawn
+from the mask's own list (`MaskNode::matte`) and hidden by the `ShaderEffectSource` that copies it. So the
+same file draws the preview, the export and every mask in either.
+
+The matrix is on the layer's root, outside the chain, and would take the mask along. `matrixInside(depth)`
+is the part of it that belongs *behind* the mask, and the shader takes that back out.
+→ [ADR-0034](../decisions/0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)
 
 ### The honest caveat
 

@@ -1,6 +1,6 @@
 # ADR-0019 — All geometry is normalized 0..1
 
-**Status:** Accepted · **Source:** `src/document/Node.h:252-253`, `:1242-1244` · **Pinned by:** `tst_canvas::cornersKeepTheirShareOfThePicture` and `tst_ui::everyCanvasKnowsTheProjectsHeight`, for `cornerRadius` only — see below
+**Status:** Accepted · **Source:** `src/document/Node.h:253-254`, `:1243-1245` · **Pinned by:** `tst_canvas::cornersKeepTheirShareOfThePicture` and `tst_ui::everyCanvasKnowsTheProjectsHeight`, for `cornerRadius` only — see below
 
 ## Context
 

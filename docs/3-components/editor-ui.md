@@ -88,7 +88,7 @@ property that is not there.
 
 | Base | Adds | Used by |
 |---|---|---|
-| `NodeInspector` | the name | output, merge as it is; audio, separator, transform, blur extend it |
+| `NodeInspector` | the name | output, merge as it is; audio, separator, transform, blur, mask extend it |
 | `LayerInspector` | visibility, opacity, blend mode, placement | spectrum, text, background, image |
 
 `LyricsInspector` and `ParticlesInspector` are `NodeInspector`s with the sections of a `LayerInspector` at
@@ -198,7 +198,8 @@ CardPicture    Image { source: elementPictures.sourceOf(id) }   put together on 
   the same.
 - While playing, a card zooms out at once and in only when most of it has become empty
   (`pictures::steadyBox`), or it would breathe with the music.
-- A node that is hidden or connected to nothing has a dimmed picture.
+- A node that is hidden or connected to nothing has a dimmed picture. What a mask cuts with is not in the
+  finished picture either, but it has a part in it, and is not dimmed (`RenderList::cutsWith`).
 
 ### Selecting
 

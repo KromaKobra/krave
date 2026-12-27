@@ -69,6 +69,9 @@ private Q_SLOTS:
     void aCycleThroughAMergesSecondInputIsRefused();
     void transformsAccumulateOutermostFirst();
     void blursAccumulateOutermostFirst();
+    void whatAMaskCutsWithIsNotDrawn();
+    void aMaskKnowsWhichTransformsItIsUnder();
+    void aMaskCanBeCutOutByAMask();
     void organizingNodesNeverAppearInTheRenderList();
     void nodeIdsAreNotReusedAfterDeletion();
     void unconnectedSeparatorsAreNotAnalyzed();
@@ -147,6 +150,7 @@ void TestGraph::portTableCoversEveryNodeType()
         QStringLiteral("image"),     QStringLiteral("merge"),
         QStringLiteral("transform"), QStringLiteral("blur"),
         QStringLiteral("lyrics"),    QStringLiteral("particles"),
+        QStringLiteral("mask"),
     };
     QCOMPARE(seen, expected);
 
@@ -204,13 +208,10 @@ void TestGraph::portTableInvariantsHold()
 
 void TestGraph::maskInputsAcceptVisualOutputs()
 {
-    // Pins the rule "blue accepts purple" before any node declares a mask port:
-    // a mask is a Visual image sampled as a matte, so it must accept Visual
-    // outputs and must NOT join the draw list -- a stacked mask would be
-    // composited underneath its owner as well as sampled by it.
-    //
-    // Vacuous today by design. It starts biting the moment a mask port is added,
-    // which is the point at which getting it wrong would be expensive.
+    // The rule "blue accepts purple": a mask is a Visual image sampled as a
+    // matte, so it must accept Visual outputs and must NOT join the draw list --
+    // a stacked mask would be composited underneath its owner as well as sampled
+    // by it.
     int maskPorts = 0;
     for (const NodeTypeSpec &spec : allNodeTypes()) {
         for (const PortSpec &port : spec.inputs) {
@@ -221,7 +222,7 @@ void TestGraph::maskInputsAcceptVisualOutputs()
             QVERIFY(!port.stacked);
         }
     }
-    qInfo("mask input ports in the table: %d", maskPorts);
+    QVERIFY(maskPorts > 0);
 }
 
 void TestGraph::onlyDataDependenciesAreRequired()
@@ -257,6 +258,8 @@ void TestGraph::onlyDataDependenciesAreRequired()
     QCOMPARE(requiredPorts(QStringLiteral("transform")), QStringList());
     // The image has no inputs at all; stacking is Merge's job.
     QCOMPARE(requiredPorts(QStringLiteral("image")), QStringList());
+    // A mask over nothing cuts nothing out, like a transform. Without the mask it does nothing.
+    QCOMPARE(requiredPorts(QStringLiteral("mask")), QStringList{QStringLiteral("mask")});
 }
 
 void TestGraph::portKindNamesRoundTrip()
@@ -986,6 +989,123 @@ void TestGraph::blursAccumulateOutermostFirst()
     QCOMPARE(entries.at(0).node->nodeId(), spectrum);
     QCOMPARE(entries.at(0).effects.size(), 1);
     QCOMPARE(entries.at(0).effects.first()->nodeId(), outer);
+}
+
+void TestGraph::whatAMaskCutsWithIsNotDrawn()
+{
+    // text -> mask.visual, and spectrum -> blur -> mask.mask. The spectrum is in the picture only
+    // as the shape of a hole.
+    NodeGraph graph;
+    minimalGraph(graph);
+    const int text = graph.addNode(QStringLiteral("text"), 0, 0);
+    const int spectrum = graph.addNode(QStringLiteral("spectrum"), 0, 0);
+    const int blur = graph.addNode(QStringLiteral("blur"), 0, 0);
+    const int mask = graph.addNode(QStringLiteral("mask"), 0, 0);
+    QVERIFY(graph.link(text, mask, QStringLiteral("visual")));
+    QVERIFY(graph.link(mask, 1, QStringLiteral("visual")));
+
+    // With nothing to cut with it lets everything through, and the canvas need not even know.
+    const RenderList *drawn = graph.renderList();
+    QCOMPARE(drawn->nodes(), QVector<VisualNode *>{qobject_cast<VisualNode *>(graph.nodeById(text))});
+    QVERIFY(drawn->entries().first().effects.isEmpty());
+    QCOMPARE(drawn->rowsOf(mask), QList<int>{0});
+
+    QSignalSpy resets(drawn, &QAbstractItemModel::modelReset);
+    QVERIFY(graph.link(spectrum, blur, QStringLiteral("visual")));
+    QCOMPARE(resets.count(), 0);
+    QVERIFY(graph.link(blur, mask, QStringLiteral("mask")));
+    QCOMPARE(resets.count(), 1);
+
+    QCOMPARE(drawn->nodes().size(), 1);
+    QCOMPARE(drawn->entries().first().effects, QVector<Node *>{graph.nodeById(mask)});
+    const RenderList *matte = qobject_cast<MaskNode *>(graph.nodeById(mask))->matte();
+    QCOMPARE(matte->nodes().size(), 1);
+    QCOMPARE(matte->nodeAt(0), graph.nodeById(spectrum));
+    QCOMPARE(matte->entries().first().effects, QVector<Node *>{graph.nodeById(blur)});
+
+    // Nobody sees them, so they stand for no part of the picture, but they are not unused.
+    QCOMPARE(drawn->rowsOf(spectrum), QList<int>());
+    QVERIFY(drawn->cutsWith(graph.nodeById(spectrum)));
+    QVERIFY(drawn->cutsWith(graph.nodeById(blur)));
+    QVERIFY(!drawn->cutsWith(graph.nodeById(text)));
+    QVERIFY(!drawn->cutsWith(graph.nodeById(mask)));
+    // Their cards show them as they are, and that comes from here.
+    QCOMPARE(graph.looseList()->rowsOf(spectrum), QList<int>{0});
+
+    // A new mask of the same Mask changes only the list that belongs to it.
+    QVERIFY(graph.link(spectrum, mask, QStringLiteral("mask")));
+    QCOMPARE(resets.count(), 1);
+    QVERIFY(matte->entries().first().effects.isEmpty());
+
+    QVERIFY(graph.removeNode(spectrum));
+    QCOMPARE(matte->rowCount(), 0);
+    QVERIFY(drawn->entries().first().effects.isEmpty());
+
+    // The way round through a mask is a circle like any other.
+    QVERIFY(graph.link(blur, mask, QStringLiteral("mask")));
+    QVERIFY(!graph.canLink(mask, blur, QStringLiteral("visual")));
+}
+
+void TestGraph::aMaskKnowsWhichTransformsItIsUnder()
+{
+    // image -> inner -> mask -> outer. The inner one slides the picture past behind the mask, the
+    // outer one moves both. The same three nodes the other way round are the same lists of
+    // transforms and effects, and another picture.
+    NodeGraph graph;
+    minimalGraph(graph);
+    const int image = graph.addNode(QStringLiteral("image"), 0, 0);
+    const int inner = graph.addNode(QStringLiteral("transform"), 0, 0);
+    const int outer = graph.addNode(QStringLiteral("transform"), 0, 0);
+    const int mask = graph.addNode(QStringLiteral("mask"), 0, 0);
+    const int text = graph.addNode(QStringLiteral("text"), 0, 0);
+    QVERIFY(graph.link(text, mask, QStringLiteral("mask")));
+    QVERIFY(graph.link(image, inner, QStringLiteral("visual")));
+    QVERIFY(graph.link(inner, mask, QStringLiteral("visual")));
+    QVERIFY(graph.link(mask, outer, QStringLiteral("visual")));
+    QVERIFY(graph.link(outer, 1, QStringLiteral("visual")));
+
+    const RenderList::Entry between = graph.renderList()->entries().first();
+    QCOMPARE(between.transforms, (QVector<Node *>{graph.nodeById(outer), graph.nodeById(inner)}));
+    QCOMPARE(between.effects, QVector<Node *>{graph.nodeById(mask)});
+    QCOMPARE(between.effectDepths, QVector<int>{1});
+
+    // image -> mask -> inner -> outer
+    graph.unlink(inner, QStringLiteral("visual"));
+    graph.unlink(outer, QStringLiteral("visual"));
+    QVERIFY(graph.link(image, mask, QStringLiteral("visual")));
+    QVERIFY(graph.link(mask, inner, QStringLiteral("visual")));
+    QVERIFY(graph.link(inner, outer, QStringLiteral("visual")));
+    const RenderList::Entry within = graph.renderList()->entries().first();
+    QCOMPARE(within.transforms, between.transforms);
+    QCOMPARE(within.effects, between.effects);
+    QCOMPARE(within.effectDepths, QVector<int>{2});
+    QVERIFY(within != between);
+}
+
+void TestGraph::aMaskCanBeCutOutByAMask()
+{
+    NodeGraph graph;
+    minimalGraph(graph);
+    const int image = graph.addNode(QStringLiteral("image"), 0, 0);
+    const int bars = graph.addNode(QStringLiteral("spectrum"), 0, 0);
+    const int text = graph.addNode(QStringLiteral("text"), 0, 0);
+    const int first = graph.addNode(QStringLiteral("mask"), 0, 0);
+    const int second = graph.addNode(QStringLiteral("mask"), 0, 0);
+    // The second one's own, made of bars that a text is cut out of.
+    QVERIFY(graph.link(bars, first, QStringLiteral("visual")));
+    QVERIFY(graph.link(text, first, QStringLiteral("mask")));
+    QVERIFY(graph.link(image, second, QStringLiteral("visual")));
+    QVERIFY(graph.link(first, second, QStringLiteral("mask")));
+    QVERIFY(graph.link(second, 1, QStringLiteral("visual")));
+
+    const RenderList *drawn = graph.renderList();
+    QCOMPARE(drawn->nodes().size(), 1);
+    const RenderList *matte = qobject_cast<MaskNode *>(graph.nodeById(second))->matte();
+    QCOMPARE(matte->nodeAt(0), graph.nodeById(bars));
+    QCOMPARE(matte->entries().first().effects, QVector<Node *>{graph.nodeById(first)});
+    for (const int id : {bars, first, text})
+        QVERIFY(drawn->cutsWith(graph.nodeById(id)));
+    QVERIFY(!drawn->cutsWith(graph.nodeById(image)));
 }
 
 void TestGraph::organizingNodesNeverAppearInTheRenderList()

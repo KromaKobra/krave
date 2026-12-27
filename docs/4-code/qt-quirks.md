@@ -1,6 +1,6 @@
 # 4 · Qt and QML constraints this codebase is shaped by
 
-**Sources:** `gui/graph/GraphLayout.qml`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurChain.qml`, `gui/graph/NodeCard.qml`, `src/document/RenderList.cpp`, `gui/stage/*.qml`, `src/engine/ElementPictures.cpp`, `src/engine/ExportController.cpp`, `src/core/SpectrumAnalyzer.cpp`
+**Sources:** `gui/graph/GraphLayout.qml`, `gui/canvas/LayerFrame.qml`, `gui/canvas/EffectChain.qml`, `gui/graph/NodeCard.qml`, `src/document/RenderList.cpp`, `gui/stage/*.qml`, `src/engine/ElementPictures.cpp`, `src/engine/ExportController.cpp`, `src/core/SpectrumAnalyzer.cpp`
 
 **Read this before you touch any QML in this project.** Several files here look
 over-engineered until you know which Qt behaviour forced them. Every item below was
@@ -19,7 +19,7 @@ component can declare a property called `layer`. It is a hard error, not a style
 in `particles.vert`.
 
 Consequences, all deliberate:
-- `RenderList`'s role is **`layerObject`**, not `layer` (`RenderList.cpp:46-48`).
+- `RenderList`'s role is **`layerObject`**, not `layer` (`RenderList.cpp:53-57`).
 - `LayerFrame`'s backing property is **`layerData`** (`LayerFrame.qml:28-30`).
 
 ### 2 · `mapToItem` is not binding-reactive
@@ -72,18 +72,19 @@ See [export-pipeline](export-pipeline.md).
 
 ### 6 · A QML file cannot instantiate itself by type name
 
-`BlurChain` is recursive — one level per enclosing blur node — so it recurses through
-`Loader { source: "BlurChain.qml" }`.
+`EffectChain` is recursive — one level per enclosing blur or mask node — so it recurses through
+`Loader { source: "EffectChain.qml" }`. It loads `VisualizerCanvas.qml` the same way, to draw a mask: that
+canvas has layers, and they have a chain.
 
 ### 7 · Inline components cannot see the enclosing document's ids
 
-Hence `BlurPass.qml` exists as a separate file, `BlurChain` uses ordinary `Component`s,
+Hence `BlurPass.qml` exists as a separate file, `EffectChain` uses ordinary `Component`s,
 and `BarLayerView`'s `FanBars` threads a `view` property in explicitly rather than
 reaching outward.
 
 ### 8 · A list handed to a delegate after construction must be captured with `Qt.binding`
 
-Copying it instead silently freezes the value (`BlurChain.qml:107-110`).
+Copying it instead silently freezes the value (`EffectChain.qml:150-153`).
 
 ### 9 · A texture of an item leaves out the item's own transform, opacity and visibility
 
@@ -110,7 +111,8 @@ being drawn, until a child of it hides for a moment: that one stays hidden, with
 `true`. A child's `layer.effect` is not drawn at all in there.
 
 So `LyricsLayerView` hides its letters with `hideSource` on the `ShaderEffectSource` that copies them.
-Pinned by `tst_canvas::everyWayOfComingOnMovesThePicture`.
+Pinned by `tst_canvas::everyWayOfComingOnMovesThePicture`. `EffectChain` hides the picture a mask cuts with in the
+same way, or the blur that gives it a soft edge would not be drawn (`aMaskIsDrawnAsAnyPictureIs`).
 
 ### 12 · `TextEdit.positionToRectangle` is a call, and a binding does not see a call
 

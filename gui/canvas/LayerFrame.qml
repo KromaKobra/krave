@@ -11,7 +11,7 @@
 //   frame        - spans the canvas
 //     group      - carries opacity and blend mode; canvas-sized, so the blend
 //                  texture never clips content that leaves the box
-//       effects  - the blur nodes' shader passes, if any; content is reparented
+//       effects  - the blur and mask nodes' shader passes, if any; content is reparented
 //                  INSIDE them (see contentHost)
 //       canvas   - `canvasContent`: things that must be free to draw anywhere
 //                  rather than be clipped to the node's own box
@@ -43,7 +43,7 @@ Item {
     /// blend with what is under it, not blend a rotated texture.
     property var layerTransforms: []
 
-    /// The blur nodes enclosing this layer, OUTERMOST FIRST -- RenderList's
+    /// The blur and mask nodes enclosing this layer, OUTERMOST FIRST -- RenderList's
     /// "layerEffects" role. Empty for a layer under none, which is the case
     /// that must cost nothing: no Loader item, no offscreen buffer.
     ///
@@ -51,6 +51,13 @@ Item {
     /// group as a whole, which is an approximation rather than an identity. See
     /// BlurNode's header.
     property var layerEffects: []
+
+    /// For each of those, how many of layerTransforms it is under itself.
+    property var layerEffectDepths: []
+
+    /// The height of the project's canvas, as VisualizerCanvas has it. For the canvas that a
+    /// mask is drawn on.
+    property real projectHeight: 0
 
     /// For a view whose shader writes what blend_add.frag or blend_screen.frag would have: it needs
     /// no texture of the canvas to go through.
@@ -71,19 +78,29 @@ Item {
     readonly property alias box: box
     readonly property string blendMode: layerData ? layerData.blendMode : "normal"
 
-    /// Compose the enclosing transforms into one matrix, outermost first.
+    /// The enclosing transforms as one matrix, outermost first.
+    function composedMatrix() {
+        return frame.matrixFrom(0)
+    }
+
+    /// Only those that are inside effect `depth`, which move the layer behind it.
+    function matrixInside(depth) {
+        return frame.matrixFrom(frame.layerEffectDepths?.[depth] ?? 0)
+    }
+
+    /// Compose the transforms from number `first` inwards into one matrix.
     ///
     /// Plain arithmetic over the node properties and frame.width/frame.height on
     /// purpose: reading `t.live.offsetX` here registers a real QML dependency, so the
     /// binding re-evaluates when a slider moves. Anything routed through
     /// mapToItem would NOT -- see GraphLayout.qml's header for the same trap.
-    function composedMatrix() {
+    function matrixFrom(first) {
         const m = Qt.matrix4x4()
         const list = frame.layerTransforms
         if (!list)
             return m
 
-        for (let i = 0; i < list.length; ++i) {
+        for (let i = first; i < list.length; ++i) {
             const t = list[i]
             // A deleted node is not null in a list. It has no `live`, though.
             if (!t || !t.live)
@@ -130,7 +147,7 @@ Item {
 
             anchors.fill: parent
             active: frame.layerEffects && frame.layerEffects.length > 0
-            sourceComponent: blurChain
+            sourceComponent: effectChain
         }
 
         // `parent` is a BINDING, not a fixed position in the tree: it moves
@@ -169,8 +186,9 @@ Item {
     }
 
     Component {
-        id: blurChain
-        BlurChain {
+        id: effectChain
+        EffectChain {
+            owner: frame
             effects: frame.layerEffects
             depth: 0
         }

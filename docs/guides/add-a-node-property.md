@@ -52,7 +52,7 @@ Wherever the property is consumed:
   `everyDrivableSettingMovesThePicture` draws the new setting on a display; if something has to
   be switched on before it shows, switch it on there.
 - A **separator** property also needs a line in `SeparatorNode::analysisParams()`
-  (`Node.cpp:306-354`) mapping it into `SpectrumParams`, and then real use in
+  (`Node.cpp:307-355`) mapping it into `SpectrumParams`, and then real use in
   `SpectrumAnalyzer`.
 
 > If you add a field to `SpectrumParams` that affects the **band layout** or the buffer

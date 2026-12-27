@@ -103,7 +103,7 @@ Item {
 
 `layer.enabled` renders a subtree to **one** texture for **one** `ShaderEffect`. A second
 pass must be a **second wrapping `Item`**, not a second effect on the same one. That is why
-`BlurChain` looks the way it does:
+`EffectChain` looks the way it does:
 
 ```
 blurV    (layer.effect = BlurPass dir=(0,1))
@@ -118,7 +118,7 @@ Gate each level independently, so a disabled effect costs no offscreen buffer at
 
 | Situation | Where |
 |---|---|
-| Per-layer, driven by a node property | A new level in `BlurChain.qml`, or its own chain component |
+| Per-layer, driven by a node property | A new level in `EffectChain.qml`, or its own chain component |
 | A blend mode | `LayerFrame.qml`'s `layer.effect` on `group` — but see [ADR-0012](../decisions/0012-blend-via-premultiplied-alpha.md); destination-reading modes are not possible |
 | A whole-group effect | **Not currently possible.** Needs an offscreen render target per group → [ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md) |
 

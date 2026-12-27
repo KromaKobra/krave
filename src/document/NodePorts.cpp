@@ -145,6 +145,21 @@ const QVector<NodeTypeSpec> &table()
         blur.hasOutput = true;
         t.append(blur);
 
+        // Shows what is upstream of `visual` only where the picture on `mask` is. Not `stacked`:
+        // the mask is looked at and never seen. And `required`, unlike any other picture: without
+        // it this node does nothing at all.
+        NodeTypeSpec mask;
+        mask.typeId = QStringLiteral("mask");
+        PortSpec stencil;
+        stencil.name = QStringLiteral("mask");
+        stencil.kind = PortKind::Mask;
+        stencil.accepts = {PortKind::Visual};
+        stencil.required = true;
+        stencil.label = QObject::tr("Mask");
+        mask.inputs = {visualIn(), stencil};
+        mask.hasOutput = true;
+        t.append(mask);
+
         return t;
     }();
     return specs;

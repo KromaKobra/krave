@@ -72,6 +72,7 @@ qt_add_qml_module(krave_gui
         inspectors/LayerSection.qml
         inspectors/LyricsInspector.qml
         inspectors/LyricsMotionSection.qml
+        inspectors/MaskInspector.qml
         inspectors/NodeInspector.qml
         inspectors/NodeRow.qml
         inspectors/NumberRow.qml

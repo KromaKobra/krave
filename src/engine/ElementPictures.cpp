@@ -321,7 +321,8 @@ ElementPictures::Needs ElementPictures::needsOf(const Node *node) const
     if (!needs.cells.isEmpty() || qobject_cast<const OutputNode *>(node))
         return needs;
 
-    needs.absent = true;
+    // Pale, for a card that has no part in the picture. What a mask cuts with has one.
+    needs.absent = !finished->cutsWith(node);
     for (int row : rows)
         needs.cells.append({false, row});
     if (needs.cells.isEmpty()) {

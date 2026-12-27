@@ -276,6 +276,65 @@ struct ParticlesPicture
     bool ready = false;
 };
 
+/// A red box on black, seen through a mask: a white box over the left half of the canvas.
+///
+/// image 3 -> inner 4 -> mask 6 -> outer 5 -> output, and 7 -> 6.mask. The red box is a Background
+/// too, in the middle half of the canvas.
+struct MaskPicture
+{
+    MaskPicture()
+    {
+        graph.resetNodes({NodeGraph::createNode(QStringLiteral("output"), 1),
+                          NodeGraph::createNode(QStringLiteral("audio"), 2),
+                          NodeGraph::createNode(QStringLiteral("background"), 3),
+                          NodeGraph::createNode(QStringLiteral("transform"), 4),
+                          NodeGraph::createNode(QStringLiteral("transform"), 5),
+                          NodeGraph::createNode(QStringLiteral("mask"), 6),
+                          NodeGraph::createNode(QStringLiteral("background"), 7),
+                          NodeGraph::createNode(QStringLiteral("blur"), 8)},
+                         {{3, 4, QStringLiteral("visual")},
+                          {4, 6, QStringLiteral("visual")},
+                          {6, 5, QStringLiteral("visual")},
+                          {5, 1, QStringLiteral("visual")},
+                          {7, 6, QStringLiteral("mask")}});
+        set(3, {{"color", QColor(Qt::red)}, {"sizeW", 0.5}, {"sizeH", 0.5}});
+        set(7, {{"color", QColor(Qt::white)}, {"sizeW", 0.5}, {"posX", 0.25}});
+        canvas = makeCanvas(engine, graph);
+        if (!canvas)
+            return;
+        canvas->setProperty("canvasColor", QColor(Qt::black));
+        window.setColor(Qt::black);
+        window.resize(320, 180);
+        canvas->setParentItem(window.contentItem());
+        window.show();
+        ready = QTest::qWaitForWindowExposed(&window);
+    }
+
+    void set(int id, const QVariantMap &settings)
+    {
+        for (auto it = settings.cbegin(); it != settings.cend(); ++it) {
+            if (!graph.nodeById(id)->setProperty(qPrintable(it.key()), it.value()))
+                qFatal("no setting %s", qPrintable(it.key()));
+        }
+    }
+
+    /// How red the canvas is in the middle of each of its eighths, along half its height.
+    QList<int> reds()
+    {
+        const QImage image = window.grabWindow();
+        QList<int> result;
+        for (int eighth = 0; eighth < 8; ++eighth)
+            result << image.pixelColor(image.width() * (2 * eighth + 1) / 16, image.height() / 2).red();
+        return result;
+    }
+
+    NodeGraph graph;
+    QQmlEngine engine;
+    QQuickWindow window;
+    std::unique_ptr<QQuickItem> canvas;
+    bool ready = false;
+};
+
 /// A window with nothing on the canvas but a text, white on black, and what glitches and shines.
 struct TextPicture
 {
@@ -423,6 +482,10 @@ private Q_SLOTS:
     void drawsEveryVisualNodeByItself();
     void scaleMultipliesBothAxes();
     void stackedBlursNestOneLevelEach();
+    void aMaskShowsWhatIsBehindIt();
+    void aMaskStandsStillWhileThePictureMoves();
+    void aMaskIsDrawnAsAnyPictureIs();
+    void aMaskedLayerStillBlends();
     void everyDrivableSettingIsReadLive();
     void everyDrivableSettingMovesThePicture_data();
     void everyDrivableSettingMovesThePicture();
@@ -571,7 +634,7 @@ void TestCanvas::scaleMultipliesBothAxes()
 
 void TestCanvas::stackedBlursNestOneLevelEach()
 {
-    // BlurChain loads itself, so a level that is unsure of its depth loads another, and that
+    // EffectChain loads itself, so a level that is unsure of its depth loads another, and that
     // one another, until the engine runs out of stack. Three, so that a level which was itself
     // loaded has one to load too.
     NodeGraph graph;
@@ -597,11 +660,120 @@ void TestCanvas::stackedBlursNestOneLevelEach()
     QList<int> passedThrough;
     for (const QQuickItem *item = box->parentItem(); item; item = item->parentItem()) {
         if (!item->property("effects").isValid())
-            continue; // not a BlurChain
+            continue; // not an EffectChain
         const auto *node = item->property("node").value<Node *>();
         passedThrough << (node ? node->nodeId() : 0);
     }
     QCOMPARE(passedThrough, (QList<int>{3, 4, 5})); // the first blur wired is the innermost
+}
+
+void TestCanvas::aMaskShowsWhatIsBehindIt()
+{
+    NEEDS_A_DISPLAY();
+    MaskPicture picture;
+    QVERIFY(picture.ready);
+    // The box is in eighths 2 to 5, and the mask covers 0 to 3. It is white and is not seen.
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 255, 255, 0, 0, 0, 0}));
+    picture.set(6, {{"invert", true}});
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 0, 0, 255, 255, 0, 0}));
+
+    // How solid it is counts, and not its colour.
+    picture.set(6, {{"invert", false}});
+    picture.set(7, {{"color", QColor(Qt::black)}});
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 255, 255, 0, 0, 0, 0}));
+    picture.set(7, {{"layerOpacity", 0.5}});
+    const QList<int> half = picture.reds();
+    QVERIFY2(qAbs(half.at(2) - 128) <= 2 && half.at(4) == 0, qPrintable(QString::number(half.at(2))));
+
+    // A mask that draws nothing leaves nothing. No mask at all leaves everything.
+    picture.set(7, {{"layerVisible", false}});
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 0, 0, 0, 0, 0, 0}));
+    picture.graph.unlink(6, QStringLiteral("mask"));
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 255, 255, 255, 255, 0, 0}));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aMaskStandsStillWhileThePictureMoves()
+{
+    // The transforms are all on the outside of the layer, mask included, so one that is upstream
+    // of the mask has to be taken back out of it.
+    NEEDS_A_DISPLAY();
+    MaskPicture picture;
+    QVERIFY(picture.ready);
+    picture.set(4, {{"offsetX", -0.125}});
+    QCOMPARE(picture.reds(), (QList<int>{0, 255, 255, 255, 0, 0, 0, 0}));
+    picture.set(4, {{"offsetX", 0.125}});
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 0, 255, 0, 0, 0, 0}));
+    picture.set(4, {{"offsetX", 0.0}, {"scaleX", 0.5}});
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 0, 255, 0, 0, 0, 0}));
+    // Upside down, the picture is the same and the mask must not be on the other side.
+    picture.set(4, {{"scaleX", 1.0}, {"rotation", 180.0}});
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 255, 255, 0, 0, 0, 0}));
+
+    // The other one takes both along.
+    picture.set(4, {{"rotation", 0.0}});
+    picture.set(5, {{"offsetX", 0.125}});
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 0, 255, 255, 0, 0, 0}));
+    picture.set(5, {{"offsetX", 0.0}, {"rotation", 180.0}});
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 0, 0, 255, 255, 0, 0}));
+    // And both at once: the picture an eighth to the left, and then all of it two to the right.
+    picture.set(4, {{"offsetX", -0.125}});
+    picture.set(5, {{"offsetX", 0.25}, {"rotation", 0.0}});
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 0, 255, 255, 255, 0, 0}));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aMaskIsDrawnAsAnyPictureIs()
+{
+    // With its own transforms, blurs and masks, though it is not in sight.
+    NEEDS_A_DISPLAY();
+    MaskPicture picture;
+    QVERIFY(picture.ready);
+    NodeGraph &graph = picture.graph;
+    picture.set(8, {{"gaussianEnabled", true}, {"gaussianAmount", 0.2}});
+    QVERIFY(graph.link(7, 8, QStringLiteral("visual")));
+    QVERIFY(graph.link(8, 6, QStringLiteral("mask")));
+    const QList<int> soft = picture.reds();
+    // As much gone on the one side of the edge as there is on the other.
+    QVERIFY2(soft.at(3) < 250 && soft.at(4) > 5 && qAbs(soft.at(3) + soft.at(4) - 255) <= 8,
+             qPrintable(QStringLiteral("%1 %2 %3").arg(soft.at(2)).arg(soft.at(3)).arg(soft.at(4))));
+
+    const int moved = graph.addNode(QStringLiteral("transform"), 0, 0);
+    picture.set(moved, {{"offsetX", 0.125}});
+    QVERIFY(graph.link(7, moved, QStringLiteral("visual")));
+    QVERIFY(graph.link(moved, 6, QStringLiteral("mask")));
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 255, 255, 255, 0, 0, 0}));
+
+    // Cut out of itself, turned around, it is only what the one has and the other has not.
+    const int second = graph.addNode(QStringLiteral("mask"), 0, 0);
+    picture.set(second, {{"invert", true}});
+    QVERIFY(graph.link(moved, second, QStringLiteral("visual")));
+    QVERIFY(graph.link(7, second, QStringLiteral("mask")));
+    QVERIFY(graph.link(second, 6, QStringLiteral("mask")));
+    QCOMPARE(picture.reds(), (QList<int>{0, 0, 0, 0, 255, 0, 0, 0}));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aMaskedLayerStillBlends()
+{
+    // Particles write their blend mode themselves, but not into the texture that a mask needs.
+    NEEDS_A_DISPLAY();
+    MaskPicture picture;
+    QVERIFY(picture.ready);
+    picture.canvas->setProperty("canvasColor", QColor(100, 0, 0));
+    picture.set(3, {{"color", QColor(80, 0, 0)}, {"blendMode", QStringLiteral("add")}});
+    QCOMPARE(picture.reds(), (QList<int>{100, 100, 180, 180, 100, 100, 100, 100}));
+
+    const int lights = picture.graph.addNode(QStringLiteral("particles"), 0, 0);
+    picture.set(lights, {{"colorA", QColor(80, 0, 0)}, {"colorB", QColor(80, 0, 0)}, {"count", 400},
+                         {"shape", QStringLiteral("disc")}, {"size", 0.2}, {"twinkle", 0.0},
+                         {"defocus", 0.0}});
+    QVERIFY(picture.graph.link(lights, 4, QStringLiteral("visual")));
+    const QList<int> lit = picture.reds();
+    for (int eighth = 0; eighth < 4; ++eighth)
+        QVERIFY2(lit.at(eighth) > 150, qPrintable(QString::number(lit.at(eighth))));
+    QCOMPARE(lit.mid(4), (QList<int>{100, 100, 100, 100}));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 
 void TestCanvas::everyDrivableSettingIsReadLive()
@@ -2569,6 +2741,7 @@ void TestCanvas::aDeletedNodeIsNotRead_data()
     QTest::newRow("round bars") << QStringLiteral("spectrum") << QStringLiteral("layerData");
     QTest::newRow("transform") << QStringLiteral("transform") << QStringLiteral("layerTransforms");
     QTest::newRow("blur") << QStringLiteral("blur") << QStringLiteral("layerEffects");
+    QTest::newRow("mask") << QStringLiteral("mask") << QStringLiteral("layerEffects");
 }
 
 void TestCanvas::aDeletedNodeIsNotRead()

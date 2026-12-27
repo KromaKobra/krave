@@ -2,6 +2,7 @@
 //
 // This one file is instantiated TWICE: once inside the main window for live
 // preview, and once inside the offscreen export window at full output resolution.
+// (And once more inside either for each layer that is masked, to draw the mask.)
 // Nothing in here knows or cares which one it is -- it just renders the draw list
 // at whatever size it has been given. That is what keeps the exported video
 // identical to what the user previewed.
@@ -52,8 +53,10 @@ Item {
             required property var layerObject
             /// The transform nodes enclosing this layer, outermost first.
             required property var layerTransforms
-            /// The blur nodes enclosing this layer, outermost first.
+            /// The blur and mask nodes enclosing this layer, outermost first.
             required property var layerEffects
+            /// For each of those, how many of the transforms it is under itself.
+            required property var layerEffectDepths
             required property int index
 
             anchors.fill: parent
@@ -75,8 +78,8 @@ Item {
                 case "particles": return particlesComponent
                 case "image": return imageComponent
                 // Only visual nodes reach a RenderList at all, so there is
-                // nothing here for audio, separator, merge, transform, blur or
-                // output.
+                // nothing here for audio, separator, merge, transform, blur, mask
+                // or output.
                 default: return null
                 }
             }
@@ -84,6 +87,8 @@ Item {
             onLoaded: {
                 item.layerData = layerLoader.layerObject
                 item.layerTransforms = layerLoader.layerTransforms
+                item.projectHeight = Qt.binding(() => root.projectHeight)
+                item.layerEffectDepths = layerLoader.layerEffectDepths
                 item.layerEffects = layerLoader.layerEffects
             }
         }

@@ -15,13 +15,13 @@ subprocess. Each is one folder: **`src/` is the C++, `gui/` is the QML.**
 graph TB
     main["<b>krave</b> — executable · src/app<br/>main.cpp: session restore, the icon, then the window"]
 
-    krave_gui["<b>krave_gui</b> — static library · gui<br/>QML module 'krave': the editor.<br/>78 .qml files + 3 compiled shaders"]
+    krave_gui["<b>krave_gui</b> — static library · gui<br/>QML module 'krave': the editor.<br/>79 .qml files + 3 compiled shaders"]
 
     quilt["<b>Quilt</b> — fetched dependency<br/>window, docking, controls, inspector, theming"]
 
     krave_engine["<b>krave_engine</b> — static library · src/engine<br/>AudioEngine · RemixRenderer · SpectrumEngine ·<br/>ExportController · ElementPictures<br/>EditorContext, which wires them together<br/><br/>Qt Quick + Multimedia + GuiPrivate"]
 
-    krave_canvas["<b>krave_canvas</b> — static library · gui/canvas<br/>QML module 'krave.canvas': the picture.<br/>12 .qml files + 10 compiled shaders<br/><br/>Qt Quick only. No Quilt, no editor."]
+    krave_canvas["<b>krave_canvas</b> — static library · gui/canvas<br/>QML module 'krave.canvas': the picture.<br/>13 .qml files + 12 compiled shaders<br/><br/>Qt Quick only. No Quilt, no editor."]
 
     krave_document["<b>krave_document</b> — static library · src/document<br/>The document model.<br/>Node · NodePorts · NodeGraph ·<br/>RenderList · Project · Session<br/><br/>Qt Core + Gui + Qml. No Quick, no Multimedia."]
 
@@ -69,7 +69,7 @@ private Gui headers and is required by the export path. See
 - There are two QML modules, `krave` (`gui/`) and `krave.canvas` (`gui/canvas/`). A file's
   path in its folder is its path in the module, so `gui/panels/TimelinePanel.qml` is
   `qrc:/qt/qml/krave/panels/TimelinePanel.qml`.
-- **All 91 `.qml` files are listed explicitly. There is no glob.** Adding a file without
+- **All 92 `.qml` files are listed explicitly. There is no glob.** Adding a file without
   adding it to its folder's `CMakeLists.txt` is the single easiest way to break this build.
 - The five singletons (`Appearance`, `Fonts`, `NodeTypes`, `GraphLayout`, `GraphSettings`) are QML files
   marked `QT_QML_SINGLETON_TYPE TRUE` in CMake plus `pragma Singleton` in the file —
@@ -103,7 +103,7 @@ registered in `src/engine/EditorContext.cpp:47-58`:
 `mv::Session` is deliberately **not** exposed — it is a pure C++ collaborator wired up
 in `main.cpp`.
 
-Node objects are set to `CppOwnership` (`NodeGraph.cpp:141`) so QML can never garbage
+Node objects are set to `CppOwnership` (`NodeGraph.cpp:153`) so QML can never garbage
 collect one.
 
 > **Nothing in `gui/canvas/` reads a context property.** Those files are driven purely by the data handed to them. That self-containment is exactly

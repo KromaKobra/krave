@@ -12,7 +12,7 @@ qt_add_qml_module(krave_canvas
     QML_FILES
         VisualizerCanvas.qml
         LayerFrame.qml
-        BlurChain.qml
+        EffectChain.qml
         BlurPass.qml
         BarLayerView.qml
         SpectrumCurve.qml
@@ -25,7 +25,7 @@ qt_add_qml_module(krave_canvas
         ImageLayerView.qml
 )
 
-# Shaders: the blend modes on LayerFrame's `group`, the blur node's effect chain, a spectrum
+# Shaders: the blend modes on LayerFrame's `group`, the blur and the mask node, a spectrum
 # drawn as one outline, a line of lyrics with its glow and shadow, a text that glitches or has
 # light on it, and particles.
 # Compiled to .qsb and placed alongside the QML in the module's resource tree, so both can be
@@ -37,6 +37,7 @@ qt_add_shaders(krave_canvas "canvas_shaders"
         shaders/blend_screen.frag
         shaders/blur_separable.frag
         shaders/chroma_split.frag
+        shaders/mask.frag
         shaders/spectrum_curve.frag
         shaders/lyrics.frag
         shaders/lyrics_blur.frag

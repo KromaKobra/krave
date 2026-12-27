@@ -1,6 +1,6 @@
 # ADR-0013 — Transform is per-layer by identity; blur is per-layer by approximation
 
-**Status:** Accepted · **Source:** `src/document/Node.h:1171-1185` and `:1229-1237`, `src/document/RenderList.h:22-38` · **Pinned by:** `transformsAccumulateOutermostFirst`, `blursAccumulateOutermostFirst`, `renderListDrawsASharedSubgraphTwice`
+**Status:** Accepted · **Source:** `src/document/Node.h:1172-1186` and `:1230-1238`, `src/document/RenderList.h:23-39` · **Pinned by:** `transformsAccumulateOutermostFirst`, `blursAccumulateOutermostFirst`, `renderListDrawsASharedSubgraphTwice`
 
 ## Context
 
@@ -48,6 +48,12 @@ Where it shows:
 Neither is wrong-looking on its own. The workaround is stated in the header: to smear two
 layers together, **blur each arm before the Merge**, not once after it.
 
+### Mask: exact but for soft edges
+
+A `MaskNode` is on the same stack as the blurs. Cutting distributes over a group wherever the mask is
+all there or not there at all, and is an approximation in between.
+→ [ADR-0034](0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)
+
 ### What this rules out
 
 Group **opacity** and group **blend** are named twice as the cases that would need a real
@@ -57,7 +63,7 @@ adding them later means a render target rather than another property.
 
 Blur is a third such case, and it "buys its way out of one by accepting that difference".
 
-`RenderList.h:36-38` flags the trap directly:
+`RenderList.h:37-39` flags the trap directly:
 
 > "That asymmetry is deliberate and is documented on BlurNode; **it is the one place where
 > reading 'enclosing stack' as 'identical to enclosing the group' is wrong.**"
@@ -66,8 +72,8 @@ Blur is a third such case, and it "buys its way out of one by accepting that dif
 
 Both stacks are **outermost first**, because that is the order matrices compose in and the
 order shader passes nest in. They are two separate stacks rather than one mixed list,
-since they are consumed by different parts of `LayerFrame` and their relative order is
-meaningless.
+since they are consumed by different parts of `LayerFrame`. Their relative order means nothing
+to a blur. It does to a mask, and `Entry::effectDepths` has it.
 
 `Entry::operator==` compares both stacks, so re-plugging a transform or blur rebuilds the
 list even when the drawn node set is unchanged.

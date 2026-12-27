@@ -24,6 +24,7 @@
 namespace mv {
 
 class NodeGraph;
+class RenderList;
 
 /// Base class for everything in the node graph.
 ///
@@ -1292,6 +1293,48 @@ private:
     qreal m_maskRadius = 0.3;
     qreal m_maskSoftness = 0.5;
     bool m_maskInvert = false;
+};
+
+/// Shows its upstream subgraph only where another picture is: that picture is the stencil.
+///
+/// What is plugged into `mask` is drawn to a texture and never seen. How much there is of it at a
+/// point, its opacity and not its colour, is how much is left there of what comes into `visual`. So
+/// a taller copy of the bars can be the window that something else is seen through, and it moves
+/// with the music because it is a spectrum like any other. Soft edges are a Blur in the mask's arm.
+///
+/// With nothing plugged into `mask` it lets everything through, and the port says that it is
+/// waiting. RenderList::flatten leaves it out then, so that costs nothing either.
+///
+/// PER LAYER, as a Blur is, and by the same stack (RenderList::Entry). Cutting each layer and
+/// stacking them is the same picture as cutting the stack wherever the mask is all there or not
+/// there at all. On a soft edge, where two layers overlap, a little more of the lower one shows.
+/// The price is a texture for the layer and one for the mask, for every layer upstream: mask the
+/// one thing that needs it and not the whole picture.
+///
+/// A Transform upstream of the mask moves the picture and not the stencil. That is most of what
+/// masks are for, and it is why an Entry knows which transforms an effect is itself under.
+///
+/// Not a VisualNode: it draws nothing of its own.
+class MaskNode : public Node
+{
+    Q_OBJECT
+    Q_MOC_INCLUDE("RenderList.h")
+
+    /// Off: what the mask covers stays. On: what it covers goes.
+    Q_PROPERTY(bool invert MEMBER m_invert NOTIFY changed)
+    /// What the stencil is drawn from, furthest back first: `mask`'s arm, flattened as the
+    /// Output's is. NodeGraph keeps it up to date.
+    Q_PROPERTY(mv::RenderList *matte READ matte CONSTANT STORED false)
+
+public:
+    explicit MaskNode(QObject *parent = nullptr);
+    QString typeId() const override { return QStringLiteral("mask"); }
+
+    RenderList *matte() const { return m_matte; }
+
+private:
+    bool m_invert = false;
+    RenderList *m_matte = nullptr; ///< a child of this
 };
 
 /// The root of the render. Exactly one exists and it cannot be deleted.

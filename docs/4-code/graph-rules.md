@@ -17,7 +17,7 @@ it, and all of them must run headless in the tests with no QML engine anywhere.
 
 ### The grid
 
-`NodePorts.cpp:49-146`. Input ports are listed **in index order, and index order is
+`NodePorts.cpp:49-161`. Input ports are listed **in index order, and index order is
 meaningful** — see [compositing order](#port-index-is-compositing-order) below.
 
 | Type | Inputs (index → name · kind · accepts · required · stacked) | Output | essential | visual |
@@ -34,6 +34,7 @@ meaningful** — see [compositing order](#port-index-is-compositing-order) below
 | `merge` | 0 → `background` · Visual · {Visual} · optional · stacked<br>1 → `foreground` · Visual · {Visual} · optional · stacked | Visual | no | no |
 | `transform` | 0 → `visual` · Visual · {Visual} · optional · stacked | Visual | no | no |
 | `blur` | 0 → `visual` · Visual · {Visual} · optional · stacked | Visual | no | no |
+| `mask` | 0 → `visual` · Visual · {Visual} · optional · stacked<br>1 → `mask` · **Mask** · {Visual} · **required** · *not* stacked | Visual | no | no |
 
 `ImageNode` deliberately has **no visual input** — "stacking one thing over another is
 what Merge is for, and giving every visual type a pass-through input is what made the
@@ -46,10 +47,11 @@ graph a chain in the first place".
 | `name` | **Stable identifier.** This string is what is serialized as a connection's `port` field. | Renaming it silently breaks every existing project file. → [ADR-0004](../decisions/0004-connections-keyed-by-port-name.md) |
 | `accepts` | The output kinds legal on this input. A Mask input declares `{Visual}`, so "blue accepts purple" needs no special case in the validator, the hit test, or the highlighting. | → [ADR-0005](../decisions/0005-accepts-list-on-inputs.md) |
 | `required` | Is the node **useless** without it? True only for data dependencies. | Marking a compositing input required puts a warning on nearly every graph and teaches people to ignore the marker. → [ADR-0009](../decisions/0009-required-marks-data-dependencies.md) |
-| `stacked` | Does the subgraph reaching this port join the **draw list**? | A future mask would be silently drawn as a layer *as well as* sampled as a matte. |
+| `stacked` | Does the subgraph reaching this port join the **draw list**? | A mask would be silently drawn as a layer *as well as* cut with. |
 
 Every Audio port is `required` and **not** `stacked`. That pairing is asserted by
-`tst_graph::portTableInvariantsHold`.
+`tst_graph::portTableInvariantsHold`. The Mask port has the same two: without it the node does nothing,
+and what is plugged into it is never seen.
 
 ### `PortKind`
 
@@ -57,17 +59,15 @@ Every Audio port is `required` and **not** `stacked`. That pairing is asserted b
 |---|---|---|
 | `Visual` | purple `#b07cff` | in use |
 | `Audio` | orange `#e8a05c` | in use |
-| `Mask` | blue `#6fb6ef` | **reserved — no port uses it today** |
+| `Mask` | blue `#6fb6ef` | in use, by the `mask` node |
 
 The colour a port and its edges are drawn in is a pure function of the kind, so **the
 kind is the visible type**. `Appearance.colors.portColor(kind)` is the one switch on a kind string
 in the whole QML tree.
 
-`Mask` is fully specified ahead of its first use — colour, name round-trip, and the
-rules that a mask input must accept Visual and must not be stacked.
-`tst_graph::maskInputsAcceptVisualOutputs` pins those rules **vacuously today**, by
-design: "It starts biting the moment a mask port is added, which is the point at which
-getting it wrong would be expensive."
+A Mask port takes a Visual output: the kind says what the picture is *for* there. No node has a Mask
+output. `tst_graph::maskInputsAcceptVisualOutputs` holds the rules: it accepts Visual, and is not stacked.
+→ [ADR-0034](../decisions/0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)
 
 ### Consulting the table
 
@@ -90,7 +90,7 @@ In memory, an input is **one pointer**. `Node::m_inputs` is a `QVector<Node*>` s
 from the port table, and only `NodeGraph` may write it (`friend class NodeGraph`; QML
 cannot reach it at all).
 
-From `Node.h:167-174`:
+From `Node.h:168-175`:
 
 > "In memory an input is a SLOT, so 'one input, one source' is structurally impossible
 > to violate — there is nowhere to put a second source, the deletion cascade is one pass
@@ -107,7 +107,7 @@ called from the base constructor.
 
 ## `canLink` — the six checks, in order
 
-`NodeGraph.cpp:259-288`. QML runs this for the hover preview *and* `link()` re-runs it
+`NodeGraph.cpp:271-300`. QML runs this for the hover preview *and* `link()` re-runs it
 on drop, so the two can never disagree.
 
 1. **Self-link** — `fromId == toId` → false.
@@ -142,7 +142,7 @@ is guarded in three separate places because each is reachable without the others
 
 | Guard | Where | Protects against |
 |---|---|---|
-| `reachesUpstream` | `NodeGraph.cpp:242-257`, used by `canLink` | Building a cycle through the editor |
+| `reachesUpstream` | `NodeGraph.cpp:254-269`, used by `canLink` | Building a cycle through the editor |
 | `onPath` path-set | `RenderList::flatten` | A **hand-edited or corrupt file**, which never goes through `canLink`. Unguarded recursion on A→B→A is a hard crash, not a bad picture |
 | `seen` set | `AudioSourceNode::audioRoot` | A separator loop — "an unguarded walk over A→B→A never returns" |
 
@@ -196,7 +196,7 @@ to a node that is not one, and nothing runs back.
 
 ## The deletion cascade
 
-`NodeGraph.cpp:193-240`, in order. Steps 3 to 6 are `takeNode`, which undo shares:
+`NodeGraph.cpp:205-252`, in order. Steps 3 to 6 are `takeNode`, which undo shares:
 
 1. `canRemove` gate — the node exists **and** is not `essential`.
 2. **Drop its drives**, from either end, while both nodes are still there to be told.
@@ -223,7 +223,7 @@ This is the most load-bearing line of design in the class.
 
 | Signal | Emitted for | Listener |
 |---|---|---|
-| `topologyChanged` | nodes or edges added/removed | **`RenderList::rebuild` — and nothing else** |
+| `topologyChanged` | nodes or edges added/removed | **`RenderList::rebuild` — and nothing else.** `NodeGraph::rebuildLists` calls it for every list, those of the masks first |
 | `drivesChanged` | a drive added, removed or given another source | `driveLines`, and the inspector's rows |
 | `graphChanged` | anything at all, including a property edit or a drag | `Project::setModified(true)`, and `History` |
 
@@ -310,7 +310,7 @@ behaviour; there is no code on the class.
 
 ## Loading: defensive at every level
 
-`resetNodes` (`NodeGraph.cpp:620-705`) takes ownership of parsed nodes and resolves
+`resetNodes` (`NodeGraph.cpp:632-717`) takes ownership of parsed nodes and resolves
 edges. Its policy is that **a slightly wrong file should open and be fixable rather than
 refuse**:
 
@@ -326,7 +326,7 @@ refuse**:
 The only hard rejections are a JSON parse failure and a wrong format version.
 → [ADR-0022](../decisions/0022-defensive-load.md)
 
-`resetNodes` calls `m_renderList->rebuild()` **explicitly before its signals**, so
+`resetNodes` calls `rebuildLists()` **explicitly before its signals**, so
 anything reacting to `topologyChanged` or `selectionChanged` already sees the correct
 draw list; the subsequent rebuild is a no-op thanks to the equality check.
 
@@ -378,10 +378,10 @@ Model roles: `nodeObject`, `name`, `typeId`, `layerVisible`.
 
 | Test | Protects |
 |---|---|
-| `portTableCoversEveryNodeType` | the exact twelve-type set; no duplicate ids; `createNode` refuses unknown types |
+| `portTableCoversEveryNodeType` | the exact thirteen-type set; no duplicate ids; `createNode` refuses unknown types |
 | `portTableInvariantsHold` | port names unique per node; `accepts` non-empty; every Audio port required and unstacked |
 | `onlyDataDependenciesAreRequired` | the exact required-port lists |
-| `maskInputsAcceptVisualOutputs` | the Mask rules, ahead of first use |
+| `maskInputsAcceptVisualOutputs` | a Mask port accepts Visual and is not stacked, and there is one |
 | `portKindNamesRoundTrip` | kind ⇄ string, unknown → `Visual` |
 | `mismatchedTypesCannotConnect` | `canLink` and `link` agree |
 | `cyclesAreRejected` | 2-node, 3-node, audio-only and mixed cycles |

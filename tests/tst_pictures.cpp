@@ -121,6 +121,7 @@ private Q_SLOTS:
     void aSheetIsCutCleanlyOnAnyScreen();
     void theOutputShowsTheWholePicture();
     void aHiddenNodeIsAbsentAndStillHasAPicture();
+    void whatAMaskCutsWithIsNotAbsent();
     void aNodeThatLostItsInputsLosesItsPicture();
     void aSheetFromBeforeARewireIsDropped();
     void theSamePictureIsNotANewOne();
@@ -425,6 +426,25 @@ void TestPictures::aHiddenNodeIsAbsentAndStillHasAPicture()
     f.take();
     QVERIFY(f.pictures.isAbsent(f.text));
     QVERIFY(!f.pictures.sourceOf(f.text).isEmpty());
+}
+
+void TestPictures::whatAMaskCutsWithIsNotAbsent()
+{
+    // It is not seen in the picture, but pale is for what has no part in it.
+    Fixture f;
+    const int mask = f.graph.addNode(QStringLiteral("mask"), 0, 0);
+    const int shape = f.graph.addNode(QStringLiteral("spectrum"), 0, 0);
+    f.graph.link(f.text, mask, QStringLiteral("visual"));
+    f.graph.link(mask, f.merge, QStringLiteral("foreground"));
+    f.pictures.want(shape, true);
+    f.take();
+    QVERIFY(f.pictures.isAbsent(shape));
+
+    f.graph.link(shape, mask, QStringLiteral("mask"));
+    QCOMPARE(f.pictures.cells(), (QVariantList{cell(true, 0)}));
+    QVERIFY(f.take());
+    QVERIFY(!f.pictures.isAbsent(shape));
+    QVERIFY(!f.pictures.sourceOf(shape).isEmpty());
 }
 
 void TestPictures::aNodeThatLostItsInputsLosesItsPicture()

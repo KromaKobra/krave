@@ -16,6 +16,13 @@ RenderList::RenderList(NodeGraph *graph, Scope scope)
 {
 }
 
+RenderList::RenderList(MaskNode *mask)
+    : QAbstractListModel(mask)
+    , m_mask(mask)
+    , m_scope(Scope::Matte)
+{
+}
+
 int RenderList::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : m_entries.size();
@@ -44,6 +51,8 @@ QVariant RenderList::data(const QModelIndex &index, int role) const
             result.append(QVariant::fromValue(e));
         return result;
     }
+    case EffectDepthsRole:
+        return QVariant::fromValue(entry.effectDepths);
     default:
         return {};
     }
@@ -57,6 +66,7 @@ QHash<int, QByteArray> RenderList::roleNames() const
         {LayerRole, "layerObject"},
         {TransformsRole, "layerTransforms"},
         {EffectsRole, "layerEffects"},
+        {EffectDepthsRole, "layerEffectDepths"},
     };
 }
 
@@ -83,8 +93,9 @@ void RenderList::flatten(Node *n, QVector<Entry> &out, QVector<const Node *> &on
     // Same push-before-descending shape, on its own stack: a blur nested inside
     // another reports both, outer one first, which is the order the shader
     // passes nest in.
-    const bool isBlur = qobject_cast<BlurNode *>(n) != nullptr;
-    if (isBlur)
+    const bool isEffect = qobject_cast<BlurNode *>(n)
+        || (qobject_cast<MaskNode *>(n) && n->input(QStringLiteral("mask")));
+    if (isEffect)
         effects.append(n);
 
     const QVector<PortSpec> &ports = n->spec().inputs;
@@ -95,11 +106,22 @@ void RenderList::flatten(Node *n, QVector<Entry> &out, QVector<const Node *> &on
 
     if (isTransform)
         stack.removeLast();
-    if (isBlur)
+    if (isEffect)
         effects.removeLast();
 
-    if (auto *v = qobject_cast<VisualNode *>(n))
-        out.append(Entry{v, stack, effects, onPath});
+    if (auto *v = qobject_cast<VisualNode *>(n)) {
+        // Off the way down here, which has the transforms and the effects in the order they
+        // enclose each other.
+        QVector<int> effectDepths;
+        int transforms = 0;
+        for (const Node *enclosing : std::as_const(onPath)) {
+            if (stack.contains(enclosing))
+                ++transforms;
+            else if (effects.contains(enclosing))
+                effectDepths.append(transforms);
+        }
+        out.append(Entry{v, stack, effects, effectDepths, onPath});
+    }
 
     onPath.removeLast();
 }
@@ -165,10 +187,30 @@ QList<int> RenderList::rowsOf(int nodeId) const
     return rows;
 }
 
+bool RenderList::cutsWith(const Node *node) const
+{
+    return std::any_of(m_entries.cbegin(), m_entries.cend(), [node](const Entry &entry) {
+        return std::any_of(entry.effects.cbegin(), entry.effects.cend(), [node](Node *effect) {
+            const auto *mask = qobject_cast<const MaskNode *>(effect);
+            if (!mask)
+                return false;
+            const QVector<Entry> &cut = mask->matte()->entries();
+            return std::any_of(cut.cbegin(), cut.cend(), [node](const Entry &e) {
+                return e.path.contains(node);
+            }) || mask->matte()->cutsWith(node); // a mask can be cut out by a mask
+        });
+    });
+}
+
 void RenderList::rebuild()
 {
     QVector<Entry> next;
-    if (m_graph) {
+    if (m_mask) {
+        QVector<const Node *> onPath;
+        QVector<Node *> stack;
+        QVector<Node *> effects;
+        flatten(m_mask->input(QStringLiteral("mask")), next, onPath, stack, effects);
+    } else if (m_graph) {
         QVector<const Node *> onPath;
         QVector<Node *> stack;
         QVector<Node *> effects;

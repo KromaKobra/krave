@@ -1,6 +1,6 @@
 // One axis of a blur node's separable blur, as a `layer.effect`.
 //
-// A file of its own rather than an inline component in BlurChain, for two
+// A file of its own rather than an inline component in EffectChain, for two
 // reasons: an inline component cannot see the ids of the document it is declared
 // in, and the horizontal and vertical passes differ ONLY in `dir` -- so the ten
 // uniforms they share are written once here instead of twice there.

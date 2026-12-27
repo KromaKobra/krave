@@ -11,13 +11,13 @@ enum class PortKind
 {
     Visual, ///< a rendered image — purple
     Audio,  ///< PCM or band data — orange
-    Mask,   ///< reserved: an image sampled as a matte rather than stacked — blue
+    Mask,   ///< inputs only: an image sampled as a matte rather than stacked — blue
 };
 
 /// One port on a node type.
 struct PortSpec
 {
-    /// "visual" | "audio". STABLE: this string is what gets serialized as the
+    /// "visual" | "audio" | "mask"... STABLE: this string is what gets serialized as the
     /// `port` field of a connection, so the on-disk edge list survives the port
     /// table being reordered.
     QString name;
@@ -32,9 +32,9 @@ struct PortSpec
     ///
     /// True for a data dependency -- a separator with no audio has nothing to
     /// analyse, a spectrum with no audio has no bands to draw, the Output with no
-    /// visual input renders nothing at all. FALSE for a compositing input: a
-    /// spectrum with nothing behind it is simply the bottom of the chain, which is
-    /// completely normal and must not be flagged as a mistake.
+    /// visual input renders nothing at all, a Mask with no mask does nothing. FALSE
+    /// for a compositing input: a spectrum with nothing behind it is simply the bottom
+    /// of the chain, which is completely normal and must not be flagged as a mistake.
     ///
     /// The editor draws a warning ring on an unconnected required input, so this
     /// is the difference between a useful hint and a graph covered in false alarms.

@@ -21,7 +21,7 @@ Do not read the whole tree. Enter at the scope matching your change:
 | Change the save format | [`docs/4-code/project-format.md`](docs/4-code/project-format.md) |
 | Understand draw order | [`docs/4-code/render-list.md`](docs/4-code/render-list.md) |
 | Make a release, or change what is in one | [`docs/guides/release.md`](docs/guides/release.md) |
-| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 33 ADRs |
+| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 34 ADRs |
 
 ## Where things are
 
@@ -84,6 +84,9 @@ broken. The ones that fail *silently* are marked.
   original is there for making the next remix only. → [ADR-0031](docs/decisions/0031-a-remix-is-a-new-track.md)
 - **A remix is made in pieces of a fixed length**, never one that depends on the number of cores, or
   two computers export two different sounds. *Silent.*
+- **What is on a `mask` port is never `stacked`**, and is drawn from a list of its own (`MaskNode::matte`).
+  Hide it with `hideSource`, not `visible: false`, or its blurs are missing.
+  → [ADR-0034](docs/decisions/0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)
 - **Node ids are never reused within a session.** Analyzer state is keyed by id.
   → [ADR-0007](docs/decisions/0007-node-ids-are-never-reused.md)
 - **A drag of your own says when it starts and ends**: `history.begin(item)`,
@@ -94,7 +97,7 @@ broken. The ones that fail *silently* are marked.
 - **`.krv` must never contain an audio path.** It is a portable template; `session.json`
   holds machine state. → [ADR-0017](docs/decisions/0017-no-audio-path-in-project.md)
 - **Every new `.qml` must be listed in `gui/CMakeLists.txt`** (`gui/canvas/CMakeLists.txt`
-  for a layer view). All 91 are listed explicitly; there is no glob.
+  for a layer view). All 92 are listed explicitly; there is no glob.
 - **Do not write a control Quilt already has.** No colour, size or font literals outside
   `gui/theme/` either. → [ADR-0023](docs/decisions/0023-the-editor-is-built-on-quilt.md)
 - **To copy an element, take `VisualizerCanvas.layerItem(row)`**, never something inside it, and hide

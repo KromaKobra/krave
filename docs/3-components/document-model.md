@@ -113,7 +113,7 @@ The single most load-bearing line of design in `NodeGraph`:
 
 | Signal | Fires on | Listener |
 |---|---|---|
-| `topologyChanged` | nodes or edges added/removed | **`RenderList::rebuild`, and nothing else** |
+| `topologyChanged` | nodes or edges added/removed | **`RenderList::rebuild`, for every list, and nothing else** |
 | `graphChanged` | anything, including a property edit or a drag | `Project` → dirty flag, `History` → an undo step |
 
 Dragging a node writes `graphX` at 60 Hz. A render list that re-flattened on that would

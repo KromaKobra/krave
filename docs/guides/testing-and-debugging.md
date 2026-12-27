@@ -52,7 +52,7 @@ temporary folder, so it neither reads nor changes your own panel layout.
 
 ## The suite as an executable spec
 
-The 358 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 385 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -112,12 +112,12 @@ Which encoder an MP4 export uses. The ffmpegs are shell scripts, one per kind of
 `usesTheEncoderThisFfmpegHas` (both, only `libopenh264`, neither), `qualityReachesTheEncoder`,
 `theRealFfmpegWritesAVideo` (skips where there is none).
 
-### `tst_graph` — 58 cases
+### `tst_graph` — 65 cases
 
-Port table: `portTableCoversEveryNodeType` (the **exact** twelve-type set, spelled out so
+Port table: `portTableCoversEveryNodeType` (the **exact** thirteen-type set, spelled out so
 adding one is a deliberate edit), `portTableInvariantsHold`,
-`onlyDataDependenciesAreRequired`, `maskInputsAcceptVisualOutputs` (vacuous today, by
-design), `portKindNamesRoundTrip`.
+`onlyDataDependenciesAreRequired`, `maskInputsAcceptVisualOutputs`,
+`portKindNamesRoundTrip`.
 
 Graph: `defaultProjectHasExactlyOneOutputAndOneAudio`,
 `essentialNodesCannotBeCreatedOrRemoved`, `mismatchedTypesCannotConnect`,
@@ -131,6 +131,9 @@ Render list: `renderListIgnoresPropertyChanges` (the drag path),
 `renderListSkipsUnreachableNodes`, `renderListDrawsASharedSubgraphTwice`,
 `mergeDrawsItsBackgroundArmFirst`, `transformsAccumulateOutermostFirst`,
 `blursAccumulateOutermostFirst`, `organizingNodesNeverAppearInTheRenderList`.
+
+Masks: `whatAMaskCutsWithIsNotDrawn`, `aMaskKnowsWhichTransformsItIsUnder`, `aMaskCanBeCutOutByAMask`.
+→ [ADR-0034](../decisions/0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)
 
 What a node stands for in it: `aNodeStandsForWhatFeedsIntoIt`, `aDrawingNodeStandsForItselfAlone`,
 `aNodeDrawnTwiceHasTwoRows`, `aSeparatorStandsForWhatItMoves`,
@@ -161,10 +164,11 @@ For the editor: `defaultValuesComeFromAFreshNode` (what Reset to Default restore
 `replacingTheNodesNeverExposesADeadOne` (a QML binding runs again from inside the destructor
 of a node it read, so the graph must be consistent at that moment).
 
-### `tst_project` — 25 cases
+### `tst_project` — 27 cases
 
 `roundTripPreservesEveryProperty`, `separatorsRoundTripEverySetting`, `blurNodesRoundTripEverySetting`,
 `transformNodesRoundTripTheirPlacement`, `imageNodesRoundTripTheirSourceAndCrop`, `particlesRoundTripEverySetting`,
+`maskNodesRoundTripWithWhatTheyCutWith`,
 `connectionsRoundTripByPortName`, `aMergesTwoEdgesSurviveAsDistinctPorts`,
 `graphPositionsRoundTrip`, `nodeIdsAreStableAcrossSaveAndLoad`,
 `projectFileContainsNoAudioPath`, `rejectsNewerFormatVersion`,
@@ -208,13 +212,14 @@ Undo without an editor: the graph as data, going back to it, and what counts as 
 - `aLiveValueIsNotAStep`, `aStepThatChangesNothingIsNoStep`, `undoingToTheSavedStateClearsTheDot`,
   `newAndLoadClearTheHistory` are what their names say.
 
-### `tst_pictures` — 18 cases
+### `tst_pictures` — 19 cases
 
 The pictures on the graph's cards, from a sheet of copies on.
 → [ADR-0028](../decisions/0028-an-elements-picture-is-a-copy.md)
 
 - Which elements a card needs: `onlyCardsInViewAreCopied`, `eachCardShowsItsOwnElements`,
   `theOutputShowsTheWholePicture`, `aHiddenNodeIsAbsentAndStillHasAPicture`,
+  `whatAMaskCutsWithIsNotAbsent`,
   `aNodeThatLostItsInputsLosesItsPicture`, `aSheetFromBeforeARewireIsDropped`,
   `aSheetIsCutCleanlyOnAnyScreen`.
 - What it shows of them: `theBoxHoldsWhatIsDrawn`, `aCardZoomsInOnWhatIsDrawn`,
@@ -225,7 +230,7 @@ The pictures on the graph's cards, from a sheet of copies on.
   second compares two times on the same machine, so it does not depend on how fast that is.
 - `whatIsUnderThePointerFrontToBack`: a click on the canvas.
 
-### `tst_canvas` — 46 cases
+### `tst_canvas` — 58 cases
 
 `drawsEveryVisualNodeByItself` loads the canvas in a program with **no Quilt and no editor in
 it**. That is the test: a file in `gui/canvas/` that imports either cannot load there, though
@@ -237,7 +242,7 @@ value. **`everyDrivableSettingMovesThePicture`** draws each one, moves only its 
 expects the picture to change; it **skips without a display**, since the blurs are shaders.
 
 Beside them: `aLiveValueMovesThePicture`, `scaleMultipliesBothAxes`, `aDrivenImageDecodesOnce` (a
-pulsing image must not reload its file on every beat), `stackedBlursNestOneLevelEach` (`BlurChain`
+pulsing image must not reload its file on every beat), `stackedBlursNestOneLevelEach` (`EffectChain`
 loads itself, and must know when to stop), `aHiddenLayerCanStillBeCopied` and
 `aCopyHasTheWholePlacement` (what the editor takes textures of; both skip without a display), and
 `aDeletedNodeIsNotRead` (what a binding sees between the nodes going and the layers following).
@@ -265,6 +270,11 @@ of the box; `particlesAreTheSameAtEverySize` compares a small preview with a lar
 `particlesAddTheirOwnLight` holds the shader's own blend modes to the ones of `LayerFrame`; and there are
 `thereAreAsManyParticlesAsAskedFor` and `particlesTakeAnyValue`.
 → [ADR-0033](../decisions/0033-particles-are-a-function-of-the-track.md)
+
+Masks are a shader as well, and skip without a display: `aMaskShowsWhatIsBehindIt` (also inverted, and half
+solid), **`aMaskStandsStillWhileThePictureMoves`** (a Transform on either side of the mask),
+`aMaskIsDrawnAsAnyPictureIs` (with a transform, a blur and a mask of its own) and `aMaskedLayerStillBlends`.
+→ [ADR-0034](../decisions/0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)
 
 ### `tst_ui` — 118 cases
 

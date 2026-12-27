@@ -100,6 +100,14 @@ QtObject {
             icon: "blur",
             hint: qsTr("Softens and colour-fringes everything feeding it, "
                        + "optionally only inside or outside a circle")
+        },
+        {
+            typeId: "mask",
+            title: qsTr("Mask"),
+            label: qsTr("mask"),
+            icon: "mask",
+            hint: qsTr("Shows what feeds it only where a second picture is, "
+                       + "which is not seen itself")
         }
     ]
 

@@ -9,7 +9,7 @@ read its header comment in `Node.h`, which is the authoritative prose.
 
 ## How to read this
 
-**Twelve concrete types** over four base classes:
+**Thirteen concrete types** over four base classes:
 
 ```
 Node                          abstract — identity, name, graph position
@@ -27,10 +27,11 @@ Node                          abstract — identity, name, graph position
 │   └── SeparatorNode         "separator"
 ├── MergeNode                 "merge"      organises, draws nothing
 ├── BlurNode                  "blur"       organises, draws nothing
+├── MaskNode                  "mask"       organises, draws nothing
 └── OutputNode                "output"     essential, the root of the render
 ```
 
-`MergeNode`, `TransformNode`, `BlurNode` and `OutputNode` are deliberately **not**
+`MergeNode`, `TransformNode`, `BlurNode`, `MaskNode` and `OutputNode` are deliberately **not**
 `VisualNode`s. That single fact is what keeps them out of the render list with no
 filtering code anywhere — see [render-list](render-list.md).
 
@@ -63,7 +64,7 @@ no interface at all** and can only be set by editing the file.
 
 ## `Node` — base
 
-`src/document/Node.h:72-191`. Present on every node.
+`src/document/Node.h:73-192`. Present on every node.
 
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
@@ -75,7 +76,7 @@ no interface at all** and can only be set by editing the file.
 
 `graphX`/`graphY` are properties rather than plain members so the drag handler writes
 them directly *and* the meta-walk persists them — "the same bargain the rest of the
-property set already makes" (`Node.h:81-83`).
+property set already makes" (`Node.h:82-84`).
 
 **`live` is not in the table because nobody sets it.** It is a read-only map, never saved,
 holding what to draw this frame: one key per *drivable* setting, which is every decimal
@@ -87,7 +88,7 @@ property a non-audio type adds to `Node`, less the few that `canBeDriven` turns 
 
 ## `PlacedNode` — base for everything with a place on the canvas
 
-`src/document/Node.h:199-239`. The drawn types and `TransformNode`. It adds one thing, random
+`src/document/Node.h:200-240`. The drawn types and `TransformNode`. It adds one thing, random
 motion: the **Wiggle** section of the inspector.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -106,7 +107,7 @@ it by the amounts. → [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-th
 
 ## `VisualNode` — base for everything that draws
 
-`src/document/Node.h:244-275`. Placement and compositing live here rather than on `Node`,
+`src/document/Node.h:245-276`. Placement and compositing live here rather than on `Node`,
 "because a separator has no position and an output has no opacity — and when they did,
 the inspector showed seven dead controls for them".
 
@@ -132,7 +133,7 @@ All geometry is normalized 0..1 so a project renders identically at 1280×720 pr
 
 ## `AudioSourceNode` — base for things that run an FFT
 
-`src/document/Node.h:281-318`.
+`src/document/Node.h:282-319`.
 
 | Property | Type | Access | Notes |
 |---|---|---|---|
@@ -148,7 +149,7 @@ how `SpectrumEngine` knows to skip the source entirely.
 
 ## `AudioNode` — `"audio"`
 
-`src/document/Node.h:330-375`. **Essential** — exactly one exists, cannot be created or
+`src/document/Node.h:331-376`. **Essential** — exactly one exists, cannot be created or
 deleted. The track itself, as a one-band analysis over the full range.
 
 Its settings are the **remix**: what is done to the track before anything else hears it. A drag
@@ -171,7 +172,7 @@ covers the range below; what is typed may go on to the limit after it.
 **The property holds what was set, `remix()` what is used.** A file can say anything, so the limits
 are applied on the way out, and only there. None of them can be linked to the music.
 
-Its analysis parameters are fixed in `Node.cpp:272-285`: `bandCount 1`, `20 Hz … 20 kHz`, Decibel,
+Its analysis parameters are fixed in `Node.cpp:273-286`: `bandCount 1`, `20 Hz … 20 kHz`, Decibel,
 `attackTau 0.01`, `decayTau 0.15`, `bandNormalization 0.0`.
 
 With one band, its `level` is that band: the overall loudness. It deliberately exposes that and **not** `bass`/`mid`/`treble`: with a single band the
@@ -182,7 +183,7 @@ centre frequency lands in exactly one of those three buckets and the other two r
 
 ## `SeparatorNode` — `"separator"`
 
-`src/document/Node.h:387-505`. **26 settable properties** — the largest surface in the
+`src/document/Node.h:388-506`. **26 settable properties** — the largest surface in the
 program, and the reason spectrum nodes carry only appearance. Draws nothing.
 
 One separator can feed any number of spectrum nodes, and the FFT runs **once per
@@ -193,15 +194,15 @@ separator** rather than once per thing drawing it.
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
 | `bandCount` | `int` | `48` | 4 … 256 step 1 | Band count | Clamped to ≥ 1 in `analysisParams()`. |
-| `windowMs` | `qreal` | `85.0` | 10 … 400 step 5 | Window | Analysis window length. Converted to samples at a **hard-coded 48 kHz** (`Node.cpp:313`). Sets frequency resolution: a tone spreads over ≈ `2 × rate / windowSamples` Hz. |
+| `windowMs` | `qreal` | `85.0` | 10 … 400 step 5 | Window | Analysis window length. Converted to samples at a **hard-coded 48 kHz** (`Node.cpp:314`). Sets frequency resolution: a tone spreads over ≈ `2 × rate / windowSamples` Hz. |
 | `minHz` | `qreal` | `40.0` | 10 … 500 step 5 | Low cut | **May be negative** — that insets the lowest audible band from the display edge. → [ADR-0016](../decisions/0016-unresolvable-bands-are-flagged.md) |
 | `maxHz` | `qreal` | `14000.0` | 200 … 22000 step 100 | High cut | |
 | `hzLinearFactor` | `qreal` | `0.0` | 0 … 1 | Linear ←→ log spacing | 0 = logarithmic band spacing (equal width per octave), 1 = linear (equal width per Hz). |
 | `averageCount` | `int` | `1` | 1 … 16 step 1 | Windows averaged | Welch averaging over half-overlapped windows. Costs one extra transform each. |
 
-> `Node.h:394-395` claims `windowMs` is "Rounded up to a power of two internally". **It is
+> `Node.h:395-396` claims `windowMs` is "Rounded up to a power of two internally". **It is
 > not** — the transform is zero-padded instead, precisely so resolution is continuously
-> adjustable. The comment is stale; `Node.cpp:308-312` and `SpectrumAnalyzer.h:72-77`
+> adjustable. The comment is stale; `Node.cpp:309-313` and `SpectrumAnalyzer.h:72-77`
 > are correct. → [ADR-0014](../decisions/0014-zero-pad-the-analysis-window.md)
 
 ### Conditioning
@@ -249,7 +250,7 @@ constants. They are never per-frame factors.
 
 ## `SpectrumNode` — `"spectrum"`
 
-`src/document/Node.h:511-635`. The primary visualizer. Inherits all eight `VisualNode`
+`src/document/Node.h:512-636`. The primary visualizer. Inherits all eight `VisualNode`
 properties; constructor overrides `sizeH → 0.5`, `posY → 0.75`.
 
 **It carries only how the bars look.** Everything about turning audio into numbers lives
@@ -280,7 +281,7 @@ on the separator wired to its `audio` input.
 | `roundCorners` | `bool` | `false` | — | Round corners | Round tops for bars that match the arc, and round inside corners where they touch, by `cornerRadius`. Drawn by `SpectrumCurve.qml`. Only meaningful with `barsMatchArc`; the panel shows it only then, and `cornerRadius` only with it. |
 | `growUpward` | `bool` | `true` | — | **none** | Growth direction. Read by `BarLayerView.qml:321,376` but **no interface exists** — file-only. |
 
-The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:532-544`:
+The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:533-545`:
 `mirrorBars` is vertical, `mirrorSpectrum` is the frequency axis.
 
 ### Colour
@@ -309,7 +310,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `BackgroundNode` — `"background"`
 
-`src/document/Node.h:638-650`. Flat colour behind everything else; a picture is an
+`src/document/Node.h:639-651`. Flat colour behind everything else; a picture is an
 `ImageNode`'s job.
 
 | Property | Type | Default | Panel label |
@@ -320,7 +321,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `TextNode` — `"text"`
 
-`src/document/Node.h:657-757`. Constructor overrides `posY → 0.25`.
+`src/document/Node.h:658-758`. Constructor overrides `posY → 0.25`.
 
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
@@ -364,7 +365,7 @@ it is on. The exporter needs nothing of it: a name is all the canvas asks for.
 
 ## `LyricsNode` — `"lyrics"`
 
-`src/document/Node.h:775-967`. The words of a song, each line at its time. Constructor overrides
+`src/document/Node.h:776-968`. The words of a song, each line at its time. Constructor overrides
 `posY → 0.043`, `sizeW → 0.9`, `sizeH → 0.087`: a strip along the top.
 
 The words are the text of an `.lrc` file, **in the project**, and are read by `readLyrics`
@@ -438,7 +439,7 @@ Read-only and never saved: `lineCount`, `untimedLines`, `firstTime`, `lastTime` 
 
 ## `ParticlesNode` — `"particles"`
 
-`src/document/Node.h:984-1099`. What floats in the air: dust, snow, petals, lights. Constructor overrides
+`src/document/Node.h:985-1100`. What floats in the air: dust, snow, petals, lights. Constructor overrides
 `blendMode → "add"`.
 
 Where each particle is, is a function of its number, the pattern and the time in the track, worked out
@@ -481,7 +482,7 @@ link does to it.
 
 ## `ImageNode` — `"image"`
 
-`src/document/Node.h:1106-1148`. A still picture from disk. **Has no visual input** — stacking
+`src/document/Node.h:1107-1149`. A still picture from disk. **Has no visual input** — stacking
 one thing over another is what Merge is for.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -497,7 +498,7 @@ one thing over another is what Merge is for.
 
 ## `MergeNode` — `"merge"`
 
-`src/document/Node.h:1160-1167`. **Zero properties, and no code on the class at all.**
+`src/document/Node.h:1161-1168`. **Zero properties, and no code on the class at all.**
 
 This is the node that makes the graph a graph rather than a chain — until it existed,
 every visual type had at most one visual input and the flatten could only produce a
@@ -514,7 +515,7 @@ It is deliberately not a `VisualNode` and its inspector has nothing but its name
 
 ## `TransformNode` — `"transform"`
 
-`src/document/Node.h:1186-1219`. Moves, scales and rotates its **entire upstream subgraph** as
+`src/document/Node.h:1187-1220`. Moves, scales and rotates its **entire upstream subgraph** as
 one unit. Draws nothing, has no box of its own.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -538,7 +539,7 @@ has no group opacity and no group blend — those would *not* distribute.
 
 ## `BlurNode` — `"blur"`
 
-`src/document/Node.h:1248-1295`. Three independently switchable effects plus a circle mask.
+`src/document/Node.h:1249-1296`. Three independently switchable effects plus a circle mask.
 Draws nothing. **Every amount is a fraction of canvas height, never a pixel count**, so
 a 4K export matches the preview.
 
@@ -570,9 +571,32 @@ The selected blur node's mask circle is drawn as an editor guide on the canvas
 
 ---
 
+## `MaskNode` — `"mask"`
+
+`src/document/Node.h:1298-1338`. Shows what comes into `visual` only where the picture on its `mask` port is.
+That picture is not seen itself. Draws nothing.
+
+| Property | Type | Default | Range | Panel label | Notes |
+|---|---|---|---|---|---|
+| `invert` | `bool` | `false` | — | Invert | Off: what the mask covers stays. On: what it covers goes. |
+| `matte` | `RenderList *` | — | read-only | — | What the mask is drawn from. Not saved. |
+
+- **How solid the mask is counts, not its colour.** Black bars and white ones cut the same hole, and half
+  opacity lets half through.
+- A **soft edge** is a Blur between the mask and this node.
+- A **Transform** between the picture and this node moves the picture behind a mask that stands still. After
+  this node, it moves both.
+- With nothing on `mask` everything shows, and the port has the amber ring.
+- It costs two textures as large as the canvas **for each layer upstream**, so mask the one thing that needs
+  it.
+
+→ [ADR-0034](../decisions/0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)
+
+---
+
 ## `OutputNode` — `"output"`
 
-`src/document/Node.h:1302-1309`. **Essential**, zero properties. Exactly one exists and it
+`src/document/Node.h:1345-1352`. **Essential**, zero properties. Exactly one exists and it
 cannot be deleted.
 
 Walking its visual input backwards produces the draw order — which is the whole reason
@@ -589,7 +613,7 @@ error, it silently selects the fallback.
 
 | Property | Values | Unknown value becomes | Mapped at |
 |---|---|---|---|
-| `blendMode` | `normal` · `add` · `screen` | treated as `normal` | `LayerFrame.qml:124-126` |
+| `blendMode` | `normal` · `add` · `screen` | treated as `normal` | `LayerFrame.qml:141-143` |
 | `orientation` | `linear` · `radial` | — | `BarLayerView.qml` | Orientation 
 | `shape` | `bars` · `curve` · `fluid` | treated as `bars` | `BarLayerView.qml` | Draw as 
 | `colorMode` | `solid` · `gradient` · `spectrum` | — | `BarLayerView.qml` | Mode 
@@ -597,10 +621,10 @@ error, it silently selects the fallback.
 | Particles' `shape` | `glow` · `disc` · `star` · `petal` | treated as `glow` | `ParticlesLayerView.qml` | Shape
 | `motion` | `drift` · `flight` | treated as `drift` | `ParticlesLayerView.qml` | Movement
 | `fillMode` | `stretch` · `fit` · `crop` | — | `ImageLayerView.qml` | Fill mode 
-| `bandMeasure` | `rms` · `peak` | **`Rms`** | `Node.cpp:319-320` | Band measure 
-| `amplitudeMode` | `db` · `linear` | **`Decibel`** | `Node.cpp:321-322` | Amplitude 
-| `scalingCurve` | `linear` · `log` · `power` | **`Power`** | `Node.cpp:340-345` | Scaling curve 
-| `smoothingMode` | `attackDecay` · `symmetric` · `weighted` | **`AttackDecay`** | `Node.cpp:326-331` | Smoothing 
+| `bandMeasure` | `rms` · `peak` | **`Rms`** | `Node.cpp:320-321` | Band measure 
+| `amplitudeMode` | `db` · `linear` | **`Decibel`** | `Node.cpp:322-323` | Amplitude 
+| `scalingCurve` | `linear` · `log` · `power` | **`Power`** | `Node.cpp:341-346` | Scaling curve 
+| `smoothingMode` | `attackDecay` · `symmetric` · `weighted` | **`AttackDecay`** | `Node.cpp:327-332` | Smoothing 
 
 So `"dB"` silently means Decibel, and `"Power"` silently means Power for the wrong
 reason. If you add an enum value, add it to the inspector's model *and* the mapping

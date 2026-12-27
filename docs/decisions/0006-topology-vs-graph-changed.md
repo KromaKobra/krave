@@ -19,7 +19,7 @@ Two signals with different meanings:
 
 | Signal | Fires on | Listener |
 |---|---|---|
-| `topologyChanged` | nodes or edges added/removed | `RenderList::rebuild` — **and nothing else** |
+| `topologyChanged` | nodes or edges added/removed | `RenderList::rebuild`, for every list (`NodeGraph::rebuildLists`) — **and nothing else** |
 | `graphChanged` | anything, including a property edit or a drag | `Project` → dirty flag, `History` → an undo step |
 
 `connections` re-emits on `topologyChanged` only, so the editor's edge delegates rebuild

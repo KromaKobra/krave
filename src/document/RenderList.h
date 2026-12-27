@@ -8,6 +8,7 @@
 
 namespace mv {
 
+class MaskNode;
 class NodeGraph;
 
 /// The flattened draw order: the visual subgraph reaching the Output, bottom
@@ -36,6 +37,10 @@ class NodeGraph;
 /// where reading "enclosing stack" as "identical to enclosing the group" is
 /// wrong.
 ///
+/// A Mask is on the same stack as the blurs, because blurring what has been cut out and
+/// cutting out what has been blurred are two pictures. What is plugged into its `mask` port
+/// is no part of this list: it has one of its own (MaskNode::matte).
+///
 /// A QAbstractListModel rather than a QVariantList property: a list property
 /// would make the Repeater destroy and recreate every delegate on any topology
 /// change, and would force the delegate off the `layerObject` role onto
@@ -59,6 +64,8 @@ public:
         /// Every visual node whose output goes nowhere: what would be drawn if it did. The
         /// editor makes the pictures on the cards of unconnected nodes from it.
         Loose,
+        /// What is plugged into the `mask` port of one MaskNode.
+        Matte,
     };
 
     /// One draw call: a visual node, the transform nodes enclosing it and the
@@ -68,9 +75,14 @@ public:
     {
         VisualNode *node = nullptr;
         QVector<Node *> transforms;
-        /// Blur nodes enclosing this layer. Outermost first, so the QML chain
-        /// can recurse straight down the list.
+        /// Blur and mask nodes enclosing this layer. Outermost first, so the QML chain
+        /// can recurse straight down the list. A mask that has nothing to cut with is left
+        /// out: it lets everything through.
         QVector<Node *> effects;
+        /// For each of the effects, how many of `transforms` it is itself under. The others
+        /// move the layer and not the effect, and a mask has to know: it stands still while a
+        /// picture slides past behind it.
+        QVector<int> effectDepths;
         /// Every node on the way here, from the one after the Output to `node` itself. How
         /// the editor knows that a Merge, which draws nothing, stands for this.
         QVector<const Node *> path;
@@ -81,7 +93,7 @@ public:
         bool operator==(const Entry &other) const
         {
             return node == other.node && transforms == other.transforms
-                && effects == other.effects;
+                && effects == other.effects && effectDepths == other.effectDepths;
         }
         bool operator!=(const Entry &other) const { return !(*this == other); }
     };
@@ -91,6 +103,7 @@ public:
         LayerRole = Qt::UserRole + 1,
         TransformsRole,
         EffectsRole,
+        EffectDepthsRole,
     };
 
     /// Pathological-graph guard. A corrupt file with a deeply reused subgraph can
@@ -98,6 +111,8 @@ public:
     static constexpr int kMaxDrawCalls = 256;
 
     explicit RenderList(NodeGraph *graph, Scope scope = Scope::Finished);
+    /// The one of Scope::Matte that belongs to `mask`.
+    explicit RenderList(MaskNode *mask);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -117,14 +132,18 @@ public:
 
     /// The rows a node stands for, back to front: what somebody pointing at its card means.
     ///
-    /// A drawing node is its own row, or several when it is used twice. A Merge, a Transform
-    /// or a Blur is everything that feeds into it. A separator is everything it moves: the
+    /// A drawing node is its own row, or several when it is used twice. A Merge, a Transform,
+    /// a Blur or a Mask is everything that feeds into it, but for what a mask cuts with. A separator is everything it moves: the
     /// spectrums that hear through it, and what has a setting linked to it. The Output and
     /// the Audio are the whole picture.
     Q_INVOKABLE QList<int> rowsOf(int nodeId) const;
 
-    /// Re-flatten from the graph's Output. Connected to NodeGraph::topologyChanged
-    /// and NOTHING else -- see the comment on that signal.
+    /// Whether the node is in this picture as a stencil: what some mask in it cuts with, or on
+    /// the way to that. Nobody sees such a node, and it is not unused either.
+    bool cutsWith(const Node *node) const;
+
+    /// Re-flatten from the graph's Output, or whatever the scope starts at. Called on
+    /// NodeGraph::topologyChanged and NOTHING else -- see the comment on that signal.
     void rebuild();
     /// The nodes and edges are the same, but what a node stands for may not be.
     void bumpRevision();
@@ -136,21 +155,21 @@ public:
     /// on the way down and popped on the way out; each appended entry takes a
     /// copy. The recursion descends FROM the Output, so the push order is
     /// outermost-first, which is the order the matrices compose in. `effects` is
-    /// the same thing for blur nodes -- a separate stack rather than one mixed
-    /// list, because the two are consumed by different parts of LayerFrame and
-    /// nothing about their relative order is meaningful.
+    /// the same thing for blur and mask nodes -- a separate stack rather than one
+    /// mixed list, because the two are consumed by different parts of LayerFrame.
+    /// What a mask needs to know of their relative order is in `effectDepths`.
     ///
     /// Four properties worth knowing:
     ///
     ///   - Only `stacked` inputs are followed. This is the line that stops a
-    ///     future mask from being drawn as a layer as well as sampled as a matte.
+    ///     mask from being drawn as a layer as well as sampled as a matte.
     ///   - Port order is compositing order: input 0 ends up furthest back. This
     ///     is what makes a Merge's `background` port land behind `foreground`.
     ///   - A shared upstream subgraph is drawn TWICE, on purpose. `onPath` is the
     ///     way down to here, not everything visited, so it breaks cycles without
     ///     deduplicating legitimate reuse -- and the two paths can legitimately
     ///     carry different transforms.
-    ///   - Only VisualNodes are appended, so Merge, Transform, Blur and the
+    ///   - Only VisualNodes are appended, so Merge, Transform, Blur, Mask and the
     ///     Output itself organise the list without ever appearing in it.
     ///
     /// The cycle guard is needed IN ADDITION TO NodeGraph::canLink's, because a
@@ -164,6 +183,7 @@ Q_SIGNALS:
 
 private:
     NodeGraph *m_graph = nullptr;
+    MaskNode *m_mask = nullptr; ///< whose this is, in Scope::Matte only
     Scope m_scope;
     QVector<Entry> m_entries;
     int m_revision = 0;

@@ -230,7 +230,7 @@ Q_SIGNALS:
     void countChanged();
     void selectionChanged();
 
-    /// Nodes or edges added or removed. RenderList listens to THIS one.
+    /// Nodes or edges added or removed. The RenderLists are rebuilt on THIS one.
     ///
     /// Kept separate from graphChanged because dragging a node writes graphX at
     /// 60 Hz, and a render list that re-flattened on that would reset the canvas
@@ -249,6 +249,9 @@ Q_SIGNALS:
 private:
     void adoptNode(Node *node);
     void clearNodes();
+    /// What is drawn, what would be, and what every mask is made of. On topologyChanged and
+    /// nothing else: see that signal.
+    void rebuildLists();
     /// Takes the node at `row` out of the graph and out of everything that points to it. Its
     /// drives must have gone before it. No signals but the model's own, and the selection
     /// still has it: setSelectedIds(m_selectedIds) once they are all out settles that.

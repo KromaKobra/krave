@@ -1,4 +1,5 @@
 #include "Node.h"
+#include "RenderList.h"
 #include "Wiggle.h"
 
 #include <QMetaProperty>
@@ -705,6 +706,15 @@ BlurNode::BlurNode(QObject *parent)
     : Node(parent)
 {
     m_name = tr("Blur");
+}
+
+// ------------------------------------------------------------------ MaskNode
+
+MaskNode::MaskNode(QObject *parent)
+    : Node(parent)
+    , m_matte(new RenderList(this))
+{
+    m_name = tr("Mask");
 }
 
 // ---------------------------------------------------------------- OutputNode

@@ -34,12 +34,11 @@ All three consumers become the same one-line test:
 The port's own `kind` stays free to mean "what role is this", independent of "what may
 connect here" — which is what lets the colour stay honest.
 
-`PortKind::Mask` is fully specified **ahead of its first use**: colour, name round-trip,
-and the rules that a mask input must accept Visual and must not be `stacked`.
-`maskInputsAcceptVisualOutputs` pins those rules **vacuously today**, on purpose:
-
-> "It starts biting the moment a mask port is added, which is the point at which getting
-> it wrong would be expensive."
+`PortKind::Mask` was specified **ahead of its first use**: colour, name round-trip, and the
+rules that a mask input must accept Visual and must not be `stacked`. When `MaskNode` came
+([ADR-0034](0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)), its port was a row in the table,
+and linking, hit testing and highlighting needed no change. `maskInputsAcceptVisualOutputs` holds
+the rules, and fails if there is no mask port left to hold them for.
 
 `portTableInvariantsHold` additionally requires every `accepts` list to be non-empty — an
 input accepting nothing could never be connected, which is always a mistake rather than a

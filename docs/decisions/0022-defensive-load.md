@@ -1,6 +1,6 @@
 # ADR-0022 — A slightly wrong file opens and is fixable, rather than being refused
 
-**Status:** Accepted · **Source:** `src/document/NodeGraph.h:193-195`, `NodeGraph.cpp:620-705` · **Pinned by:** `loadingAFileWithoutAnOutputSynthesizesOne`, `loadingAFileWithAnInvalidConnectionDropsOnlyThatEdge`, `everyExampleProjectLoads`
+**Status:** Accepted · **Source:** `src/document/NodeGraph.h:193-195`, `NodeGraph.cpp:632-717` · **Pinned by:** `loadingAFileWithoutAnOutputSynthesizesOne`, `loadingAFileWithAnInvalidConnectionDropsOnlyThatEdge`, `everyExampleProjectLoads`
 
 ## Context
 
@@ -56,7 +56,7 @@ might one day bypass this one.
 
 ### Ordering detail
 
-`resetNodes` calls `m_renderList->rebuild()` **explicitly, before emitting its signals**, so
+`resetNodes` calls `rebuildLists()` **explicitly, before emitting its signals**, so
 anything reacting to `topologyChanged` or `selectionChanged` already sees the correct draw
 list. The rebuild that `topologyChanged` then triggers is a no-op thanks to the equality
 check.

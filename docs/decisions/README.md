@@ -57,6 +57,7 @@ those of a line of lyrics and of particles in `tst_canvas`, leave these three al
 | [0030](0030-a-wiggle-is-a-function-of-the-track.md) | A wiggle is a function of the time in the track | `aWiggleDependsOnTheTimeAlone`, `aWiggleGoesByTheTrackNotTheClock` |
 | [0032](0032-a-line-of-lyrics-is-a-function-of-the-track.md) | A line of lyrics is a function of the time in the track | `anyOrderOfFramesGivesTheSame`, `theLineIsTheOneBeingHeard` |
 | [0033](0033-particles-are-a-function-of-the-track.md) | Particles are a function of the time in the track, worked out by the graphics card | `anyOrderOfFramesGivesTheSameParticles`, `aLinkNeverMakesParticlesJump` |
+| [0034](0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md) | A mask cuts each layer, with a picture that has a draw list of its own | `whatAMaskCutsWithIsNotDrawn`, `aMaskStandsStillWhileThePictureMoves` |
 
 ## Audio and DSP
 

@@ -50,12 +50,22 @@ NodeGraph::NodeGraph(QObject *parent)
     , m_renderList(std::make_unique<RenderList>(this))
     , m_looseList(std::make_unique<RenderList>(this, RenderList::Scope::Loose))
 {
-    connect(this, &NodeGraph::topologyChanged, m_renderList.get(), &RenderList::rebuild);
-    connect(this, &NodeGraph::topologyChanged, m_looseList.get(), &RenderList::rebuild);
+    connect(this, &NodeGraph::topologyChanged, this, &NodeGraph::rebuildLists);
     connect(this, &NodeGraph::drivesChanged, m_renderList.get(), &RenderList::bumpRevision);
 }
 
 NodeGraph::~NodeGraph() = default;
+
+void NodeGraph::rebuildLists()
+{
+    // The masks first: a canvas that takes in a new list asks them for theirs on the spot.
+    for (Node *node : std::as_const(m_nodes)) {
+        if (auto *mask = qobject_cast<MaskNode *>(node))
+            mask->matte()->rebuild();
+    }
+    m_renderList->rebuild();
+    m_looseList->rebuild();
+}
 
 // ------------------------------------------------------------------ the model
 
@@ -127,6 +137,8 @@ Node *NodeGraph::createNode(const QString &typeId, int nodeId, QObject *parent)
         node = new TransformNode(parent);
     else if (typeId == QLatin1String("blur"))
         node = new BlurNode(parent);
+    else if (typeId == QLatin1String("mask"))
+        node = new MaskNode(parent);
 
     if (node && nodeId > 0)
         node->setNodeId(nodeId);
@@ -732,8 +744,7 @@ void NodeGraph::resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge>
     // Rebuilt BEFORE the signals below, so anything reacting to topologyChanged or
     // selectionChanged already sees the right draw list. topologyChanged rebuilds
     // it again, which the equality check makes a no-op.
-    m_renderList->rebuild();
-    m_looseList->rebuild();
+    rebuildLists();
 
     Q_EMIT countChanged();
     Q_EMIT selectionChanged();

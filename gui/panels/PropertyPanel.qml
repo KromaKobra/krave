@@ -33,7 +33,8 @@ Item {
         background: "BackgroundInspector",
         image: "ImageInspector",
         transform: "TransformInspector",
-        blur: "BlurInspector"
+        blur: "BlurInspector",
+        mask: "MaskInspector"
     })
 
     /// The inspector on show, or null with nothing selected.

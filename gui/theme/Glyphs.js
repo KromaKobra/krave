@@ -63,5 +63,7 @@ var all = {
     // A box with a corner handle and a rotation arc above it.
     "transform": "M4.4 9.6 H14.4 V19.6 H4.4 Z M14.4 19.6 H19.6 V14.4 M17.2 17.2 L19.6 19.6 M9 6.6 A6 6 0 0 1 19.6 8.4 M19.6 4.9 V8.6 H16",
     // A disc breaking up into shorter and shorter strokes to its right.
-    "blur": "M14.2 12 A5.2 5.2 0 1 1 3.8 12 A5.2 5.2 0 1 1 14.2 12 Z M17.2 8.7 V15.3 M20.2 10.4 V13.6"
+    "blur": "M14.2 12 A5.2 5.2 0 1 1 3.8 12 A5.2 5.2 0 1 1 14.2 12 Z M17.2 8.7 V15.3 M20.2 10.4 V13.6",
+    // A sheet with a round hole, and a line of the picture that is seen through it.
+    "mask": "M4.4 4.4 H19.6 V19.6 H4.4 Z M16.6 12 A4.6 4.6 0 1 1 7.4 12 A4.6 4.6 0 1 1 16.6 12 Z M8.6 14.6 L15.2 9"
 }

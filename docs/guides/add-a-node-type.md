@@ -15,10 +15,10 @@ This determines most of the steps:
 | Kind | Base class | `visual` flag | Enters the draw list | Examples |
 |---|---|---|---|---|
 | **Draws something** | `VisualNode` | `true` | yes | spectrum, background, text, lyrics, particles, image |
-| **Organises the graph** | `Node` | `false` | **no** | merge, transform, blur, output |
+| **Organises the graph** | `Node` | `false` | **no** | merge, transform, blur, mask, output |
 | **Produces band data** | `AudioSourceNode` | `false` | no | audio, separator |
 
-An organising node that *encloses* a subgraph (like transform and blur) needs extra work in
+An organising node that *encloses* a subgraph (like transform, blur and mask) needs extra work in
 `RenderList` — see step 5.
 
 > **`NodeTypeSpec::visual` must agree with the class hierarchy.** `isVisual()` reads the
@@ -78,8 +78,10 @@ One branch in `createNode()`. There is no fallback: an unknown type returns `nul
 re-plugging rebuilds the list. Both commits touched the header as well as the `.cpp`.
 
 Read [4 · render-list](../4-code/render-list.md) and
-[ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md) before adding a
-third — the flat-list argument only holds for operations that distribute over a group.
+[ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md) before adding
+another — the flat-list argument only holds for operations that distribute over a group. A new
+effect that works on one layer's texture goes on the stack of the blurs, as Mask does, and into
+`EffectChain`.
 
 ### 6 · `gui/canvas/XLayerView.qml` — only if it draws
 
@@ -101,7 +103,7 @@ A `case` in the `typeId` switch plus a `Component`. Only needed if the node draw
 ### 8 · `gui/canvas/LayerFrame.qml` — only for enclosing nodes
 
 Both node-adding commits touched this. An enclosing node needs its stack consumed here —
-transforms fold into `composedMatrix()`, effects feed the `BlurChain` and rebind
+transforms fold into `composedMatrix()`, effects feed the `EffectChain` and rebind
 `contentHost`.
 
 ### 9 · Inspector

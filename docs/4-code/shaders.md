@@ -1,8 +1,8 @@
 # 4 · Shaders
 
-**Sources:** `gui/canvas/shaders/*`, `gui/graph/shaders/*.frag`, `gui/stage/shaders/*.frag`, `gui/stage/ElementOutline.qml`, `gui/CMakeLists.txt`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/SpectrumCurve.qml`, `gui/canvas/LyricsLayerView.qml`, `gui/canvas/LyricsBlur.qml`, `gui/canvas/TextEffects.qml`, `gui/canvas/ParticlesLayerView.qml`, `gui/canvas/CMakeLists.txt`
+**Sources:** `gui/canvas/shaders/*`, `gui/graph/shaders/*.frag`, `gui/stage/shaders/*.frag`, `gui/stage/ElementOutline.qml`, `gui/CMakeLists.txt`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/EffectChain.qml`, `gui/canvas/SpectrumCurve.qml`, `gui/canvas/LyricsLayerView.qml`, `gui/canvas/LyricsBlur.qml`, `gui/canvas/TextEffects.qml`, `gui/canvas/ParticlesLayerView.qml`, `gui/canvas/CMakeLists.txt`
 
-The picture has ten fragment shaders and one vertex shader, and the editor
+The picture has eleven fragment shaders and one vertex shader, and the editor
 [three of its own](#the-editors-own). All are `#version 440`, all use the standard `ShaderEffect`
 contract (`qt_TexCoord0`, `qt_Matrix`, `qt_Opacity`, and, but for `spectrum_curve.frag` and `particles.frag`, `sampler2D source`), and all are
 compiled to `.qsb` by `qt_add_shaders` with the prefix of their QML module — so they sit beside the
@@ -13,7 +13,8 @@ QML that references them.
 | `blend_add.frag` | `layer.effect` | `LayerFrame`, when `blendMode == "add"` |
 | `blend_screen.frag` | `layer.effect` | `LayerFrame`, when `blendMode == "screen"` |
 | `blur_separable.frag` | `layer.effect` | `BlurPass`, run **twice** per blur node (V then H) |
-| `chroma_split.frag` | `layer.effect` | `BlurChain`, once per blur node |
+| `chroma_split.frag` | `layer.effect` | `EffectChain`, once per blur node |
+| `mask.frag` | `layer.effect` | `EffectChain`, once per mask node |
 | `spectrum_curve.frag` | a plain `ShaderEffect` | `SpectrumCurve`, for a spectrum drawn as a curve, as fluid bars, or as round bars on an arc |
 | `lyrics.frag` | a plain `ShaderEffect` | `LyricsLayerView`: the letters, the glow and the shadow at once |
 | `lyrics_blur.frag` | two plain `ShaderEffect`s | `LyricsBlur`: for the glow and for the shadow of a line of lyrics, and for the light around a text |
@@ -192,6 +193,28 @@ a pixel of streak it takes the plain path, so a project from before `smear` draw
 
 ---
 
+## `mask.frag`
+
+Cuts a layer out with a second picture. `source` is the layer, `stencil` is a texture of everything on
+the mask node's `mask` port, both as large as the canvas.
+
+```glsl
+vec2  at = (moved * vec4(qt_TexCoord0 * texSize, 0.0, 1.0)).xy / texSize;
+float there = texture(stencil, at).a * within.x * within.y;
+fragColor = texture(source, qt_TexCoord0) * mix(there, 1.0 - there, invert) * qt_Opacity;
+```
+
+All four channels are multiplied alike, because the layer is premultiplied.
+
+**`moved`** is what the transforms between the mask and the layer do. They are only applied later, to the
+layer with the mask already on it, so here the mask is looked up where the point is going to be
+(`LayerFrame.matrixInside`). It may land outside the canvas; `within` is 0 there, as a texture goes on
+past its edge with its last pixels and the mask does not.
+
+→ [ADR-0034](../decisions/0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)
+
+---
+
 ## `spectrum_curve.frag`
 
 The one shader that is not an effect on something already drawn. It has no `source`: it takes the
@@ -363,14 +386,17 @@ arrangement a pattern is belongs to the look of a finished project.
 
 ## How the passes nest
 
-`BlurChain` wraps one level per enclosing blur node, **outermost first**:
+`EffectChain` wraps one level per enclosing blur or mask node, **outermost first**:
 
 ```
 blurV   (layer.effect = BlurPass dir=(0,1))
 └ blurH (layer.effect = BlurPass dir=(1,0))
   └ split (layer.effect = chroma_split)
-    └ next blur level, or the content hole
+    └ cut (layer.effect = mask)
+      └ next level, or the content hole
 ```
+
+A level is one node, so it is either the first three or the last.
 
 **Nesting rather than sequencing**, because `layer.enabled` renders a subtree to one
 texture for one `ShaderEffect` — a second pass must be a second wrapping `Item`.
@@ -426,4 +452,4 @@ the `ShaderEffect` QML properties with **exactly the uniform names**.
 
 - [3 · rendering](../3-components/rendering.md) — where these sit in the layer stack
 - [node-reference § Blur](node-reference.md#blurnode--blur) — the properties that drive them
-- [ADR-0012](../decisions/0012-blend-via-premultiplied-alpha.md) · [ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md) · [ADR-0033](../decisions/0033-particles-are-a-function-of-the-track.md)
+- [ADR-0012](../decisions/0012-blend-via-premultiplied-alpha.md) · [ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md) · [ADR-0033](../decisions/0033-particles-are-a-function-of-the-track.md) · [ADR-0034](../decisions/0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)

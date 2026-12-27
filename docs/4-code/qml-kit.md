@@ -53,7 +53,7 @@ particular to Krave.
 |---|---|
 | **`Appearance`** (`theme/`) | Owns the theme. A singleton because the theme has to outlive every popped-out window |
 | **`Fonts`** (`theme/`) | `sans` and `mono`: the best of each installed on this machine |
-| **`NodeTypes`** (`graph/`) | `{typeId, title, label, icon, hint}` for the twelve types. **Presentation only** |
+| **`NodeTypes`** (`graph/`) | `{typeId, title, label, icon, hint}` for the thirteen types. **Presentation only** |
 | **`GraphLayout`** (`graph/`) | All node-editor geometry, as plain arithmetic |
 | **`GraphSettings`** (`graph/`) | How somebody likes their graph, kept on this computer, and the look of each project → [ADR-0029](../decisions/0029-the-look-belongs-to-the-computer.md) |
 
