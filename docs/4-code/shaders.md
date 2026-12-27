@@ -228,6 +228,20 @@ arc, with `roundCorners` ticked. `FanWedge` in `BarLayerView` draws the same bar
 - **A bar left out is left out**, which blue says. At rest it would be a stub with round corners.
 - **A corner is never rounder than fits**: half the bar, or all of its height.
 
+From a `barWidthRatio` of 1 they **touch, and are one shape**. Then the distance is to a single step
+(`stepDistance`):
+
+- **Two bars are enough.** Each has a flat top at its middle, so between two middles there is one step
+  and nothing else. An inside corner has the room from the tall bar's side to the short one's middle,
+  and is never larger than that.
+- **Both corners of a step have one radius.** A step lower than two of them has no room for two quarter
+  turns, and two shorter arcs of the same radius still meet without a kink. So bars of nearly one
+  height are joined by a soft S, which grows out of a flat line as they part.
+- **Colour and brightness blend** from the middle of one to the middle of the next. Separate bars
+  have one colour each.
+- **From two slots wide there are no sides.** A bar covers its neighbours up to their middles then, and
+  a soft edge there would show as a crack.
+
 `roundBarsStandWhereSquareOnesDo` draws both with no radius and compares the pictures.
 
 ---

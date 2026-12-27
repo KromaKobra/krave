@@ -17,7 +17,8 @@
 // so it swells where the bars are tall and they grow out of a slope and not off a flat edge.
 //
 // ROUND BARS are a distance too, to the nearest of a row that has no ground. Their width is a
-// share of the slot, and a slot is as long as the arc is this far out, so they taper.
+// share of the slot, and a slot is as long as the arc is this far out, so they taper. Once they
+// touch they are one shape: a flat top at each bar's middle, and one step between two of those.
 //
 // Lengths are in the item's own units throughout, which are canvas pixels.
 #version 440
@@ -166,6 +167,33 @@ float barDistance(float x, float up, float tip, float halfBar)
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
+/// How far outside a step a fragment is, from a bar `hi` high down to one `lo` high. `x` is
+/// measured from the tall one's side, towards the short one. Both corners have the one radius, so
+/// that where the step is too low for a quarter turn each, two shorter arcs still meet in a soft S.
+float stepDistance(float x, float up, float hi, float lo, float r)
+{
+    float drop = hi - lo;
+    if (drop >= 2.0 * r) {
+        vec2 q = vec2(x + r, up - hi + r);
+        float tall = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+        return joined(tall, up - lo, r);
+    }
+    // How far to either side of x = 0 the S reaches.
+    float a = sqrt(max(r * drop - 0.25 * drop * drop, 0.0));
+    if (x < -a)
+        return up - hi;
+    if (x > a)
+        return up - lo;
+    return x < 0.0 ? length(vec2(x + a, max(up - hi + r, 0.0))) - r
+                   : r - length(vec2(x - a, min(up - lo - r, 0.0)));
+}
+
+/// Whether round bars touch, and are one shape.
+bool touching(vec2 tips)
+{
+    return barWidth >= 1.0 && min(tips.x, tips.y) >= 0.0;
+}
+
 /// The same for the row, `f` of the way from one bar to the next. `tips` has how high the two
 /// stand, below 0 for one that is not drawn.
 float roundedDistance(float f, float up, float slot, vec2 tips)
@@ -173,6 +201,17 @@ float roundedDistance(float f, float up, float slot, vec2 tips)
     // Never under a pixel wide, as in BarLayerView. Past two slots a bar would reach over the
     // middle of the next, and there only the nearest two are asked.
     float halfBar = max(0.5 * slot * clamp(barWidth, 0.05, 2.0), 0.5);
+    if (touching(tips)) {
+        // Two slots wide, a bar covers its neighbours up to their middles, where the next pair
+        // is asked instead. A side there would be a soft edge with nothing behind it: a crack.
+        if (barWidth >= 2.0)
+            return up - max(tips.x, tips.y);
+        // The inside corner has the room from the tall one's side to the short one's middle.
+        // Not quite 0 where there is none, or nothing would soften the edge.
+        float r = max(min(corner, slot - halfBar), 0.01);
+        float fromTall = (tips.x >= tips.y ? f : 1.0 - f) * slot;
+        return stepDistance(fromTall - halfBar, up, max(tips.x, tips.y), min(tips.x, tips.y), r);
+    }
     float d = 1e6;
     if (tips.x >= 0.0)
         d = min(d, barDistance(f * slot, up, tips.x, halfBar));
@@ -238,10 +277,14 @@ void main()
     if (rounded > 0.5) {
         vec2 tips = vec2(drawnTip(i, b), drawnTip(i + 1.0, c));
         inside = -roundedDistance(f, mirrored > 0.5 ? abs(away) : away, stretch / barCount, tips);
-        // A bar is one colour all over: its own, up to where the next one's begins.
-        float next = tips.x < 0.0 ? 1.0 : tips.y < 0.0 ? 0.0 : step(0.5, f);
-        level = mix(b, c, next);
-        t = barCount > 1.0 ? (i + next) / (barCount - 1.0) : 0.0;
+        if (touching(tips)) {
+            level = mix(b, c, smoothstep(0.0, 1.0, f));
+        } else {
+            // A bar is one colour all over: its own, up to where the next one's begins.
+            float next = tips.x < 0.0 ? 1.0 : tips.y < 0.0 ? 0.0 : step(0.5, f);
+            level = mix(b, c, next);
+            t = barCount > 1.0 ? (i + next) / (barCount - 1.0) : 0.0;
+        }
     }
 
     float cover = clamp(inside / px + 0.5, 0.0, 1.0);

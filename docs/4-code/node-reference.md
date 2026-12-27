@@ -244,7 +244,7 @@ constants. They are never per-frame factors.
 
 ## `SpectrumNode` — `"spectrum"`
 
-`src/document/Node.h:498-617`. The primary visualizer. Inherits all eight `VisualNode`
+`src/document/Node.h:498-622`. The primary visualizer. Inherits all eight `VisualNode`
 properties; constructor overrides `sizeH → 0.5`, `posY → 0.75`.
 
 **It carries only how the bars look.** Everything about turning audio into numbers lives
@@ -255,7 +255,7 @@ on the separator wired to its `audio` input.
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
 | `shape` | `QString` | `"bars"` | enum | Draw as | `bars` · `curve`: one filled outline running smoothly near the tops of the bars, drawn by `SpectrumCurve.qml`. A curve ignores `barWidthRatio`, `cornerRadius` and `barsMatchArc`. `fluid`: bars with round tops and round valleys between them, from the same file; of those three it has only `barWidthRatio`. |
-| `barWidthRatio` | `qreal` | `0.65` | 0.05 … 1 | Bar width | Bar width as a fraction of its slot. Not to be confused with `sizeW` ("Width"), which scales the whole row. |
+| `barWidthRatio` | `qreal` | `0.65` | 0.05 … 1 | Bar width | Bar width as a fraction of its slot. Not to be confused with `sizeW` ("Width"), which scales the whole row. From 1 up, bars with `roundCorners` join into one shape. |
 | `melt` | `qreal` | `0.35` | 0 … 1 | Melt | Fluid only: how far the ground follows the bars up. 0 keeps it flat. |
 | `cornerRadius` | `qreal` | `2.0` | 0 … 24 step 0.5 | Corner radius | Pixels of the project's canvas, scaled with the picture. → [ADR-0019](../decisions/0019-normalized-geometry.md) |
 | `minHeight` | `qreal` | `0.005` | 0 … 0.5 step 0.001 | Min height | Fraction of the layer box. |
@@ -272,8 +272,8 @@ on the separator wired to its `audio` input.
 | `innerRadius` | `qreal` | `0.35` | 0.05 … 0.9 | Inner radius | Radial only: hole size as a fraction of the layer's smaller dimension. |
 | `arc` | `qreal` | `0.0` | -1 … 1 | Arc | Linear only: bows the base line into an arc subtending `abs(arc) × 180°`. Positive = dome, negative = bowl. |
 | `barsMatchArc` | `bool` | `false` | — | Bars match arc | Bars taper to fill their angular slot, so an arced spectrum has no wedge gaps. Only meaningful with `arc`. Square corners, unless `roundCorners` is on. |
-| `roundCorners` | `bool` | `false` | — | Round corners | Round tops for bars that match the arc, by `cornerRadius`. Drawn by `SpectrumCurve.qml`. Only meaningful with `barsMatchArc`; the panel shows it only then, and `cornerRadius` only with it. |
-| `growUpward` | `bool` | `true` | — | **none** | Growth direction. Read by `BarLayerView.qml:310,365` but **no interface exists** — file-only. |
+| `roundCorners` | `bool` | `false` | — | Round corners | Round tops for bars that match the arc, and round inside corners where they touch, by `cornerRadius`. Drawn by `SpectrumCurve.qml`. Only meaningful with `barsMatchArc`; the panel shows it only then, and `cornerRadius` only with it. |
+| `growUpward` | `bool` | `true` | — | **none** | Growth direction. Read by `BarLayerView.qml:321,376` but **no interface exists** — file-only. |
 
 The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:519-531`:
 `mirrorBars` is vertical, `mirrorSpectrum` is the frequency axis.
@@ -304,7 +304,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `BackgroundNode` — `"background"`
 
-`src/document/Node.h:620-632`. Flat colour behind everything else; a picture is an
+`src/document/Node.h:625-637`. Flat colour behind everything else; a picture is an
 `ImageNode`'s job.
 
 | Property | Type | Default | Panel label |
@@ -315,7 +315,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `TextNode` — `"text"`
 
-`src/document/Node.h:635-659`. Constructor overrides `posY → 0.25`.
+`src/document/Node.h:640-664`. Constructor overrides `posY → 0.25`.
 
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
@@ -330,7 +330,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `ImageNode` — `"image"`
 
-`src/document/Node.h:666-708`. A still picture from disk. **Has no visual input** — stacking
+`src/document/Node.h:671-713`. A still picture from disk. **Has no visual input** — stacking
 one thing over another is what Merge is for.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -346,7 +346,7 @@ one thing over another is what Merge is for.
 
 ## `MergeNode` — `"merge"`
 
-`src/document/Node.h:720-727`. **Zero properties, and no code on the class at all.**
+`src/document/Node.h:725-732`. **Zero properties, and no code on the class at all.**
 
 This is the node that makes the graph a graph rather than a chain — until it existed,
 every visual type had at most one visual input and the flatten could only produce a
@@ -363,7 +363,7 @@ It is deliberately not a `VisualNode` and its inspector has nothing but its name
 
 ## `TransformNode` — `"transform"`
 
-`src/document/Node.h:746-779`. Moves, scales and rotates its **entire upstream subgraph** as
+`src/document/Node.h:751-784`. Moves, scales and rotates its **entire upstream subgraph** as
 one unit. Draws nothing, has no box of its own.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -387,7 +387,7 @@ has no group opacity and no group blend — those would *not* distribute.
 
 ## `BlurNode` — `"blur"`
 
-`src/document/Node.h:808-855`. Three independently switchable effects plus a circle mask.
+`src/document/Node.h:813-860`. Three independently switchable effects plus a circle mask.
 Draws nothing. **Every amount is a fraction of canvas height, never a pixel count**, so
 a 4K export matches the preview.
 
@@ -415,13 +415,13 @@ unchanged. To smear two layers together, blur each arm **before** the Merge.
 → [ADR-0013](../decisions/0013-transform-is-identity-blur-is-approximation.md)
 
 The selected blur node's mask circle is drawn as an editor guide on the canvas
-(`CanvasStage.qml:182-230`).
+(`CanvasStage.qml:183-231`).
 
 ---
 
 ## `OutputNode` — `"output"`
 
-`src/document/Node.h:862-869`. **Essential**, zero properties. Exactly one exists and it
+`src/document/Node.h:867-874`. **Essential**, zero properties. Exactly one exists and it
 cannot be deleted.
 
 Walking its visual input backwards produces the draw order — which is the whole reason

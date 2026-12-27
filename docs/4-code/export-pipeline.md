@@ -44,7 +44,7 @@ on `progressChanged` rather than on their own signals.
 
 ## `start()` — preconditions and setup
 
-`ExportController.cpp:344`:
+`ExportController.cpp:348`:
 
 1. Validate wiring, `audio->hasTrack()`, ffmpeg availability, output path.
 2. Round `w`/`h` to even; clamp `fps`.
@@ -63,7 +63,7 @@ on `progressChanged` rather than on their own signals.
 
 ## The offscreen scene
 
-`buildScene()`, `ExportController.cpp:129-207`:
+`buildScene()`, `ExportController.cpp:129-211`:
 
 1. `QQuickRenderControl` + `QQuickWindow(renderControl)`, geometry `0,0,w,h`, background
    `project->canvasColor()`.
@@ -84,7 +84,7 @@ on `progressChanged` rather than on their own signals.
 
 > "`QQuickWindow::grabWindow()` returns a null image for a render-control-backed window,
 > so the export renders into an explicit texture and reads that back."
-> — `ExportController.cpp:179-180`
+> — `ExportController.cpp:183-184`
 
 Qt 5's `QQuickRenderControl::grab()` is gone. This is also the entire reason
 `Qt6::GuiPrivate` is a hard link dependency: `QRhi` lives behind private Gui headers, and
@@ -104,7 +104,7 @@ the file needs `#include <rhi/qrhi.h>`.
 `renderNextFrame()` runs on a **zero-interval repeating timer** — one frame per
 event-loop pass, so the editor UI keeps repainting and progress keeps updating.
 
-Order per frame (`ExportController.cpp:429-503`):
+Order per frame (`ExportController.cpp:433-507`):
 
 1. Done check.
 2. `process->state() != Running` → fail with ffmpeg's stderr.
