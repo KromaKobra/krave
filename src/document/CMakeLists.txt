@@ -18,6 +18,7 @@ add_library(krave_document STATIC
     RenderList.h       RenderList.cpp
     Session.h          Session.cpp
     Snapshot.h         Snapshot.cpp
+    TextEffects.h      TextEffects.cpp
     Wiggle.h           Wiggle.cpp
 )
 

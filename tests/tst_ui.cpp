@@ -278,6 +278,7 @@ private Q_SLOTS:
     void anEditShowsWhilePaused();
     void theLineIsTheOneBeingHeard();
     void anExportShowsTheSameLines();
+    void anExportShowsTheSameEffects();
     void everyDrivableSettingOffersALink_data();
     void everyDrivableSettingOffersALink();
     void theLinkButtonMakesALinkAndTheCrossRemovesIt();
@@ -3465,6 +3466,48 @@ void TestUi::anExportShowsTheSameLines()
         engine.renderFrameSync(times.at(i), 1.0 / 30.0);
         QCOMPARE(node->line(), preview.at(i).first);
         QCOMPARE(node->amounts(), preview.at(i).second);
+    }
+}
+
+void TestUi::anExportShowsTheSameEffects()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    SpectrumEngine &engine = m_editor->spectrumEngine;
+    auto *node = qobject_cast<TextNode *>(
+        graph.nodeById(graph.addNode(QStringLiteral("text"), 0, 0)));
+    QVERIFY(node);
+    node->setProperty("glitchEnabled", true);
+    node->setProperty("sweepEnabled", true);
+    const auto shown = [node] {
+        return QList<qreal>{node->glitchChance(), node->streak()} + node->glitchSlices();
+    };
+    engine.stop();
+    // Sped up, which must not matter: these are times of the video.
+    engine.setBuffer(toneThenSilence(1), 1.25);
+
+    const QList<double> times{0.1, 0.62, 2.0, 4.3, 0.1};
+    double now = 0.0;
+    engine.setTimeSource([&now] { return now; });
+    QSignalSpy applied(&engine, &SpectrumEngine::frameApplied);
+    QList<QList<qreal>> preview;
+    engine.start();
+    for (const double time : times) {
+        now = time;
+        applied.clear();
+        QTRY_VERIFY(applied.count() >= 3);
+        preview.append(shown());
+    }
+    engine.stop();
+    engine.setTimeSource({});
+    QCOMPARE(preview.at(0).at(1), 0.1);
+    QCOMPARE(preview.at(2).at(1), -1.0);
+    QCOMPARE(preview.at(4), preview.at(0));
+    QVERIFY(preview.at(1) != preview.at(0));
+
+    engine.resetExportState();
+    for (int i = 0; i < times.size(); ++i) {
+        engine.renderFrameSync(times.at(i), 1.0 / 30.0);
+        QCOMPARE(shown(), preview.at(i));
     }
 }
 

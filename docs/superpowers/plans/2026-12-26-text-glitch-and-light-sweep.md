@@ -40,7 +40,7 @@
 **Produces:**
 - `struct Tear { double chance; QList<qreal> slices; }` and `Tear tearAt(double seconds)`: `chance` 0..1, the same for a whole half second; `slices` nine values in -1..1, 0 for one that stays, new every 1/20 s.
 - `double sweepAt(double seconds, double every, double takes)`: 0..1 while a streak crosses, -1 while it waits.
-- On `TextNode`: the ten settings; `STORED false` readable `qreal glitchChance`, `QList<qreal> glitchSlices`, `qreal sweepAt`, all `NOTIFY effectsMoved`; `void effectsTo(double seconds)`.
+- On `TextNode`: the ten settings; `STORED false` readable `qreal glitchChance`, `QList<qreal> glitchSlices`, `qreal streak`, all `NOTIFY effectsMoved`; `void effectsTo(double seconds)`.
 
 - [ ] Failing tests in `tst_graph`: `aTearDependsOnTheTimeAlone` (60 Hz, 24 Hz and a jump agree; the chance holds within a half second and the slices within a twentieth; nine slices, each within 1, some 0 and some not; pinned numbers for one moment), `aShareOfTheMomentsGlitches` (of 4000 half seconds, 25 % ± 3 have a chance below 0.25), `aStreakCrossesAndWaits` (every 4, takes 1: 0 at 0 and 4 s, 0.5 at 0.5 and 4.5, -1 at 1 and 3.9; takes 9 of 4 counts as 4; every 0 and seconds -1 give -1..1 and finite), `textEffectsAreNotAnEdit` (paused: one `effectsMoved`; never `changed`; with both off, none at all).
 - [ ] `onlyThePictureCanBeDriven` gets `text`: background's, `fontScale` and the five.

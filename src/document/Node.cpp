@@ -448,6 +448,25 @@ void TextNode::setBold(bool bold)
     Q_EMIT changed();
 }
 
+void TextNode::effectsTo(double seconds)
+{
+    if (!m_glitchEnabled && !m_sweepEnabled)
+        return;
+    Tear tear = tearAt(seconds);
+    const double streak = sweepAt(seconds, m_sweepEvery, m_sweepTakes);
+    if (tear.chance == m_tear.chance && tear.slices == m_tear.slices && streak == m_streak)
+        return;
+    m_tear = std::move(tear);
+    m_streak = streak;
+    Q_EMIT effectsMoved();
+}
+
+bool TextNode::canBeDriven(const QString &setting) const
+{
+    return setting != QLatin1String("sweepEvery") && setting != QLatin1String("sweepTakes")
+        && VisualNode::canBeDriven(setting);
+}
+
 // ---------------------------------------------------------------- LyricsNode
 
 namespace {

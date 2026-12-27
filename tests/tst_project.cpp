@@ -121,6 +121,7 @@ private Q_SLOTS:
     void imageNodesRoundTripTheirSourceAndCrop();
     void transformNodesRoundTripTheirPlacement();
     void blurNodesRoundTripEverySetting();
+    void textsRoundTripTheirEffects();
     void aMergesTwoEdgesSurviveAsDistinctPorts();
     void loadingAFileWithoutAnOutputSynthesizesOne();
     void loadingAFileWithAnInvalidConnectionDropsOnlyThatEdge();
@@ -737,6 +738,45 @@ void TestProject::transformNodesRoundTripTheirPlacement()
                                      prop.read(reloaded).toString(),
                                      prop.read(transform).toString())));
     }
+}
+
+void TestProject::textsRoundTripTheirEffects()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("text.krv"));
+    NodeGraph saveGraph;
+    Project saveProject;
+    saveProject.setGraph(&saveGraph);
+    saveProject.newProject();
+    const int id = saveGraph.addNode(QStringLiteral("text"), 0, 0);
+    Node *text = saveGraph.nodeById(id);
+    QVERIFY(text);
+
+    const std::initializer_list<std::pair<const char *, QVariant>> settings{
+        {"glitchEnabled", true}, {"glitchAmount", 0.8}, {"glitchOften", 0.6}, {"glitchSplit", 0.2},
+        {"sweepEnabled", true}, {"sweepEvery", 7.5}, {"sweepTakes", 2.5}, {"sweepWidth", 0.4},
+        {"sweepColor", QColor(QStringLiteral("#80123456"))}, {"sweepGlow", 0.1}};
+    for (const auto &[name, value] : settings) {
+        QVERIFY2(text->property(name).isValid() && text->property(name) != value, name);
+        QVERIFY(text->setProperty(name, value));
+    }
+    QVERIFY(saveProject.save(QUrl::fromLocalFile(path)));
+
+    NodeGraph loadGraph;
+    Project loadProject;
+    loadProject.setGraph(&loadGraph);
+    QVERIFY(loadProject.load(QUrl::fromLocalFile(path)));
+    const Node *loaded = loadGraph.nodeById(id);
+    QVERIFY(loaded);
+    for (const auto &[name, value] : settings)
+        QCOMPARE(loaded->property(name), value);
+
+    // What is on screen this frame is nobody's setting.
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QByteArray saved = file.readAll();
+    for (const char *moment : {"glitchChance", "glitchSlices", "streak"})
+        QVERIFY2(!saved.contains(moment), moment);
 }
 
 void TestProject::blurNodesRoundTripEverySetting()

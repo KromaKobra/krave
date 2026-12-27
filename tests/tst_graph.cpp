@@ -1,6 +1,7 @@
 #include "DriveRunner.h"
 #include "NodeGraph.h"
 #include "NodePorts.h"
+#include "TextEffects.h"
 #include "Wiggle.h"
 
 #include <QMetaProperty>
@@ -82,6 +83,10 @@ private Q_SLOTS:
     void aWiggleDependsOnTheTimeAlone();
     void aWiggleIsSmoothAndStaysWithinItsAmount();
     void aWiggleIsNotAnEdit();
+    void aTearDependsOnTheTimeAlone();
+    void aShareOfTheMomentsGlitches();
+    void aStreakCrossesAndWaits();
+    void textEffectsAreNotAnEdit();
 
     // ---- drives
     void aNewDriveMovesNothing();
@@ -1169,6 +1174,9 @@ void TestGraph::onlyThePictureCanBeDriven()
                                              "wiggleY", "wiggleRotation"}));
     QCOMPARE(of("blur"), (QSet<QString>{"gaussianAmount", "chromaBlurAmount", "chromaSplitAmount",
                                         "chromaSplitSmear", "maskX", "maskY", "maskRadius", "maskSoftness"}));
+    // Not when a streak comes, nor how long it takes: see TextNode::canBeDriven().
+    QCOMPARE(of("text"), of("background") + (QSet<QString>{"fontScale", "glitchAmount", "glitchOften",
+                                                            "glitchSplit", "sweepWidth", "sweepGlow"}));
     // How the words look, and nothing of when or how they come on: see Node::canBeDriven().
     QCOMPARE(of("lyrics"), of("background") + (QSet<QString>{"fontScale", "letterSpacing", "glowSize",
                                                               "glowStrength", "shadowSize",
@@ -1282,6 +1290,119 @@ void TestGraph::aWiggleIsNotAnEdit()
     QSignalSpy moves(node, &PlacedNode::wiggled);
     node->wiggleTo(1.0);
     node->wiggleTo(1.0); // paused
+    QCOMPARE(moves.count(), 1);
+    QCOMPARE(edits.count(), 0);
+}
+
+void TestGraph::aTearDependsOnTheTimeAlone()
+{
+    // As for a wiggle: played, exported at another rate, or jumped to.
+    const std::unique_ptr<Node> made(NodeGraph::createNode(QStringLiteral("text")));
+    auto *node = qobject_cast<TextNode *>(made.get());
+    QVERIFY(node);
+    node->setProperty("glitchEnabled", true);
+    node->setProperty("sweepEnabled", true);
+    const auto now = [node] {
+        return QList<qreal>{node->glitchChance(), node->streak()} + node->glitchSlices();
+    };
+    for (int i = 0; i <= 60 * 8; ++i)
+        node->effectsTo(i / 60.0 + 0.26);
+    const QList<qreal> at60 = now();
+    for (int i = 0; i <= 24 * 8; ++i)
+        node->effectsTo(i / 24.0 + 0.26);
+    QCOMPARE(now(), at60);
+    node->effectsTo(120.0);
+    QVERIFY(now() != at60);
+    node->effectsTo(8.26);
+    QCOMPARE(now(), at60);
+
+    // A moment is half a second, and what is torn changes ten times in it.
+    for (const double moment : {0.0, 7.5, 180.0}) {
+        QSet<QList<qreal>> tears;
+        for (int i = 0; i < 100; ++i) {
+            const Tear tear = tearAt(moment + (i + 0.5) / 200.0);
+            QCOMPARE(tear.chance, tearAt(moment + 0.001).chance);
+            tears.insert(tear.slices);
+        }
+        QCOMPARE(tears.size(), 10);
+        QVERIFY(tearAt(moment + 0.501).chance != tearAt(moment).chance);
+    }
+
+    int still = 0;
+    constexpr int tears = 1000;
+    for (int i = 0; i < tears; ++i) {
+        const Tear tear = tearAt((i + 0.5) / 20.0);
+        QCOMPARE(tear.slices.size(), 9);
+        const auto stays = tear.slices.count(0.0);
+        QVERIFY(stays < 9); // or a glitch would be over before it is
+        still += int(stays);
+        for (const qreal slice : tear.slices)
+            QVERIFY(std::abs(slice) <= 1.0);
+    }
+    // Most of the line stays, so that it can still be read.
+    QVERIFY(still > tears * 9 / 2 && still < tears * 9 * 4 / 5);
+
+    // The numbers themselves, because a finished project's picture is made of them.
+    const Tear pinned = tearAt(7.0);
+    QVERIFY(std::abs(pinned.chance - 0.555167516133) < 1e-9);
+    QVERIFY(std::abs(pinned.slices.at(1) - -0.804514832888) < 1e-9);
+}
+
+void TestGraph::aShareOfTheMomentsGlitches()
+{
+    constexpr int moments = 4000;
+    for (const double often : {0.1, 0.25, 0.8}) {
+        int torn = 0;
+        for (int i = 0; i < moments; ++i)
+            torn += tearAt(i * 0.5 + 0.2).chance < often;
+        QVERIFY(std::abs(double(torn) / moments - often) < 0.03);
+    }
+    // The ends mean never and always.
+    for (int i = 0; i < moments; ++i) {
+        const double chance = tearAt(i * 0.5).chance;
+        QVERIFY(chance >= 0.0 && chance < 1.0);
+    }
+}
+
+void TestGraph::aStreakCrossesAndWaits()
+{
+    QCOMPARE(sweepAt(0.0, 4.0, 1.0), 0.0);
+    QCOMPARE(sweepAt(0.5, 4.0, 1.0), 0.5);
+    QCOMPARE(sweepAt(1.0, 4.0, 1.0), -1.0);
+    QCOMPARE(sweepAt(3.9, 4.0, 1.0), -1.0);
+    QCOMPARE(sweepAt(4.0, 4.0, 1.0), 0.0);
+    QCOMPARE(sweepAt(404.5, 4.0, 1.0), 0.5);
+    // One that takes longer than there is until the next is off when that comes.
+    QCOMPARE(sweepAt(3.0, 4.0, 9.0), 0.75);
+    QCOMPARE(sweepAt(4.0, 4.0, 9.0), 0.0);
+    // Whatever a file says.
+    for (const double seconds : {-1.0, 0.0, 2.7}) {
+        for (const double every : {-4.0, 0.0, 4.0}) {
+            for (const double takes : {-1.0, 0.0, 1.0}) {
+                const double at = sweepAt(seconds, every, takes);
+                QVERIFY(at == -1.0 || (at >= 0.0 && at < 1.0));
+            }
+        }
+    }
+}
+
+void TestGraph::textEffectsAreNotAnEdit()
+{
+    const std::unique_ptr<Node> made(NodeGraph::createNode(QStringLiteral("text")));
+    auto *node = qobject_cast<TextNode *>(made.get());
+    QVERIFY(node);
+    QSignalSpy edits(node, &Node::changed);
+    QSignalSpy moves(node, &TextNode::effectsMoved);
+    // A text with neither is most of them, and has nothing to say sixty times a second.
+    for (int i = 0; i < 100; ++i)
+        node->effectsTo(i / 30.0);
+    QCOMPARE(moves.count(), 0);
+
+    node->setProperty("glitchEnabled", true);
+    node->setProperty("sweepEnabled", true);
+    edits.clear();
+    node->effectsTo(0.3);
+    node->effectsTo(0.3); // paused
     QCOMPARE(moves.count(), 1);
     QCOMPARE(edits.count(), 0);
 }

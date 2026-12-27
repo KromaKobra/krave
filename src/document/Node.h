@@ -2,6 +2,7 @@
 
 #include "Lyrics.h"
 #include "NodePorts.h"
+#include "TextEffects.h"
 
 #include <RemixSettings.h>
 #include <SpectrumAnalyzer.h>
@@ -647,7 +648,11 @@ private:
     QColor m_color = QColor(QStringLiteral("#0b0b12"));
 };
 
-/// Static text, e.g. the track title.
+/// Text that stays the same, e.g. the track title.
+///
+/// Its words do, for the length of a song. A glitch and a sweep of light are there to keep them
+/// from being the one dead thing in a picture that moves. Where both are this frame comes from
+/// the time in the track, as a wiggle does, and TextEffects.h has how.
 class TextNode : public VisualNode
 {
     Q_OBJECT
@@ -669,12 +674,61 @@ class TextNode : public VisualNode
     /// "left", "center" or "right"
     Q_PROPERTY(QString alignment MEMBER m_alignment NOTIFY changed)
 
+    // --- Glitch -------------------------------------------------------------
+    // Slices of the line jump sideways, and its colours come apart.
+    Q_PROPERTY(bool glitchEnabled MEMBER m_glitchEnabled NOTIFY changed)
+    /// How violent, 0 to 1. This is the one to link to a kick, with 0 as the setting itself.
+    Q_PROPERTY(qreal glitchAmount MEMBER m_glitchAmount NOTIFY changed)
+    /// The share of all moments in which it may glitch, 0 to 1. Without this a linked glitch is
+    /// there on every single kick, and the title is hard to read for the whole of a drop.
+    Q_PROPERTY(qreal glitchOften MEMBER m_glitchOften NOTIFY changed)
+    /// How far red and blue get from green at the most, as a fraction of the font size.
+    Q_PROPERTY(qreal glitchSplit MEMBER m_glitchSplit NOTIFY changed)
+
+    // --- Light sweep --------------------------------------------------------
+    // A streak of light that crosses the letters now and then.
+    Q_PROPERTY(bool sweepEnabled MEMBER m_sweepEnabled NOTIFY changed)
+    /// Seconds of the video, both. From one streak to the next, and for one to get across.
+    Q_PROPERTY(qreal sweepEvery MEMBER m_sweepEvery NOTIFY changed)
+    Q_PROPERTY(qreal sweepTakes MEMBER m_sweepTakes NOTIFY changed)
+    /// From its middle to where it ends, as a fraction of the width of the written line. Not of
+    /// the box, which is often as wide as the canvas.
+    Q_PROPERTY(qreal sweepWidth MEMBER m_sweepWidth NOTIFY changed)
+    /// Not white at first, because the text is, and nothing is lighter than that.
+    Q_PROPERTY(QColor sweepColor MEMBER m_sweepColor NOTIFY changed)
+    /// Light around the letters that the streak is on. 0 is none.
+    Q_PROPERTY(qreal sweepGlow MEMBER m_sweepGlow NOTIFY changed)
+
+    // --- This frame ---------------------------------------------------------
+    /// It glitches while this is below glitchOften. The canvas compares the two, because
+    /// glitchOften can be linked to the music and only the canvas reads the live value.
+    Q_PROPERTY(qreal glitchChance READ glitchChance NOTIFY effectsMoved STORED false)
+    /// How far each slice has jumped, -1..1, from the top down.
+    Q_PROPERTY(QList<qreal> glitchSlices READ glitchSlices NOTIFY effectsMoved STORED false)
+    /// How far the streak has come, 0 up to 1, or -1 while there is none.
+    Q_PROPERTY(qreal streak READ streak NOTIFY effectsMoved STORED false)
+
 public:
     explicit TextNode(QObject *parent = nullptr);
     QString typeId() const override { return QStringLiteral("text"); }
 
     bool bold() const { return m_fontWeight >= 600; }
     void setBold(bool bold);
+
+    qreal glitchChance() const { return m_tear.chance; }
+    const QList<qreal> &glitchSlices() const { return m_tear.slices; }
+    qreal streak() const { return m_streak; }
+    /// Moves on to `seconds` into the track. Once a frame.
+    void effectsTo(double seconds);
+
+Q_SIGNALS:
+    /// Apart from `changed`, because this is not an edit.
+    void effectsMoved();
+
+protected:
+    /// Not when a streak sets out, nor how long it takes. Both decide where it is by now, and a
+    /// link would make it jump about.
+    bool canBeDriven(const QString &setting) const override;
 
 private:
     QString m_text = QStringLiteral("Track title");
@@ -684,6 +738,21 @@ private:
     qreal m_fontScale = 0.06;
     QColor m_color = QColor(QStringLiteral("#ffffff"));
     QString m_alignment = QStringLiteral("center");
+
+    bool m_glitchEnabled = false;
+    qreal m_glitchAmount = 0.5;
+    qreal m_glitchOften = 0.25;
+    qreal m_glitchSplit = 0.09;
+
+    bool m_sweepEnabled = false;
+    qreal m_sweepEvery = 4.0;
+    qreal m_sweepTakes = 1.0;
+    qreal m_sweepWidth = 0.15;
+    QColor m_sweepColor = QColor(QStringLiteral("#ff5fa2"));
+    qreal m_sweepGlow = 0.6;
+
+    Tear m_tear;
+    qreal m_streak = -1.0;
 };
 
 /// The words of the song, each line while it is sung.

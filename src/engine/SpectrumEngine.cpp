@@ -184,6 +184,8 @@ void SpectrumEngine::moveTo(double seconds, double speed)
     for (Node *node : nodes) {
         if (auto *placed = qobject_cast<PlacedNode *>(node))
             placed->wiggleTo(seconds);
+        if (auto *text = qobject_cast<TextNode *>(node))
+            text->effectsTo(seconds);
         if (auto *lyrics = qobject_cast<LyricsNode *>(node))
             lyrics->showAt(seconds, speed);
     }
