@@ -131,6 +131,7 @@ Item {
                         clip: true
                         layers: nodeGraph.renderList
                         canvasColor: project.canvasColor
+                        projectHeight: project.canvasHeight
                     }
 
                     CanvasMarks {

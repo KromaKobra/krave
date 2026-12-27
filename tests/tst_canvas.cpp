@@ -134,6 +134,7 @@ private Q_SLOTS:
     void everyDrivableSettingMovesThePicture_data();
     void everyDrivableSettingMovesThePicture();
     void aLiveValueMovesThePicture();
+    void cornersKeepTheirShareOfThePicture();
     void aCurveStandsWhereTheBarsWould_data();
     void aCurveStandsWhereTheBarsWould();
     void fluidBarsAreRoundAndFlowOutOfTheGround();
@@ -371,6 +372,50 @@ void TestCanvas::everyDrivableSettingMovesThePicture()
     node->setLive(setting, to);
     QVERIFY(window.grabWindow() != before);
     QCOMPARE(node->property(qPrintable(setting)).toDouble(), rest);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::cornersKeepTheirShareOfThePicture()
+{
+    // Corner radius is the one setting in pixels, and those are pixels of the project's canvas.
+    // Drawn as they are, a small preview has rounder corners than the video it is a preview of.
+    NodeGraph graph;
+    graphOf(graph, "spectrum");
+    auto *spectrum = qobject_cast<SpectrumNode *>(graph.nodeById(3));
+    spectrum->setProperty("cornerRadius", 24.0);
+    spectrum->setProperty("arc", 0.3);
+    SpectrumFrame frame;
+    frame.bands = {0.0f, 0.9f, 0.5f, 0.7f, 0.2f, 0.4f, 0.8f, 0.1f};
+    spectrum->takeFrame(frame);
+
+    QQmlEngine engine;
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    // Of every bar there is: the straight row and the ring are there too, hidden by the arc.
+    const auto radii = [&canvas] {
+        QSet<double> found;
+        int bars = 0;
+        QList<QQuickItem *> items{frameAt(canvas.get(), 0)};
+        while (!items.isEmpty()) {
+            const QQuickItem *item = items.takeLast();
+            items << item->childItems();
+            if (item->inherits("QQuickRectangle") && item->property("radius").toDouble() > 0) {
+                found << item->property("radius").toDouble();
+                ++bars;
+            }
+        }
+        // Eight in each of the three, and each has one for the other direction.
+        return bars == 48 ? found : QSet<double>{-1.0};
+    };
+
+    canvas->setProperty("projectHeight", 1080.0);
+    QCOMPARE(radii(), QSet<double>{4.0});
+    canvas->setSize(QSizeF(1920, 1080));
+    QCOMPARE(radii(), QSet<double>{24.0});
+    // One that was not told what they are pixels of takes them for its own.
+    canvas->setProperty("projectHeight", 0.0);
+    canvas->setSize(QSizeF(320, 180));
+    QCOMPARE(radii(), QSet<double>{24.0});
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 

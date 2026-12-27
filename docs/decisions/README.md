@@ -53,7 +53,7 @@ All three concern rendered pixels. The one test that looks at any,
 | [0011](0011-fixed-step-animation-driver.md) | Export installs a fixed-step animation driver | *none* |
 | [0012](0012-blend-via-premultiplied-alpha.md) | Blend modes exploit premultiplied source-over; `multiply` is not offered | *none* |
 | [0013](0013-transform-is-identity-blur-is-approximation.md) | Transform is per-layer by identity; blur is per-layer by approximation | `blursAccumulateOutermostFirst` |
-| [0019](0019-normalized-geometry.md) | All geometry is normalized 0..1 | *none* |
+| [0019](0019-normalized-geometry.md) | All geometry is normalized 0..1 | `cornersKeepTheirShareOfThePicture`, for a corner radius; *none* for the rest |
 | [0030](0030-a-wiggle-is-a-function-of-the-track.md) | A wiggle is a function of the time in the track | `aWiggleDependsOnTheTimeAlone`, `aWiggleGoesByTheTrackNotTheClock` |
 
 ## Audio and DSP

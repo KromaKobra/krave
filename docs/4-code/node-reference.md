@@ -257,7 +257,7 @@ on the separator wired to its `audio` input.
 | `shape` | `QString` | `"bars"` | enum | Draw as | `bars` · `curve`: one filled outline running smoothly near the tops of the bars, drawn by `SpectrumCurve.qml`. A curve ignores `barWidthRatio`, `cornerRadius` and `barsMatchArc`. `fluid`: bars with round tops and round valleys between them, from the same file; of those three it has only `barWidthRatio`. |
 | `barWidthRatio` | `qreal` | `0.65` | 0.05 … 1 | Bar width | Bar width as a fraction of its slot. Not to be confused with `sizeW` ("Width"), which scales the whole row. |
 | `melt` | `qreal` | `0.35` | 0 … 1 | Melt | Fluid only: how far the ground follows the bars up. 0 keeps it flat. |
-| `cornerRadius` | `qreal` | `2.0` | 0 … 24 step 0.5 | Corner radius | Pixels. |
+| `cornerRadius` | `qreal` | `2.0` | 0 … 24 step 0.5 | Corner radius | Pixels of the project's canvas, scaled with the picture. → [ADR-0019](../decisions/0019-normalized-geometry.md) |
 | `minHeight` | `qreal` | `0.005` | 0 … 0.5 step 0.001 | Min height | Fraction of the layer box. |
 | `maxHeight` | `qreal` | `0.8` | 0.05 … 1 | Max height | |
 

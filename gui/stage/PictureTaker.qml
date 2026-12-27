@@ -119,6 +119,7 @@ Item {
         visible: false
         width: taker.picture.width
         height: taker.picture.height
+        projectHeight: taker.picture.projectHeight
         layers: elementPictures.wanted ? nodeGraph.looseList : null
     }
 

@@ -158,8 +158,12 @@ bool ExportController::buildScene()
     // disabled on `exportController.exporting`, because a topology change here
     // would beginResetModel a model two Repeaters are iterating.
     m_rootItem->setProperty("layers", QVariant::fromValue(m_graph->renderList()));
-    if (m_project)
+    if (m_project) {
         m_rootItem->setProperty("canvasColor", m_project->canvasColor());
+        // The project's height, not the video's: it is what a setting in pixels was chosen
+        // for, and the difference between the two is what the canvas scales it by.
+        m_rootItem->setProperty("projectHeight", m_project->canvasHeight());
+    }
 
     m_rootItem->setParentItem(m_window->contentItem());
     m_rootItem->setWidth(m_width);

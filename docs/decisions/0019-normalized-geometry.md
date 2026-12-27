@@ -1,6 +1,6 @@
 # ADR-0019 — All geometry is normalized 0..1
 
-**Status:** Accepted · **Source:** `src/document/Node.h:239-240`, `:739-741` · **Pinned by:** **none** — see below
+**Status:** Accepted · **Source:** `src/document/Node.h:239-240`, `:739-741` · **Pinned by:** `tst_canvas::cornersKeepTheirShareOfThePicture` and `tst_ui::everyCanvasKnowsTheProjectsHeight`, for `cornerRadius` only — see below
 
 ## Context
 
@@ -26,8 +26,12 @@ they exported.
 | `minHeight`, `maxHeight` | the layer box |
 | Image `cropX/Y/W/H` | the **source image** |
 
-The two exceptions are deliberate and both are genuinely pixel quantities:
-`cornerRadius` (pixels) and `graphX`/`graphY` (graph-editor space, not canvas space).
+Two are in pixels. `graphX`/`graphY` are graph-editor space, not canvas space.
+`cornerRadius` is in **pixels of the project's canvas**, because that is how a corner is
+thought of, and it is no exception to the rule: `VisualizerCanvas.pixelScale` turns it into
+pixels of whatever is being drawn. Whoever makes a canvas therefore has to give it
+`projectHeight`. One that was not told takes the number for pixels of its own, and a small
+preview then shows rounder corners than the video.
 
 ## Consequences
 
@@ -64,7 +68,7 @@ was easier at the time.
 When adding any geometric property, the question is: *what is this a fraction of?* If the
 answer is "pixels", it is wrong.
 
-**There is no test.** One would render a project at two resolutions and compare the
-resulting layer boxes as fractions. Like [ADR-0011](0011-fixed-step-animation-driver.md)
-and [ADR-0012](0012-blend-via-premultiplied-alpha.md), it needs an offscreen render
+**There is no test of the fractions**, only of `cornerRadius`. One would render a project at
+two resolutions and compare the resulting layer boxes as fractions. Like
+[ADR-0011](0011-fixed-step-animation-driver.md) and [ADR-0012](0012-blend-via-premultiplied-alpha.md), it needs an offscreen render
 harness that does not currently exist.

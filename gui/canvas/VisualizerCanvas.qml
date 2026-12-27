@@ -7,7 +7,8 @@
 // identical to what the user previewed.
 //
 // All geometry is normalized (0..1), so the same project renders correctly at
-// 640x360 preview and 3840x2160 export.
+// 640x360 preview and 3840x2160 export. The one setting in pixels, a corner radius, is
+// scaled by `pixelScale` for the same reason.
 import QtQuick
 
 Item {
@@ -17,6 +18,12 @@ Item {
     /// flattened, furthest back first. Index 0 is the bottom of the stack.
     property var layers: null
     property color canvasColor: "#0b0b12"
+
+    /// The height of the project's canvas, which a setting in pixels is in pixels of. 0: this
+    /// item's own.
+    property real projectHeight: 0
+    /// How many pixels here one of the project's is.
+    readonly property real pixelScale: projectHeight > 0 ? height / projectHeight : 1
 
     /// The item that row `row` of the list is drawn in: the canvas's size, with everything
     /// about it included, or null.
@@ -82,7 +89,7 @@ Item {
 
     Component {
         id: barsComponent
-        BarLayerView {}
+        BarLayerView { pixelScale: root.pixelScale }
     }
 
     Component {

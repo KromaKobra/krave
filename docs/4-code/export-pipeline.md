@@ -69,7 +69,9 @@ on `progressChanged` rather than on their own signals.
    `project->canvasColor()`.
 2. `QQmlComponent(m_qmlEngine, "qrc:/qt/qml/krave/canvas/VisualizerCanvas.qml")` created in the
    engine's root context. The canvas reads nothing from it.
-3. `rootItem->setProperty("layers", m_graph->renderList())` — the same model.
+3. `rootItem->setProperty("layers", m_graph->renderList())` — the same model. Then
+   `canvasColor` and `projectHeight`: the project's height and not the video's, which is what
+   makes a corner radius the same share of both.
 4. `setParentItem(window->contentItem())` plus **explicit `setWidth`/`setHeight`**;
    offscreen windows do not lay out children automatically.
 5. `renderControl->initialize()` → `m_rhi = renderControl->rhi()`.

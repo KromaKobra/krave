@@ -288,6 +288,8 @@ private Q_SLOTS:
     void selectingOutlinesTheElement();
     void anEditKeepsTheMarks();
     void anExportedFrameHasNoMarks();
+    void everyCanvasKnowsTheProjectsHeight();
+    void anExportRoundsCornersLikeThePreview();
 
     void aClickReachesEachElementInTurn();
     void aClickOnNothingSelectsNothing();
@@ -3889,6 +3891,67 @@ void TestUi::anExportedFrameHasNoMarks()
     graphCanvas()->setProperty("pointedId", box);
     QTRY_VERIFY(pictureAt(0.1, 0.5).green() < 30); // it is marked, to begin with
     QCOMPARE(frames("marked.mov"), plain);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::everyCanvasKnowsTheProjectsHeight()
+{
+    // Without it a canvas takes a corner radius for pixels of its own, which looks right in
+    // every way until the video comes out with other corners. The second one is for the cards.
+    const auto canvases = itemsOf(panel(QStringLiteral("canvas")), QStringLiteral("VisualizerCanvas"));
+    QCOMPARE(canvases.size(), 2);
+    for (const int height : {1080, 1920}) {
+        m_editor->project.setProperty("canvasHeight", height);
+        for (const QQuickItem *canvas : canvases)
+            QCOMPARE(canvas->property("projectHeight").toInt(), height);
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::anExportRoundsCornersLikeThePreview()
+{
+    NEEDS_A_DISPLAY();
+    if (!ffmpeg::isAvailable())
+        QSKIP("no ffmpeg on this machine");
+    // One bar, over the whole lower half: that is a spectrum with no Separator before it.
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int id = graph.addNode(QStringLiteral("spectrum"), 0, 0);
+    for (const auto &[name, value] : std::initializer_list<std::pair<const char *, QVariant>>{
+             {"posX", 0.5}, {"posY", 0.5}, {"sizeW", 1.0}, {"sizeH", 1.0}, {"barWidthRatio", 1.0},
+             {"minHeight", 0.5}, {"maxHeight", 0.5}, {"cornerRadius", 24.0},
+             {"colorMode", QStringLiteral("solid")}, {"colorA", QColor(Qt::white)}}) {
+        QVERIFY2(graph.nodeById(id)->setProperty(name, value), name);
+    }
+    QVERIFY(graph.link(graph.audioNode()->nodeId(), id, QStringLiteral("audio")));
+    showOnly({id});
+    QTemporaryDir dir;
+    const QString track = dir.filePath(QStringLiteral("tone.wav"));
+    writeTone(track, 1);
+    m_editor->audioEngine.importFile(QUrl::fromLocalFile(track));
+    QTRY_VERIFY(m_editor->audioEngine.hasTrack());
+
+    // A sixth of the project's 1080, so 24 becomes 4.
+    ExportController &exporter = m_editor->exportController;
+    exporter.setProperty("width", 320);
+    exporter.setProperty("height", 180);
+    exporter.setProperty("fps", 10);
+    exporter.setProperty("videoCodec", QStringLiteral("prores"));
+    const QString video = dir.filePath(QStringLiteral("out.mov"));
+    QVERIFY2(exporter.start(QUrl::fromLocalFile(video)), qPrintable(exporter.lastError()));
+    QTRY_VERIFY_WITH_TIMEOUT(!exporter.isExporting(), 60000);
+    const QString picture = dir.filePath(QStringLiteral("frame.png"));
+    QProcess decode;
+    decode.start(ffmpeg::ffmpegPath(), {QStringLiteral("-v"), QStringLiteral("error"),
+                                        QStringLiteral("-i"), video, QStringLiteral("-frames:v"),
+                                        QStringLiteral("1"), picture});
+    QVERIFY(decode.waitForFinished());
+    const QImage frame(picture);
+    QCOMPARE(frame.size(), QSize(320, 180));
+    QVERIFY(frame.pixelColor(160, 88).value() < 60);
+    QVERIFY(frame.pixelColor(160, 92).value() > 200);
+    QVERIFY(frame.pixelColor(0, 90).value() < 100);
+    QVERIFY2(frame.pixelColor(3, 93).value() > 160,
+             qPrintable(frame.pixelColor(3, 93).name()));
     NO_QML_WARNINGS();
 }
 

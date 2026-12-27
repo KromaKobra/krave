@@ -36,6 +36,12 @@ LayerFrame {
     readonly property string orientation: layerData ? layerData.orientation : "linear"
     readonly property bool mirrorBars: layerData ? layerData.mirrorBars : false
     readonly property real arc: layerData ? layerData.live.arc : 0
+    /// How many pixels here one of the project's canvas is.
+    property real pixelScale: 1
+    /// In pixels here. The setting is in pixels of the project's canvas, so that a corner is
+    /// the same share of a small preview as of the video.
+    readonly property real cornerRadius: layerData
+        ? Math.max(0, layerData.live.cornerRadius * pixelScale) : 0
     /// One outline from a shader, and no bars of our own.
     readonly property bool asCurve: layerData
         ? layerData.shape === "curve" || layerData.shape === "fluid" : false
@@ -189,7 +195,7 @@ LayerFrame {
         readonly property int count: view ? view.barCount : 1
         /// Drawn as a curve instead, so not even hidden bars.
         readonly property bool empty: view ? view.asCurve : true
-        readonly property real cornerRadius: view && view.layerData ? view.layerData.live.cornerRadius : 0
+        readonly property real cornerRadius: view ? view.cornerRadius : 0
         readonly property real widthRatio: view && view.layerData ? view.layerData.live.barWidthRatio : 1
         /// The bar's angular slot, in radians.
         readonly property real slot: Math.abs(angleStep) * Math.PI / 180
@@ -327,7 +333,7 @@ LayerFrame {
                 Rectangle {
                     width: parent.width
                     height: parent.len
-                    radius: frame.layerData ? frame.layerData.live.cornerRadius : 0
+                    radius: frame.cornerRadius
                     color: frame.barColor(parent.index, parent.level)
                     y: parent.parent.mirrored
                        ? parent.height / 2 - height
@@ -339,7 +345,7 @@ LayerFrame {
                     visible: parent.parent.mirrored
                     width: parent.width
                     height: parent.len
-                    radius: frame.layerData ? frame.layerData.live.cornerRadius : 0
+                    radius: frame.cornerRadius
                     color: frame.barColor(parent.index, parent.level)
                     y: parent.height / 2
                 }
