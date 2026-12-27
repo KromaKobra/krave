@@ -1,4 +1,5 @@
 #include "Node.h"
+#include "Wiggle.h"
 
 #include <QMetaProperty>
 #include <QSet>
@@ -108,7 +109,8 @@ QStringList Node::drivableSettings() const
     for (int i = Node::staticMetaObject.propertyCount(); i < meta->propertyCount(); ++i) {
         const QMetaProperty property = meta->property(i);
         if (property.isWritable() && property.isStored()
-            && property.metaType() == QMetaType::fromType<double>()) {
+            && property.metaType() == QMetaType::fromType<double>()
+            && qstrcmp(property.name(), "wiggleSpeed") != 0) {
             settings.append(QString::fromLatin1(property.name()));
         }
     }
@@ -167,10 +169,26 @@ void Node::setLive(const QString &setting, qreal value)
         live()->insert(setting, value);
 }
 
+// ---------------------------------------------------------------- PlacedNode
+
+PlacedNode::PlacedNode(QObject *parent)
+    : Node(parent)
+{
+}
+
+void PlacedNode::wiggleTo(double seconds)
+{
+    const QVector3D next = wiggleAt(seconds, m_wiggleSpeed, m_wiggleSeed);
+    if (m_wiggle == next)
+        return;
+    m_wiggle = next;
+    Q_EMIT wiggled();
+}
+
 // ---------------------------------------------------------------- VisualNode
 
 VisualNode::VisualNode(QObject *parent)
-    : Node(parent)
+    : PlacedNode(parent)
 {
 }
 
@@ -283,9 +301,12 @@ SpectrumParams SeparatorNode::analysisParams() const
     p.linearGain = m_linearGain;
     p.linearFloor = m_linearFloor;
     p.lowFreqMagnitude = m_lowFreqMagnitude;
-    p.smoothing = (m_smoothingMode == QLatin1String("symmetric"))
-                      ? SmoothingMode::Symmetric
-                      : SmoothingMode::AttackDecay;
+    if (m_smoothingMode == QLatin1String("symmetric"))
+        p.smoothing = SmoothingMode::Symmetric;
+    else if (m_smoothingMode == QLatin1String("weighted"))
+        p.smoothing = SmoothingMode::Weighted;
+    else
+        p.smoothing = SmoothingMode::AttackDecay;
     p.smoothTau = std::max(0.0, m_smoothMs) / 1000.0;
     p.tiltDbPerOctave = m_tiltDbPerOctave;
     p.bandNormalization = m_bandNormalization;
@@ -429,7 +450,7 @@ MergeNode::MergeNode(QObject *parent)
 // ------------------------------------------------------------- TransformNode
 
 TransformNode::TransformNode(QObject *parent)
-    : Node(parent)
+    : PlacedNode(parent)
 {
     m_name = tr("Transform");
 }

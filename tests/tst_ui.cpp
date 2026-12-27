@@ -247,6 +247,7 @@ private Q_SLOTS:
     void scrubbingKeepsThePictureMoving();
     void aPausedLinkHolds();
     void anExportStartsFromRest();
+    void aWiggleGoesByTheTrackNotTheClock();
     void everyDrivableSettingOffersALink_data();
     void everyDrivableSettingOffersALink();
     void theLinkButtonMakesALinkAndTheCrossRemovesIt();
@@ -2655,6 +2656,39 @@ void TestUi::anExportStartsFromRest()
     engine.resetExportState();
     engine.renderFrameSync(silence, 1.0 / 30.0);
     QCOMPARE(scale(), 1.0);
+}
+
+void TestUi::aWiggleGoesByTheTrackNotTheClock()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    SpectrumEngine &engine = m_editor->spectrumEngine;
+    auto *node = qobject_cast<PlacedNode *>(
+        graph.nodeById(graph.addNode(QStringLiteral("transform"), 0, 0)));
+    QVERIFY(node);
+
+    engine.stop();
+    engine.setBuffer(toneThenSilence(1));
+    engine.setTimeSource([] { return 1.25; });
+    QSignalSpy applied(&engine, &SpectrumEngine::frameApplied);
+    engine.start();
+    QTRY_VERIFY(applied.count() >= 3);
+    const QVector3D preview = node->wiggle();
+    QVERIFY(!preview.isNull());
+
+    // Paused, so it stands still.
+    QSignalSpy moved(node, &PlacedNode::wiggled);
+    applied.clear();
+    QTRY_VERIFY(applied.count() >= 5);
+    QCOMPARE(moved.count(), 0);
+    engine.stop();
+    engine.setTimeSource({});
+
+    // An export finds it in the same place, whichever way it gets to that frame.
+    engine.resetExportState();
+    engine.renderFrameSync(0.0, 1.0 / 24.0);
+    QVERIFY(node->wiggle() != preview);
+    engine.renderFrameSync(1.25, 1.0 / 24.0);
+    QCOMPARE(node->wiggle(), preview);
 }
 
 void TestUi::everyDrivableSettingOffersALink_data()

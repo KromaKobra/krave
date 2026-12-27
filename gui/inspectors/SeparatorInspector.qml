@@ -274,10 +274,15 @@ NodeInspector {
                           + "instantly and then drain away. It reads as punchier, "
                           + "with the caveat that every bar falls at an identical "
                           + "mechanical rate, which can look like machinery rather "
-                          + "than music.")
+                          + "than music.\n\n"
+                          + "Weighted uses the same attack and decay but gives the "
+                          + "bars mass: they gather speed, coast over the top and "
+                          + "sink, instead of changing direction on the spot. It is "
+                          + "the smoothest of the three, and the heaviest looking.")
             options: [
                 { text: qsTr("Symmetric (natural)"), value: "symmetric" },
-                { text: qsTr("Attack / decay (punchy)"), value: "attackDecay" }
+                { text: qsTr("Attack / decay (punchy)"), value: "attackDecay" },
+                { text: qsTr("Weighted (heavy)"), value: "weighted" }
             ]
         }
         NumberRow {

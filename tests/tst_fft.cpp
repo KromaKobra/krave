@@ -3,6 +3,7 @@
 #include <SpectrumAnalyzer.h>
 
 #include <QTest>
+#include <algorithm>
 #include <cmath>
 
 using namespace mv;
@@ -58,6 +59,8 @@ private Q_SLOTS:
 
     void analyzerFindsToneInRightBand();
     void analyzerSmoothingIsFrameRateIndependent();
+    void weightedSmoothingIsFrameRateIndependent();
+    void weightedSmoothingHasNoCorners();
     void analyzerDecaysToSilence();
     void analyzerKeepsStateWhenParamsAreResent();
     void windowLengthSetsResolutionContinuously();
@@ -240,6 +243,72 @@ void TestFft::analyzerSmoothingIsFrameRateIndependent()
                  qPrintable(QStringLiteral("band %1: 60fps %2 vs 30fps %3")
                                 .arg(i).arg(at60[i]).arg(at30[i])));
     }
+}
+
+void TestFft::weightedSmoothingIsFrameRateIndependent()
+{
+    // As above, and on the way up as well: the spring remembers its speed, which is one more
+    // thing that could go by the frame.
+    SpectrumParams params;
+    params.bandCount = 4;
+    params.smoothing = SmoothingMode::Weighted;
+    params.attackTau = 0.080;
+    params.decayTau = 0.300;
+    const AudioBuffer loud = makeSine(1000.0, 1.0, 48000, 0.9f);
+
+    auto run = [&](int fps, double rise, double fall) {
+        SpectrumAnalyzer analyzer;
+        analyzer.setParams(params);
+        SpectrumFrame frame;
+        for (int i = 0; i < int(std::lround(rise * fps)); ++i)
+            frame = analyzer.analyze(loud, 0.5, 1.0 / fps);
+        for (int i = 0; i < int(std::lround(fall * fps)); ++i)
+            frame = analyzer.analyze(AudioBuffer(), 0.0, 1.0 / fps);
+        return *std::max_element(frame.bands.cbegin(), frame.bands.cend());
+    };
+    const float rising = run(60, 0.1, 0.0);
+    QVERIFY(rising > 0.05f && rising < 0.95f);
+    QVERIFY(std::abs(rising - run(30, 0.1, 0.0)) < 0.02f);
+    const float falling = run(60, 0.5, 0.2);
+    QVERIFY(falling > 0.05f && falling < 0.95f);
+    QVERIFY(std::abs(falling - run(30, 0.5, 0.2)) < 0.02f);
+}
+
+void TestFft::weightedSmoothingHasNoCorners()
+{
+    // What makes it look heavy: a bar let go of hangs and then sinks, where the plain decay
+    // is at its fastest on the very first frame. And it settles without bouncing.
+    const AudioBuffer loud = makeSine(1000.0, 1.0, 48000, 0.9f);
+    auto fall = [&](SmoothingMode mode) {
+        SpectrumParams params;
+        params.bandCount = 1;
+        params.bandNormalization = 0.0; // or the level is still settling when let go of
+        params.smoothing = mode;
+        params.attackTau = 0.050;
+        params.decayTau = 0.300;
+        SpectrumAnalyzer analyzer;
+        analyzer.setParams(params);
+        QVector<float> levels;
+        for (int i = 0; i < 120; ++i)
+            levels = {analyzer.analyze(loud, 0.5, 1.0 / 60.0).bands[0]};
+        for (int i = 0; i < 180; ++i) {
+            analyzer.setParams(params); // as every frame does; it must not lose the speed
+            levels << analyzer.analyze(AudioBuffer(), 0.0, 1.0 / 60.0).bands[0];
+        }
+        return levels;
+    };
+
+    const QVector<float> plain = fall(SmoothingMode::AttackDecay);
+    const QVector<float> heavy = fall(SmoothingMode::Weighted);
+    QVERIFY(heavy[0] > 0.2f);
+    QVERIFY(heavy[0] - heavy[1] < 0.5f * (heavy[1] - heavy[2]));
+    QVERIFY(plain[0] - plain[1] > plain[1] - plain[2]);
+    for (int i = 1; i < heavy.size(); ++i)
+        QVERIFY(heavy[i] <= heavy[i - 1]);
+    QVERIFY(heavy.last() < 0.001f);
+    // The same 300 ms means the same in both: about 1/e left.
+    QVERIFY(std::abs(plain[18] / plain[0] - 0.368f) < 0.02f);
+    QVERIFY(std::abs(heavy[18] / heavy[0] - 0.368f) < 0.02f);
 }
 
 void TestFft::analyzerDecaysToSilence()

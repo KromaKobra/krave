@@ -144,6 +144,7 @@ Item {
         ShaderEffect {
             property real splitPx: chain.node
                                    ? chain.node.live.chromaSplitAmount * chain.height : 0
+            property real smear: chain.node ? chain.node.live.chromaSplitSmear : 0
 
             property vector2d texSize: Qt.vector2d(Math.max(chain.width, 1),
                                                    Math.max(chain.height, 1))

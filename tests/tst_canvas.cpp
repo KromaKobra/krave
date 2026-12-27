@@ -134,6 +134,9 @@ private Q_SLOTS:
     void everyDrivableSettingMovesThePicture_data();
     void everyDrivableSettingMovesThePicture();
     void aLiveValueMovesThePicture();
+    void aCurveStandsWhereTheBarsWould_data();
+    void aCurveStandsWhereTheBarsWould();
+    void aWiggleMovesLayersAndGroups();
     void aDrivenImageDecodesOnce();
     void aHiddenLayerCanStillBeCopied();
     void aCopyHasTheWholePlacement();
@@ -330,6 +333,8 @@ void TestCanvas::everyDrivableSettingMovesThePicture()
         node->setProperty(flag, true);
     if (!draws)
         node->setProperty("rotation", 30.0); // a pivot is nothing without a turn to make
+    if (auto *placed = qobject_cast<PlacedNode *>(node))
+        placed->wiggleTo(1.0); // an amount of no motion is no motion
     if (auto *spectrum = qobject_cast<SpectrumNode *>(node)) {
         spectrum->setProperty("orientation", setting == QLatin1String("innerRadius")
                                                  ? QStringLiteral("radial")
@@ -363,6 +368,181 @@ void TestCanvas::everyDrivableSettingMovesThePicture()
     node->setLive(setting, to);
     QVERIFY(window.grabWindow() != before);
     QCOMPARE(node->property(qPrintable(setting)).toDouble(), rest);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aCurveStandsWhereTheBarsWould_data()
+{
+    QTest::addColumn<QString>("orientation");
+    QTest::addColumn<double>("arc");
+    QTest::addColumn<bool>("mirrored");
+    QTest::addColumn<bool>("up");
+    QTest::newRow("straight") << "linear" << 0.0 << false << true;
+    QTest::newRow("hanging") << "linear" << 0.0 << false << false;
+    QTest::newRow("both ways") << "linear" << 0.0 << true << true;
+    QTest::newRow("dome") << "linear" << 0.6 << false << true;
+    QTest::newRow("dome, hanging") << "linear" << 0.6 << false << false;
+    QTest::newRow("dome, both ways") << "linear" << 0.6 << true << true;
+    QTest::newRow("bowl") << "linear" << -0.6 << false << true;
+    QTest::newRow("bowl, hanging") << "linear" << -0.6 << false << false;
+    QTest::newRow("ring") << "radial" << 0.0 << false << true;
+    QTest::newRow("ring, both ways") << "radial" << 0.0 << true << true;
+}
+
+void TestCanvas::aCurveStandsWhereTheBarsWould()
+{
+    // The curve's geometry is written out a second time, in a shader. So this draws the same
+    // levels both ways, with bars wide enough to leave no gaps, and compares the pictures.
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("a curve is a shader, which needs a display");
+
+    QFETCH(QString, orientation);
+    QFETCH(double, arc);
+    QFETCH(bool, mirrored);
+    QFETCH(bool, up);
+
+    NodeGraph graph;
+    graphOf(graph, "spectrum");
+    auto *spectrum = qobject_cast<SpectrumNode *>(graph.nodeById(3));
+    for (const auto &[name, value] : std::initializer_list<std::pair<const char *, QVariant>>{
+             {"orientation", orientation}, {"arc", arc}, {"mirrorBars", mirrored},
+             {"growUpward", up}, {"innerRadius", 0.4}, {"minHeight", 0.0}, {"maxHeight", 1.0},
+             {"barWidthRatio", 1.0}, {"cornerRadius", 0.0}, {"barsMatchArc", true},
+             {"colorMode", QStringLiteral("gradient")}, {"colorA", QColor(255, 60, 60)},
+             {"colorB", QColor(60, 60, 255)}, {"posX", 0.5}, {"posY", 0.5},
+             {"sizeW", 0.6}, {"sizeH", orientation == QLatin1String("radial") ? 0.9 : 0.3}}) {
+        QVERIFY2(spectrum->setProperty(name, value), name);
+    }
+    // Louder from one end to the other, so a curve drawn backwards is not the same picture.
+    // The steps are under a pixel, or bars would be a staircase and the curve not.
+    SpectrumFrame frame;
+    for (int i = 0; i < 64; ++i)
+        frame.bands << 0.3f + 0.5f * float(i) / 63.0f;
+    spectrum->takeFrame(frame);
+
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.setColor(Qt::black);
+    window.resize(320, 180);
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    canvas->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    const auto drawnAs = [&](const char *shape) {
+        spectrum->setProperty("shape", QString::fromLatin1(shape));
+        return window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    };
+    const QImage bars = drawnAs("bars");
+    const QImage curve = drawnAs("curve");
+    QCOMPARE(curve.size(), bars.size());
+
+    // Whatever is drawn in one has something drawn within two pixels in the other, both ways
+    // round. Not spot for spot: a ring's bars are rectangles, and stand apart at the rim.
+    const auto lit = [](const QImage &image, int x, int y) {
+        return image.valid(x, y) && image.pixelColor(x, y).value() > 90;
+    };
+    // Which end of the row a spot belongs to. A rim that is half background keeps this.
+    const auto redness = [](const QColor &c) { return double(c.red() - c.blue()) / c.value(); };
+    int covered = 0;
+    int extra = 0;
+    int lost = 0;
+    int miscoloured = 0;
+    for (int y = 0; y < curve.height(); ++y) {
+        for (int x = 0; x < curve.width(); ++x) {
+            const bool inCurve = lit(curve, x, y);
+            const bool inBars = lit(bars, x, y);
+            covered += inCurve;
+            if (inCurve && inBars) {
+                miscoloured += qAbs(redness(curve.pixelColor(x, y))
+                                    - redness(bars.pixelColor(x, y))) > 0.2;
+            } else if (inCurve || inBars) {
+                bool near = false;
+                for (int i = 0; i < 25 && !near; ++i)
+                    near = lit(inCurve ? bars : curve, x + i % 5 - 2, y + i / 5 - 2);
+                (inCurve ? extra : lost) += !near;
+            }
+        }
+    }
+    QVERIFY(covered > 1000);
+    // In a ring the quietest bar is next to the loudest, and a curve rounds that step off.
+    const int allowed = covered * (orientation == QLatin1String("radial") ? 0.02 : 0.002);
+    QVERIFY2(extra <= allowed && lost <= allowed && miscoloured <= allowed,
+             qPrintable(QStringLiteral("%1 extra, %2 lost, %3 miscoloured, of %4")
+                            .arg(extra).arg(lost).arg(miscoloured).arg(covered)));
+
+    // One loud band among silent ones is a rounded hill: lower than its bar, and nowhere
+    // above it. Its top is at two thirds, the most a B-spline gives one value of its four.
+    if (orientation == QLatin1String("linear") && arc == 0.0 && up && !mirrored) {
+        spectrum->setProperty("sizeW", 1.0);
+        spectrum->setProperty("sizeH", 1.0);
+        frame.bands = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f};
+        spectrum->takeFrame(frame);
+        const QImage hill = drawnAs("curve");
+        const auto inHill = [&](double y) {
+            return lit(hill, hill.width() / 2, int(y * hill.height()));
+        };
+        QVERIFY(!inHill(0.31));
+        QVERIFY(inHill(0.36));
+        QVERIFY(inHill(0.9));
+    }
+
+    // And nothing at all when nothing is plugged in, as with bars.
+    spectrum->clearFrame();
+    const QImage empty = drawnAs("curve");
+    QImage background = empty;
+    background.fill(empty.pixelColor(0, 0));
+    QCOMPARE(empty, background);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aWiggleMovesLayersAndGroups()
+{
+    NodeGraph graph;
+    graph.resetNodes({NodeGraph::createNode(QStringLiteral("output"), 1),
+                      NodeGraph::createNode(QStringLiteral("audio"), 2),
+                      NodeGraph::createNode(QStringLiteral("transform"), 3),
+                      NodeGraph::createNode(QStringLiteral("background"), 4)},
+                     {{4, 3, QStringLiteral("visual")}, {3, 1, QStringLiteral("visual")}});
+    auto *group = qobject_cast<PlacedNode *>(graph.nodeById(3));
+    auto *layer = qobject_cast<PlacedNode *>(graph.nodeById(4));
+    QVERIFY(group && layer);
+
+    QQmlEngine engine;
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    QQuickItem *frame = frameAt(canvas.get(), 0);
+    auto *box = qvariant_cast<QQuickItem *>(frame->property("box"));
+    QVERIFY(box);
+    const auto matrix = [frame] {
+        QVariant m;
+        QMetaObject::invokeMethod(frame, "composedMatrix", Q_RETURN_ARG(QVariant, m));
+        return m.value<QMatrix4x4>();
+    };
+
+    // With no amounts set, time passing moves nothing.
+    layer->wiggleTo(2.0);
+    group->wiggleTo(2.0);
+    QCOMPARE(box->position(), QPointF(0, 0));
+    QCOMPARE(box->rotation(), 0.0);
+    QVERIFY(matrix().isIdentity());
+
+    for (PlacedNode *node : {layer, group}) {
+        node->setProperty("wiggleX", 0.1);
+        node->setProperty("wiggleY", 0.2);
+    }
+    layer->setProperty("wiggleRotation", 10.0);
+    const QVector3D at = layer->wiggle();
+    QVERIFY(!at.isNull());
+    QVERIFY(QLineF(box->position(), QPointF(0.1 * 320 * at.x(), 0.2 * 180 * at.y())).length() < 0.01);
+    QVERIFY(std::abs(box->rotation() - 10.0 * at.z()) < 0.01);
+    QVERIFY(std::abs(matrix()(0, 3) - 0.1f * 320 * at.x()) < 0.01f);
+    QVERIFY(std::abs(matrix()(1, 3) - 0.2f * 180 * at.y()) < 0.01f);
+
+    // And on its own from then on, frame by frame.
+    layer->wiggleTo(3.0);
+    QVERIFY(std::abs(box->x() - 0.1 * 320 * layer->wiggle().x()) < 0.01);
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 

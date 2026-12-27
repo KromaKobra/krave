@@ -25,7 +25,7 @@ Concretely:
   `"port": 1` does not.
 - Renaming a port name is now a **breaking format change**, and must be treated as one.
 
-The in-memory and on-disk representations therefore differ on purpose, and `Node.h:156-158`
+The in-memory and on-disk representations therefore differ on purpose, and `Node.h:162-164`
 says so:
 
 > "In memory an input is a SLOT … On disk it is a flat edge list keyed by port NAME

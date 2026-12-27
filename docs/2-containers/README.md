@@ -68,7 +68,7 @@ private Gui headers and is required by the export path. See
 - There are two QML modules, `krave` (`gui/`) and `krave.canvas` (`gui/canvas/`). A file's
   path in its folder is its path in the module, so `gui/panels/TimelinePanel.qml` is
   `qrc:/qt/qml/krave/panels/TimelinePanel.qml`.
-- **All 73 `.qml` files are listed explicitly. There is no glob.** Adding a file without
+- **All 75 `.qml` files are listed explicitly. There is no glob.** Adding a file without
   adding it to its folder's `CMakeLists.txt` is the single easiest way to break this build.
 - The five singletons (`Appearance`, `Fonts`, `NodeTypes`, `GraphLayout`, `GraphSettings`) are QML files
   marked `QT_QML_SINGLETON_TYPE TRUE` in CMake plus `pragma Singleton` in the file —

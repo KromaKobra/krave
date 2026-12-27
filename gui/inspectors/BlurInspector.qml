@@ -83,6 +83,17 @@ NodeInspector {
                        + "fraction of the canvas height. Small values do a lot.")
             from: 0; to: 0.05; step: 0.001
         }
+        NumberRow {
+            visible: root.node?.chromaSplitEnabled === true
+            node: root.node; name: "chromaSplitSmear"
+            label: qsTr("Smear")
+            info: qsTr("Blurs each colour along the direction it is pulled. 0 leaves "
+                       + "three sharp copies; 1 melts them into a rainbow streak.")
+            details: qsTr("A share of Separation rather than a distance of its own, so "
+                          + "linking Separation to the kick makes the picture streak "
+                          + "outward on every hit and settle sharp again after it.")
+            from: 0; to: 1
+        }
     }
 
     Section {

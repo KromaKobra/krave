@@ -1,10 +1,10 @@
 # 4 · Shaders
 
-**Sources:** `gui/canvas/shaders/*.frag`, `gui/graph/shaders/*.frag`, `gui/stage/shaders/*.frag`, `gui/stage/ElementOutline.qml`, `gui/CMakeLists.txt`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/CMakeLists.txt`
+**Sources:** `gui/canvas/shaders/*.frag`, `gui/graph/shaders/*.frag`, `gui/stage/shaders/*.frag`, `gui/stage/ElementOutline.qml`, `gui/CMakeLists.txt`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/SpectrumCurve.qml`, `gui/canvas/CMakeLists.txt`
 
-The picture has four fragment shaders, and the editor
+The picture has five fragment shaders, and the editor
 [three of its own](#the-editors-own). All are `#version 440`, all use the standard `ShaderEffect`
-contract (`qt_TexCoord0`, `qt_Matrix`, `qt_Opacity`, `sampler2D source`), and all are
+contract (`qt_TexCoord0`, `qt_Matrix`, `qt_Opacity`, and, but for `spectrum_curve.frag`, `sampler2D source`), and all are
 compiled to `.qsb` by `qt_add_shaders` with the prefix of their QML module — so they sit beside the
 QML that references them.
 
@@ -14,6 +14,7 @@ QML that references them.
 | `blend_screen.frag` | `layer.effect` | `LayerFrame`, when `blendMode == "screen"` |
 | `blur_separable.frag` | `layer.effect` | `BlurPass`, run **twice** per blur node (V then H) |
 | `chroma_split.frag` | `layer.effect` | `BlurChain`, once per blur node |
+| `spectrum_curve.frag` | a plain `ShaderEffect` | `SpectrumCurve`, for a spectrum drawn as a curve |
 
 ---
 
@@ -147,7 +148,7 @@ Radial RGB separation — chromatic aberration.
 
 ### Uniforms
 
-`splitPx`, `texSize`, `maskCentre`, `maskRadius`, `maskSoft`, `maskInvert`, `maskOn`.
+`splitPx`, `texSize`, `maskCentre`, `maskRadius`, `maskSoft`, `maskInvert`, `maskOn`, `smear`.
 
 `maskAmount` is **byte-identical** to the blur's, deliberately, so the two passes agree on
 the mask edge to the last fragment.
@@ -173,6 +174,34 @@ The `max` on alpha stops shifted channels being clipped against a silhouette tha
 longer covers them. And because all three samples are premultiplied, taking one channel
 from each takes *colour × alpha* — so the fringe fades out with the layer's own edge
 rather than ending abruptly.
+
+### Smear
+
+With `smear` above 0, each of the three samples becomes a **streak**: a Gaussian average of 12 tap
+pairs along the same radius, `smear × amount` to either side of where the sample was. At 1 the
+streaks of neighbouring colours meet, and an edge becomes a rainbow and not three edges.
+
+It is one pass and one buffer, like the plain split, at 75 texture reads in place of 3. Below half
+a pixel of streak it takes the plain path, so a project from before `smear` draws as it did.
+
+---
+
+## `spectrum_curve.frag`
+
+The one shader that is not an effect on something already drawn. It has no `source`: it takes the
+**levels**, one texel a bar, and works out for each fragment whether that is inside the outline.
+
+- **Why not a filled `Shape`.** That was the first version. Triangulating an outline of a thousand
+  points left pinholes between the triangles, single pixels of the layer behind, sparkling as the
+  bars moved. About 17 a frame at 1080p, and invisible in a small preview.
+- **The levels travel in two bytes**, whole 255ths in red and the rest in green. In one byte, a
+  tall curve moves in steps of several pixels at 4K.
+- **The base line is one of three forms**: straight, bent, a ring. All become the same two numbers,
+  how far along (`u`) and how far out (`away`), and everything after that is shared.
+- **The colours are straight rgba in a `vec4`**, not a QML `color`, which would arrive
+  premultiplied. Bars mix straight colours, and the two have to agree.
+
+It covers its whole item, so its cost follows the size of the layer and not the number of bars.
 
 ---
 

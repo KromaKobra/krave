@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Twenty-seven decisions that shape Krave. Each record states the context, the decision, its
+Thirty decisions that shape Krave. Each record states the context, the decision, its
 consequences, what would have to change to revisit it — and **the test that pins it**.
 
 Most were recovered from commit messages, several of which carry measured before/after
@@ -11,7 +11,7 @@ to run `git log`.
 
 ## Why each ADR names a test
 
-The test suite is 179 cases whose **names are invariants**, not descriptions. So a decision
+The test suite is 240 cases whose **names are invariants**, not descriptions. So a decision
 here is not just prose: break it and `ctest` fails, and the failing name leads straight
 back to the record explaining why the rule exists.
 
@@ -54,6 +54,7 @@ All three concern rendered pixels. The one test that looks at any,
 | [0012](0012-blend-via-premultiplied-alpha.md) | Blend modes exploit premultiplied source-over; `multiply` is not offered | *none* |
 | [0013](0013-transform-is-identity-blur-is-approximation.md) | Transform is per-layer by identity; blur is per-layer by approximation | `blursAccumulateOutermostFirst` |
 | [0019](0019-normalized-geometry.md) | All geometry is normalized 0..1 | *none* |
+| [0030](0030-a-wiggle-is-a-function-of-the-track.md) | A wiggle is a function of the time in the track | `aWiggleDependsOnTheTimeAlone`, `aWiggleGoesByTheTrackNotTheClock` |
 
 ## Audio and DSP
 

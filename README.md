@@ -38,7 +38,7 @@ matches what you are doing.
 | Work on a subsystem | [3 · Components](docs/3-components/) |
 | Look up an exact value | [4 · Code](docs/4-code/) |
 | Add a node type | [guides/add-a-node-type](docs/guides/add-a-node-type.md) |
-| Know *why* something is so | [decisions/](docs/decisions/README.md) — 29 ADRs |
+| Know *why* something is so | [decisions/](docs/decisions/README.md) — 30 ADRs |
 | Avoid the traps | [4 · qt-quirks](docs/4-code/qt-quirks.md) |
 
 ## Requirements
@@ -123,6 +123,11 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
 - Any number on a node that draws, moves or blurs can **follow the music**. The link button on
   its row picks an audio source, and you set where the value goes when that source is loud.
   A dashed line in the graph shows each link. `examples/syrex-visualizer.krv` is one to start from.
+- **Wiggle**, on anything drawn and on a Transform, is smooth random motion: a still picture that
+  drifts like a hand-held camera. It goes by the time in the track, so the export moves as the
+  preview did. Link its amount to a separator to be thrown about by the hits.
+  `examples/kaylec-vis.krv` does, along with smeared chromatic separation and a spectrum drawn as
+  one heavy curve.
 - **Panels** can be dragged to a new place, stacked as tabs, closed, or popped out into a
   window of their own — the canvas onto a second screen, say. The layout is remembered.
   **View → Reset the panel layout** puts it back.

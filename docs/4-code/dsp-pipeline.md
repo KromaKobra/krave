@@ -37,11 +37,11 @@ code that writes past `m_windowLen`, or resizes `m_frame`, silently destroys the
 continuous-resolution property.
 → [ADR-0014](../decisions/0014-zero-pad-the-analysis-window.md)
 
-### Band layout (`layoutBands`, `:110-180`)
+### Band layout (`layoutBands`, `:112-182`)
 
 - `binsPerHz = fftSize / sampleRate`.
 - Log endpoints are clamped to ≥ 1e-3 **because `minHz` may be negative** and `log` is
-  undefined there (`:123-126`).
+  undefined there (`:125-128`).
 - Each band edge blends the two spacings: `edgeHz(t) = logHz × (1-k) + linHz × k`, where
   `k = hzLinearFactor`.
 - Bin edges are **fractional**, clamped to `[1, bins-1]` — so **bin 0 (DC) is excluded**.
@@ -70,12 +70,12 @@ flowchart TD
     I -->|db| K["20·log10 → + tilt dB → per-band auto-gain → soft gate → floor/ceiling window → curve"]
     J --> L["spatial smoothing across neighbours"]
     K --> L
-    L --> M["temporal envelope — attack/decay or symmetric"]
+    L --> M["temporal envelope — attack/decay, symmetric or weighted"]
     M --> N["max with floorLevel"]
     N --> O["bass / mid / treble means"]
 ```
 
-### 1 · Read and window (`:209-231`)
+### 1 · Read and window (`:246-268`)
 
 `passes = max(1, averageCount)`, `hop = windowLen / 2`. For each pass the window is
 offset by `(p - (passes-1)/2) × hop`, so the set of windows is **centred on the
@@ -87,7 +87,7 @@ milliseconds — with no edge case.
 
 Then `m_frame[i] *= m_window[i]` for `i < windowLen` only. The padding tail stays zero.
 
-### 2 · Transform and average (`:227-235`)
+### 2 · Transform and average (`:264-272`)
 
 `m_fft->magnitudes(...)` over the full padded size; `m_power[i] += mag²`. After all
 passes, `m_magnitudes[i] = sqrt(m_power[i] / passes)` — averaged in the **power** domain,
@@ -105,7 +105,7 @@ norm = 2.0f / (windowLen * 0.5f)
 2 for the one-sided spectrum; `windowLen × 0.5` is the coherent gain of the Hann taper
 over the **true** window — so changing `padFactor` does not shift the amplitude scale.
 
-### 4 · Band collapse (`:246-279`)
+### 4 · Band collapse (`:283-316`)
 
 Three mutually exclusive cases per band:
 
@@ -115,7 +115,7 @@ Three mutually exclusive cases per band:
 | `measure == Peak` | `max` over the covered bins |
 | otherwise (**Rms**, the default) | energy average with **fractional end-bin weights**, then `sqrt` |
 
-### 5a · Linear amplitude mode (`:281-309`)
+### 5a · Linear amplitude mode (`:318-346`)
 
 ```
 v = amplitude × norm × linearGain
@@ -129,7 +129,7 @@ v = curve(v)                        ← linear | log10(1+9v) | pow(v, gamma)
 what leaves a flat floor with sharp peaks standing on it.
 → [ADR-0015](../decisions/0015-linear-amplitude-and-expansion.md)
 
-### 5b · Decibel mode (`:311-350`)
+### 5b · Decibel mode (`:348-387`)
 
 ```
 db  = 20·log10(amplitude × norm + 1e-12)
@@ -153,7 +153,7 @@ The auto-gain reference is each band's own slow-moving **average**, deliberately
 recent peak — a peak reference pins every band at its maximum and flattens dynamics
 completely, which measured as a punch ratio of exactly 1.0.
 
-### 6 · Spatial smoothing (`:355-364`)
+### 6 · Spatial smoothing (`:392-401`)
 
 Only if `spatialSmoothing > 0` **and** `bandCount > 2`. One pass:
 
@@ -168,7 +168,7 @@ edges clamped. Turns a comb of unrelated spikes into one moving contour.
 > re-entrant — but it means the analyzer is thread-*compatible*, not fully
 > self-contained.
 
-### 7 · Temporal envelope (`:366-377`)
+### 7 · Temporal envelope (`:403-419`)
 
 ```
 k = symmetric ? blendFactor(smoothTau, dt)
@@ -183,10 +183,25 @@ where
 blendFactor(tau, dt) = 1 - exp(-dt / tau)      (returns 1.0 for tau <= 0)
 ```
 
+In **weighted** mode `swing()` (`:184-217`) replaces those two lines. Each band also has a
+speed, and is pulled to its target by a critically damped spring:
+
+```
+ω     = 2.1462 / (target > value ? attackTau : decayTau)
+away  = value - target          push = speed + ω·away
+value = target + (away + push·dt)·exp(-ω·dt)
+speed = (speed - ω·push·dt)·exp(-ω·dt)
+```
+
+That is the exact solution and not a step of a simulation, so it keeps the promise below. The
+2.1462 makes `attackMs` and `decayMs` mean what they do in the other mode: 1 - 1/e of the way.
+Where the exponential moves fastest on the first frame after a change, this starts from the speed
+it had, which is what reads as weight.
+
 **This derivation from `dt` is the single line that makes a 30 fps export look like a
 60 Hz preview.** → [ADR-0010](../decisions/0010-smoothing-is-a-time-constant.md)
 
-### 8 · Aggregates (`:379-396`)
+### 8 · Aggregates (`:421-438`)
 
 `bass` / `mid` / `treble` are means of the **already-smoothed output** bands, bucketed by
 band centre frequency: `< 250 Hz`, `< 2000 Hz`, else treble. Empty buckets yield 0.0.
@@ -220,7 +235,7 @@ live   = setting + (loudest - setting) × amount
 
 ## `SeparatorNode` property → `SpectrumParams` field
 
-`Node.cpp:266-310` is the only real producer of `SpectrumParams`.
+`Node.cpp:284-331` is the only real producer of `SpectrumParams`.
 
 | Node property | Params field | Conversion |
 |---|---|---|
@@ -236,17 +251,17 @@ live   = setting + (loudest - setting) × amount
 | `floorDb`, `ceilingDb`, `gateDb` | same | direct |
 | `scalingCurve` | `curve` | `"log"` → `Logarithmic`, `"linear"` → `Linear`, else `Power` |
 | `gamma` | same | direct; `max(0.01, ·)` at use |
-| `smoothingMode` | `smoothing` | `"symmetric"` → `Symmetric`, else `AttackDecay` |
+| `smoothingMode` | `smoothing` | `"symmetric"` → `Symmetric`, `"weighted"` → `Weighted`, else `AttackDecay` |
 | `attackMs` / `decayMs` / `smoothMs` | `attackTau` / `decayTau` / `smoothTau` | `max(0, ms) / 1000` |
 | `spatialSmoothing`, `floorLevel` | same | direct |
 | — | `padFactor` | **not exposed**; fixed at 2 |
 
 The 48 kHz constant is harmless today because `AudioDecoder` always resamples to 48 kHz,
 but it is a hidden coupling between `krave_document` and `krave_core`'s decode constants.
-`Node.cpp:269-272`: "48 kHz is assumed here only to convert the duration; the band
+`Node.cpp:287-290`: "48 kHz is assumed here only to convert the duration; the band
 layout uses the real rate."
 
-`AudioNode::analysisParams()` (`Node.cpp:242-255`) is a deliberately minimal override:
+`AudioNode::analysisParams()` (`Node.cpp:260-273`) is a deliberately minimal override:
 one band, 20 Hz–20 kHz, Decibel, `attackTau 0.01`, `decayTau 0.15`, auto-gain off.
 
 ---
@@ -304,6 +319,8 @@ envelope is *still falling*, so the comparison cannot pass on two equally-broken
 | Test | Protects |
 |---|---|
 | `analyzerSmoothingIsFrameRateIndependent` | decaying 0.5 s at 30 fps and 60 fps agree within 0.02 |
+| `weightedSmoothingIsFrameRateIndependent` | the same for the spring, going up and coming down |
+| `weightedSmoothingHasNoCorners` | a bar let go of hangs, then sinks, and never bounces |
 | `analyzerKeepsStateWhenParamsAreResent` | `setParams` does not clear state every frame |
 | `windowLengthSetsResolutionContinuously` | a window between two powers of two gives a width between them |
 | `unresolvableLowBandsAreFlagged` | `activeFrom` reports the collapsed edge bands |

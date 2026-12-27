@@ -32,7 +32,7 @@ descend only into the branch you need.
 | **Understand the draw order / layering** | [4 · render-list](4-code/render-list.md) → [ADR-0001](decisions/0001-graph-replaces-layer-stack.md) |
 | **Make a release** | [guides/release](guides/release.md) |
 | **Write or run tests** | [guides/testing-and-debugging](guides/testing-and-debugging.md) |
-| **Know why something is the way it is** | [decisions/](decisions/README.md) — 29 architecture decision records |
+| **Know why something is the way it is** | [decisions/](decisions/README.md) — 30 architecture decision records |
 | **Avoid the traps** | [4 · qt-quirks](4-code/qt-quirks.md) — read this before touching QML |
 
 ---
@@ -75,7 +75,7 @@ The reference tier. Exhaustive, and the place to look up an exact value.
 | [qt-quirks](4-code/qt-quirks.md) | The Qt/QML constraints this codebase is shaped by |
 
 ### [Decisions](decisions/README.md)
-Twenty-nine architecture decision records, mined from the commit history and the source
+Thirty architecture decision records, mined from the commit history and the source
 comments. Each states the context, the decision, its consequences, what would have to
 change to revisit it — and **the test that pins it**, where one exists.
 
@@ -100,7 +100,7 @@ here would create a second source of truth that silently rots.
 Every page opens with a `**Sources:**` line naming the files it describes. If those
 files change, that page is the one to check.
 
-**2. Decisions are pinned by tests.** The suite is 231 named cases, and the names are
+**2. Decisions are pinned by tests.** The suite is 240 named cases, and the names are
 invariants rather than descriptions — `analyzerSmoothingIsFrameRateIndependent`,
 `nodeIdsAreNotReusedAfterDeletion`, `projectFileContainsNoAudioPath`. Each ADR names
 the test enforcing it. Break the decision and `ctest` says so; the failing name leads
@@ -121,8 +121,8 @@ rather than silently corrected, because fixing them is a code change:
   `.vscode/launch.json:63,137` still define launch configs passing `--render`; they
   silently open the editor instead. That removal also took the export pipeline's only
   regression harness (`--render --cancel-after N`) with it.
-- **`Node.h:290` claims `windowMs` is "rounded up to a power of two internally".** It is
-  not — `Node.cpp:268-272` and `SpectrumAnalyzer.h:67-72` both say the window is
+- **`Node.h:340` claims `windowMs` is "rounded up to a power of two internally".** It is
+  not — `Node.cpp:286-290` and `SpectrumAnalyzer.h:72-77` both say the window is
   zero-padded rather than rounded, specifically so resolution is continuous. The header
   comment is stale. See [ADR-0014](decisions/0014-zero-pad-the-analysis-window.md).
 - **`SeparatorNode::lowFreqMagnitude` may not take effect on its own.** It is folded

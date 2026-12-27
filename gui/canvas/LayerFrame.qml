@@ -90,10 +90,12 @@ Item {
 
             // Offset last so it reads as a plain screen-space nudge rather than
             // as something the scale and rotation also act on.
-            m.translate(Qt.vector3d(t.live.offsetX * frame.width,
-                                    t.live.offsetY * frame.height, 0))
+            m.translate(Qt.vector3d(
+                (t.live.offsetX + t.live.wiggleX * t.wiggle.x) * frame.width,
+                (t.live.offsetY + t.live.wiggleY * t.wiggle.y) * frame.height, 0))
             m.translate(Qt.vector3d(px, py, 0))
-            m.rotate(t.live.rotation, Qt.vector3d(0, 0, 1))
+            m.rotate(t.live.rotation + t.live.wiggleRotation * t.wiggle.z,
+                     Qt.vector3d(0, 0, 1))
             m.scale(t.live.scale * t.live.scaleX, t.live.scale * t.live.scaleY, 1)
             m.translate(Qt.vector3d(-px, -py, 0))
         }
@@ -144,13 +146,20 @@ Item {
 
             parent: frame.contentHost
             z: 1
-            rotation: frame.layerData ? frame.layerData.live.layerRotation : 0
+            // A layer's own wiggle is in here, inside its blurs, so that a blur's circle
+            // stays where it is on the canvas while the picture moves behind it. A
+            // Transform's is on the root, and takes the circle along.
+            rotation: frame.layerData
+                      ? frame.layerData.live.layerRotation
+                        + frame.layerData.live.wiggleRotation * frame.layerData.wiggle.z : 0
             width: frame.layerData ? frame.layerData.live.sizeW * frame.width : 0
             height: frame.layerData ? frame.layerData.live.sizeH * frame.height : 0
             x: frame.layerData
-               ? (frame.layerData.live.posX - frame.layerData.live.sizeW / 2) * frame.width : 0
+               ? (frame.layerData.live.posX - frame.layerData.live.sizeW / 2
+                  + frame.layerData.live.wiggleX * frame.layerData.wiggle.x) * frame.width : 0
             y: frame.layerData
-               ? (frame.layerData.live.posY - frame.layerData.live.sizeH / 2) * frame.height : 0
+               ? (frame.layerData.live.posY - frame.layerData.live.sizeH / 2
+                  + frame.layerData.live.wiggleY * frame.layerData.wiggle.y) * frame.height : 0
         }
     }
 

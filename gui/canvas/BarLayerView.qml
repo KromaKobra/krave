@@ -12,6 +12,9 @@
 // cheap and keep corner radius working. The one exception is "bars match arc",
 // where a bar has to taper and therefore cannot be a Rectangle; that path uses
 // a small Shape per bar and is off by default.
+//
+// Or none of the three: a spectrum drawn as a curve is SpectrumCurve.qml, and then there are
+// no bars.
 import QtQuick
 import QtQuick.Shapes
 
@@ -33,6 +36,7 @@ LayerFrame {
     readonly property string orientation: layerData ? layerData.orientation : "linear"
     readonly property bool mirrorBars: layerData ? layerData.mirrorBars : false
     readonly property real arc: layerData ? layerData.live.arc : 0
+    readonly property bool asCurve: layerData ? layerData.shape === "curve" : false
     /// Below this the radius of curvature runs away to infinity and the fan is
     /// indistinguishable from a straight line, so draw the straight one.
     readonly property bool curved: orientation !== "radial" && Math.abs(arc) >= 0.005
@@ -181,6 +185,8 @@ LayerFrame {
         property int side: -1
 
         readonly property int count: view ? view.barCount : 1
+        /// Drawn as a curve instead, so not even hidden bars.
+        readonly property bool empty: view ? view.asCurve : true
         readonly property real cornerRadius: view && view.layerData ? view.layerData.live.cornerRadius : 0
         readonly property real widthRatio: view && view.layerData ? view.layerData.live.barWidthRatio : 1
         /// The bar's angular slot, in radians.
@@ -206,7 +212,7 @@ LayerFrame {
         // Setting a model to 0 destroys the delegates outright, so only one of
         // these two ever exists and the Shape path costs nothing when it is off.
         Repeater {
-            model: fan.matched ? 0 : fan.count
+            model: fan.matched || fan.empty ? 0 : fan.count
 
             Item {
                 required property int index
@@ -243,7 +249,7 @@ LayerFrame {
         }
 
         Repeater {
-            model: fan.matched ? fan.count : 0
+            model: fan.matched && !fan.empty ? fan.count : 0
 
             Item {
                 required property int index
@@ -284,6 +290,13 @@ LayerFrame {
         }
     }
 
+    // ------------------------------------------------------------------ curve
+    Loader {
+        anchors.fill: parent
+        active: frame.asCurve
+        sourceComponent: SpectrumCurve { view: frame }
+    }
+
     // ----------------------------------------------------------------- linear
     Item {
         anchors.fill: parent
@@ -295,7 +308,7 @@ LayerFrame {
         readonly property bool up: frame.layerData ? frame.layerData.growUpward : true
 
         Repeater {
-            model: frame.barCount
+            model: frame.asCurve ? 0 : frame.barCount
 
             Item {
                 required property int index

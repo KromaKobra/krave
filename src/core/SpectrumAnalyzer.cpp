@@ -71,6 +71,7 @@ void SpectrumAnalyzer::setParams(const SpectrumParams &params)
 void SpectrumAnalyzer::reset()
 {
     m_smoothed.fill(0.0f);
+    m_velocity.fill(0.0f);
     m_bandRefDb.fill(float(m_params.floorDb));
 }
 
@@ -96,6 +97,7 @@ void SpectrumAnalyzer::rebuild()
     m_power.resize(m_fftSize / 2);
 
     m_smoothed.assign(m_params.bandCount, 0.0f);
+    m_velocity.assign(m_params.bandCount, 0.0f);
     m_raw.assign(m_params.bandCount, 0.0f);
     m_bandRefDb.assign(m_params.bandCount, float(m_params.floorDb));
     m_bandLo.resize(m_params.bandCount);
@@ -179,6 +181,38 @@ void SpectrumAnalyzer::layoutBands(int sampleRate)
     m_builtForRate = sampleRate;
 }
 
+void SpectrumAnalyzer::swing(int b, float target, double dt)
+{
+    // The spring gets 1 - 1/e of the way in this many of its own time constants. Scaled by
+    // it, attack and decay mean the same here as in the other modes.
+    constexpr double kSettle = 2.1462;
+
+    const double tau = target > m_smoothed[b] ? m_params.attackTau : m_params.decayTau;
+    if (tau <= 0.0) {
+        m_smoothed[b] = target;
+        m_velocity[b] = 0.0f;
+        return;
+    }
+
+    // The exact solution, not a step of a simulation: like blendFactor(), two steps of dt
+    // are one of 2dt, whatever dt is.
+    const double omega = kSettle / tau;
+    const double away = double(m_smoothed[b]) - double(target);
+    const double push = double(m_velocity[b]) + omega * away;
+    const double fade = std::exp(-omega * dt);
+    double value = double(target) + (away + push * dt) * fade;
+    double velocity = (double(m_velocity[b]) - omega * push * dt) * fade;
+
+    // It can run past the target when that turns round. At either end there is nowhere to
+    // run to, and speed kept there would hold the bar down when the next hit comes.
+    if (value < 0.0 || value > 1.0) {
+        value = std::clamp(value, 0.0, 1.0);
+        velocity = 0.0;
+    }
+    m_smoothed[b] = float(value);
+    m_velocity[b] = float(velocity);
+}
+
 SpectrumFrame SpectrumAnalyzer::analyze(const AudioBuffer &buffer, double timeSeconds, double dt)
 {
     const int sampleRate = buffer.sampleRate() > 0 ? buffer.sampleRate() : 48000;
@@ -200,7 +234,10 @@ SpectrumFrame SpectrumAnalyzer::analyze(const AudioBuffer &buffer, double timeSe
     if (buffer.isEmpty()) {
         // Still decay toward the resting level so bars fall away rather than freeze.
         for (int b = 0; b < count; ++b) {
-            m_smoothed[b] += (0.0f - m_smoothed[b]) * decay;
+            if (m_params.smoothing == SmoothingMode::Weighted)
+                swing(b, 0.0f, dt);
+            else
+                m_smoothed[b] += (0.0f - m_smoothed[b]) * decay;
             out.bands[b] = std::max(m_smoothed[b], floorLevel);
         }
         return out;
@@ -369,10 +406,15 @@ SpectrumFrame SpectrumAnalyzer::analyze(const AudioBuffer &buffer, double timeSe
         // Asymmetric: rise fast, fall slow, which reads as "punchy" but makes
         // every bar fall at the same rate whatever the music does.
         // Symmetric: one constant both ways, which tracks the signal's own shape.
-        const float k = (m_params.smoothing == SmoothingMode::Symmetric)
-                            ? symmetric
-                            : ((target > m_smoothed[b]) ? attack : decay);
-        m_smoothed[b] += (target - m_smoothed[b]) * k;
+        // Weighted: asymmetric again, but the speed itself changes gradually.
+        if (m_params.smoothing == SmoothingMode::Weighted) {
+            swing(b, target, dt);
+        } else {
+            const float k = (m_params.smoothing == SmoothingMode::Symmetric)
+                                ? symmetric
+                                : ((target > m_smoothed[b]) ? attack : decay);
+            m_smoothed[b] += (target - m_smoothed[b]) * k;
+        }
         out.bands[b] = std::max(std::clamp(m_smoothed[b], 0.0f, 1.0f), floorLevel);
     }
 

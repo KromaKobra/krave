@@ -23,6 +23,15 @@ LayerInspector {
                       .arg(root.node ? root.node.barCount : 0)
         }
         ChoiceRow {
+            node: root.node; name: "shape"
+            label: qsTr("Draw as")
+            info: qsTr("Separate bars, or one smooth outline through the tops of them.")
+            options: [
+                { text: qsTr("Bars"), value: "bars" },
+                { text: qsTr("Curve"), value: "curve" }
+            ]
+        }
+        ChoiceRow {
             node: root.node; name: "orientation"
             label: qsTr("Orientation")
             info: qsTr("Whether the bars stand along a line or radiate out from a "
@@ -70,12 +79,14 @@ LayerInspector {
         }
         CheckRow {
             visible: root.node?.orientation !== "radial" && root.node?.arc !== 0
+                     && root.node?.shape !== "curve"
             node: root.node; name: "barsMatchArc"
             label: qsTr("Bars match arc")
             info: qsTr("Bars taper to fill their slot at every radius, closing the "
                        + "wedge gaps. Corner radius is ignored.")
         }
         NumberRow {
+            visible: root.node?.shape !== "curve"
             node: root.node; name: "barWidthRatio"
             label: qsTr("Bar width")
             info: qsTr("How much of its slot each bar fills. Lower leaves wider "
@@ -83,6 +94,7 @@ LayerInspector {
             from: 0.05; to: 1
         }
         NumberRow {
+            visible: root.node?.shape !== "curve"
             node: root.node; name: "cornerRadius"
             label: qsTr("Corner radius")
             info: qsTr("Rounds the ends of every bar.")

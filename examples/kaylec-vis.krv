@@ -1,0 +1,838 @@
+{
+    "canvas": {
+        "color": "#ff000000",
+        "height": 1080,
+        "width": 1920
+    },
+    "connections": [
+        {
+            "from": 26,
+            "port": "visual",
+            "to": 1
+        },
+        {
+            "from": 2,
+            "port": "audio",
+            "to": 3
+        },
+        {
+            "from": 2,
+            "port": "audio",
+            "to": 17
+        },
+        {
+            "from": 2,
+            "port": "audio",
+            "to": 18
+        },
+        {
+            "from": 4,
+            "port": "visual",
+            "to": 5
+        },
+        {
+            "from": 5,
+            "port": "visual",
+            "to": 7
+        },
+        {
+            "from": 7,
+            "port": "visual",
+            "to": 9
+        },
+        {
+            "from": 27,
+            "port": "audio",
+            "to": 10
+        },
+        {
+            "from": 10,
+            "port": "visual",
+            "to": 11
+        },
+        {
+            "from": 9,
+            "port": "background",
+            "to": 12
+        },
+        {
+            "from": 11,
+            "port": "foreground",
+            "to": 12
+        },
+        {
+            "from": 3,
+            "port": "audio",
+            "to": 13
+        },
+        {
+            "from": 13,
+            "port": "visual",
+            "to": 14
+        },
+        {
+            "from": 12,
+            "port": "background",
+            "to": 15
+        },
+        {
+            "from": 14,
+            "port": "foreground",
+            "to": 15
+        },
+        {
+            "from": 15,
+            "port": "visual",
+            "to": 19
+        },
+        {
+            "from": 3,
+            "port": "audio",
+            "to": 19
+        },
+        {
+            "from": 20,
+            "port": "visual",
+            "to": 21
+        },
+        {
+            "from": 19,
+            "port": "background",
+            "to": 22
+        },
+        {
+            "from": 21,
+            "port": "foreground",
+            "to": 22
+        },
+        {
+            "from": 22,
+            "port": "background",
+            "to": 24
+        },
+        {
+            "from": 23,
+            "port": "foreground",
+            "to": 24
+        },
+        {
+            "from": 24,
+            "port": "visual",
+            "to": 25
+        },
+        {
+            "from": 25,
+            "port": "visual",
+            "to": 26
+        },
+        {
+            "from": 2,
+            "port": "audio",
+            "to": 27
+        },
+        {
+            "from": 2,
+            "port": "audio",
+            "to": 28
+        }
+    ],
+    "drives": [
+        {
+            "fallMs": 240,
+            "from": 28,
+            "loudAt": 0.92,
+            "loudest": 1.215,
+            "property": "sizeW",
+            "quietAt": 0.52,
+            "riseMs": 25,
+            "to": 4
+        },
+        {
+            "fallMs": 240,
+            "from": 28,
+            "loudAt": 0.92,
+            "loudest": 1.215,
+            "property": "sizeH",
+            "quietAt": 0.52,
+            "riseMs": 25,
+            "to": 4
+        },
+        {
+            "fallMs": 280,
+            "from": 28,
+            "loudAt": 0.92,
+            "loudest": 0.016,
+            "property": "chromaSplitAmount",
+            "quietAt": 0.52,
+            "riseMs": 20,
+            "to": 5
+        },
+        {
+            "fallMs": 280,
+            "from": 28,
+            "loudAt": 0.92,
+            "loudest": 0.0028,
+            "property": "chromaSplitAmount",
+            "quietAt": 0.52,
+            "riseMs": 20,
+            "to": 14
+        },
+        {
+            "fallMs": 1800,
+            "from": 27,
+            "loudAt": 0.18,
+            "loudest": 0.022,
+            "property": "wiggleX",
+            "quietAt": 0.04,
+            "riseMs": 900,
+            "to": 4
+        },
+        {
+            "fallMs": 1800,
+            "from": 27,
+            "loudAt": 0.18,
+            "loudest": 0.024,
+            "property": "wiggleY",
+            "quietAt": 0.04,
+            "riseMs": 900,
+            "to": 4
+        },
+        {
+            "fallMs": 1800,
+            "from": 27,
+            "loudAt": 0.18,
+            "loudest": 1.9,
+            "property": "wiggleRotation",
+            "quietAt": 0.04,
+            "riseMs": 900,
+            "to": 4
+        },
+        {
+            "fallMs": 450,
+            "from": 17,
+            "loudAt": 0.68,
+            "loudest": 0.488,
+            "property": "posY",
+            "quietAt": 0.42,
+            "riseMs": 200,
+            "to": 4
+        },
+        {
+            "fallMs": 600,
+            "from": 18,
+            "loudAt": 0.43,
+            "loudest": 1.03,
+            "property": "scale",
+            "quietAt": 0.08,
+            "riseMs": 400,
+            "to": 9
+        }
+    ],
+    "format": "music-visualizer-project",
+    "nodes": [
+        {
+            "id": 1,
+            "props": {
+                "graphX": 600,
+                "graphY": 1840,
+                "name": "Output"
+            },
+            "type": "output"
+        },
+        {
+            "id": 2,
+            "props": {
+                "graphX": 824,
+                "graphY": 40,
+                "name": "Audio"
+            },
+            "type": "audio"
+        },
+        {
+            "id": 3,
+            "props": {
+                "amplitudeMode": "linear",
+                "attackMs": 55,
+                "averageCount": 1,
+                "bandCount": 30,
+                "bandMeasure": "rms",
+                "bandNormalization": 0,
+                "ceilingDb": -4,
+                "decayMs": 380,
+                "floorDb": -78,
+                "floorLevel": 0,
+                "gamma": 3,
+                "gateDb": 8,
+                "graphX": 600,
+                "graphY": 190,
+                "hzLinearFactor": 1,
+                "linearFloor": 0,
+                "linearGain": 1.3,
+                "lowFreqMagnitude": 1,
+                "maxHz": 250,
+                "minHz": 40,
+                "name": "Body 40-250 Hz",
+                "normalizationTau": 3,
+                "scalingCurve": "linear",
+                "smoothMs": 60,
+                "smoothingMode": "weighted",
+                "spatialSmoothing": 0.4,
+                "tiltDbPerOctave": 0,
+                "windowMs": 132
+            },
+            "type": "separator"
+        },
+        {
+            "id": 17,
+            "props": {
+                "amplitudeMode": "db",
+                "attackMs": 5,
+                "averageCount": 1,
+                "bandCount": 4,
+                "bandMeasure": "rms",
+                "bandNormalization": 0,
+                "ceilingDb": -4,
+                "decayMs": 220,
+                "floorDb": -78,
+                "floorLevel": 0,
+                "gamma": 3,
+                "gateDb": 8,
+                "graphX": 1272,
+                "graphY": 190,
+                "hzLinearFactor": 0,
+                "linearFloor": 0,
+                "linearGain": 30,
+                "lowFreqMagnitude": 1,
+                "maxHz": 3000,
+                "minHz": 300,
+                "name": "Voice: bob",
+                "normalizationTau": 3,
+                "scalingCurve": "linear",
+                "smoothMs": 60,
+                "smoothingMode": "attackDecay",
+                "spatialSmoothing": 0,
+                "tiltDbPerOctave": 0,
+                "windowMs": 85
+            },
+            "type": "separator"
+        },
+        {
+            "id": 18,
+            "props": {
+                "amplitudeMode": "db",
+                "attackMs": 5,
+                "averageCount": 1,
+                "bandCount": 4,
+                "bandMeasure": "rms",
+                "bandNormalization": 0,
+                "ceilingDb": -4,
+                "decayMs": 220,
+                "floorDb": -78,
+                "floorLevel": 0,
+                "gamma": 3,
+                "gateDb": 8,
+                "graphX": 1496,
+                "graphY": 190,
+                "hzLinearFactor": 0,
+                "linearFloor": 0,
+                "linearGain": 30,
+                "lowFreqMagnitude": 1,
+                "maxHz": 14000,
+                "minHz": 5000,
+                "name": "Air: breathe",
+                "normalizationTau": 3,
+                "scalingCurve": "linear",
+                "smoothMs": 60,
+                "smoothingMode": "attackDecay",
+                "spatialSmoothing": 0,
+                "tiltDbPerOctave": 0,
+                "windowMs": 85
+            },
+            "type": "separator"
+        },
+        {
+            "id": 4,
+            "props": {
+                "blendMode": "normal",
+                "cropH": 0.34781,
+                "cropW": 0.90355,
+                "cropX": 0.00457,
+                "cropY": 0.17576,
+                "fillMode": "crop",
+                "graphX": 40,
+                "graphY": 40,
+                "layerOpacity": 1,
+                "layerRotation": 0,
+                "layerVisible": true,
+                "name": "Art",
+                "posX": 0.5,
+                "posY": 0.5,
+                "sizeH": 1.15,
+                "sizeW": 1.15,
+                "source": "file:///home/kroma/Projects/code/krave/assets/image.jpg",
+                "wiggleRotation": 1.1,
+                "wiggleSeed": 3,
+                "wiggleSpeed": 0.45,
+                "wiggleX": 0.013,
+                "wiggleY": 0.016
+            },
+            "type": "image"
+        },
+        {
+            "id": 5,
+            "props": {
+                "chromaBlurAmount": 0.05,
+                "chromaBlurEnabled": false,
+                "chromaSplitAmount": 0.003,
+                "chromaSplitEnabled": true,
+                "chromaSplitSmear": 1,
+                "gaussianAmount": 0.02,
+                "gaussianEnabled": false,
+                "graphX": 40,
+                "graphY": 190,
+                "maskEnabled": true,
+                "maskInvert": true,
+                "maskRadius": 0.5,
+                "maskSoftness": 1,
+                "maskX": 0.5,
+                "maskY": 0.42,
+                "name": "RGB smear"
+            },
+            "type": "blur"
+        },
+        {
+            "id": 7,
+            "props": {
+                "chromaBlurAmount": 0.05,
+                "chromaBlurEnabled": false,
+                "chromaSplitAmount": 0.01,
+                "chromaSplitEnabled": false,
+                "chromaSplitSmear": 0,
+                "gaussianAmount": 0.035,
+                "gaussianEnabled": true,
+                "graphX": 40,
+                "graphY": 340,
+                "maskEnabled": true,
+                "maskInvert": false,
+                "maskRadius": 1000,
+                "maskSoftness": 0,
+                "maskX": 0.5,
+                "maskY": -999.91389,
+                "name": "Strip blur"
+            },
+            "type": "blur"
+        },
+        {
+            "id": 9,
+            "props": {
+                "graphX": 40,
+                "graphY": 490,
+                "name": "Breathe",
+                "offsetX": 0,
+                "offsetY": 0,
+                "pivotX": 0.5,
+                "pivotY": 0.08611,
+                "rotation": 0,
+                "scale": 1,
+                "scaleX": 1,
+                "scaleY": 1,
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
+            },
+            "type": "transform"
+        },
+        {
+            "id": 10,
+            "props": {
+                "arc": 0.1284,
+                "barWidthRatio": 1,
+                "barsMatchArc": true,
+                "bassInner": false,
+                "blendMode": "screen",
+                "colorA": "#ffff3f8c",
+                "colorB": "#fff72585",
+                "colorMode": "solid",
+                "cornerRadius": 0,
+                "graphX": 264,
+                "graphY": 340,
+                "growUpward": true,
+                "innerRadius": 0.35,
+                "layerOpacity": 0.75,
+                "layerRotation": 0,
+                "layerVisible": true,
+                "maxHeight": 0.9131,
+                "minHeight": 0.1075,
+                "mirrorBars": false,
+                "mirrorSpectrum": true,
+                "name": "Haze",
+                "orientation": "linear",
+                "posX": 0.5,
+                "posY": 0.6007,
+                "reactiveBrightness": 0,
+                "shape": "curve",
+                "sizeH": 1,
+                "sizeW": 0.9956,
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
+            },
+            "type": "spectrum"
+        },
+        {
+            "id": 11,
+            "props": {
+                "chromaBlurAmount": 0.05,
+                "chromaBlurEnabled": false,
+                "chromaSplitAmount": 0.01,
+                "chromaSplitEnabled": false,
+                "chromaSplitSmear": 0,
+                "gaussianAmount": 0.06,
+                "gaussianEnabled": true,
+                "graphX": 264,
+                "graphY": 490,
+                "maskEnabled": false,
+                "maskInvert": false,
+                "maskRadius": 0.3,
+                "maskSoftness": 0.5,
+                "maskX": 0.5,
+                "maskY": 0.5,
+                "name": "Haze blur"
+            },
+            "type": "blur"
+        },
+        {
+            "id": 12,
+            "props": {
+                "graphX": 152,
+                "graphY": 640,
+                "name": "Haze over picture"
+            },
+            "type": "merge"
+        },
+        {
+            "id": 13,
+            "props": {
+                "arc": 0.1284,
+                "barWidthRatio": 1.2,
+                "barsMatchArc": true,
+                "bassInner": false,
+                "blendMode": "normal",
+                "colorA": "#ffff5a9c",
+                "colorB": "#fff72585",
+                "colorMode": "solid",
+                "cornerRadius": 0,
+                "graphX": 488,
+                "graphY": 490,
+                "growUpward": true,
+                "innerRadius": 0.35,
+                "layerOpacity": 1,
+                "layerRotation": 0,
+                "layerVisible": true,
+                "maxHeight": 0.8274,
+                "minHeight": 0.1329,
+                "mirrorBars": false,
+                "mirrorSpectrum": true,
+                "name": "Rim",
+                "orientation": "linear",
+                "posX": 0.5,
+                "posY": 0.6007,
+                "reactiveBrightness": 0,
+                "shape": "curve",
+                "sizeH": 1,
+                "sizeW": 0.9956,
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
+            },
+            "type": "spectrum"
+        },
+        {
+            "id": 14,
+            "props": {
+                "chromaBlurAmount": 0.05,
+                "chromaBlurEnabled": false,
+                "chromaSplitAmount": 6e-04,
+                "chromaSplitEnabled": true,
+                "chromaSplitSmear": 1,
+                "gaussianAmount": 0.007,
+                "gaussianEnabled": true,
+                "graphX": 488,
+                "graphY": 640,
+                "maskEnabled": false,
+                "maskInvert": false,
+                "maskRadius": 0.3,
+                "maskSoftness": 0.5,
+                "maskX": 0.5,
+                "maskY": 0.5,
+                "name": "Rim glow"
+            },
+            "type": "blur"
+        },
+        {
+            "id": 15,
+            "props": {
+                "graphX": 376,
+                "graphY": 790,
+                "name": "Rim over haze"
+            },
+            "type": "merge"
+        },
+        {
+            "id": 19,
+            "props": {
+                "arc": 0.1284,
+                "barWidthRatio": 1.12,
+                "barsMatchArc": true,
+                "bassInner": false,
+                "blendMode": "normal",
+                "colorA": "#ff260a18",
+                "colorB": "#fff72585",
+                "colorMode": "solid",
+                "cornerRadius": 0,
+                "graphX": 376,
+                "graphY": 940,
+                "growUpward": true,
+                "innerRadius": 0.35,
+                "layerOpacity": 1,
+                "layerRotation": 0,
+                "layerVisible": true,
+                "maxHeight": 0.8214,
+                "minHeight": 0.1269,
+                "mirrorBars": false,
+                "mirrorSpectrum": true,
+                "name": "Body",
+                "orientation": "linear",
+                "posX": 0.5,
+                "posY": 0.6007,
+                "reactiveBrightness": 0,
+                "shape": "curve",
+                "sizeH": 1,
+                "sizeW": 0.9956,
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
+            },
+            "type": "spectrum"
+        },
+        {
+            "id": 20,
+            "props": {
+                "blendMode": "normal",
+                "color": "#ff7a1f55",
+                "graphX": 600,
+                "graphY": 940,
+                "layerOpacity": 0.7,
+                "layerRotation": 0,
+                "layerVisible": true,
+                "name": "Hill colour",
+                "posX": 0.5,
+                "posY": 1.01,
+                "sizeH": 0.06,
+                "sizeW": 0.45,
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
+            },
+            "type": "background"
+        },
+        {
+            "id": 21,
+            "props": {
+                "chromaBlurAmount": 0.05,
+                "chromaBlurEnabled": false,
+                "chromaSplitAmount": 0.01,
+                "chromaSplitEnabled": false,
+                "chromaSplitSmear": 0,
+                "gaussianAmount": 0.14,
+                "gaussianEnabled": true,
+                "graphX": 600,
+                "graphY": 1090,
+                "maskEnabled": false,
+                "maskInvert": false,
+                "maskRadius": 0.3,
+                "maskSoftness": 0.5,
+                "maskX": 0.5,
+                "maskY": 0.5,
+                "name": "Hill colour blur"
+            },
+            "type": "blur"
+        },
+        {
+            "id": 22,
+            "props": {
+                "graphX": 488,
+                "graphY": 1240,
+                "name": "Hill"
+            },
+            "type": "merge"
+        },
+        {
+            "id": 23,
+            "props": {
+                "blendMode": "normal",
+                "color": "#40ffffff",
+                "graphX": 712,
+                "graphY": 1240,
+                "layerOpacity": 1,
+                "layerRotation": 0,
+                "layerVisible": true,
+                "name": "Strip line",
+                "posX": 0.5,
+                "posY": 0.0868,
+                "sizeH": 0.0028,
+                "sizeW": 1,
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
+            },
+            "type": "background"
+        },
+        {
+            "id": 24,
+            "props": {
+                "graphX": 600,
+                "graphY": 1390,
+                "name": "Strip"
+            },
+            "type": "merge"
+        },
+        {
+            "id": 25,
+            "props": {
+                "alignment": "center",
+                "blendMode": "normal",
+                "bold": false,
+                "color": "#d0ffffff",
+                "fontFamily": "Noto Sans Condensed Light",
+                "fontScale": 0.037,
+                "graphX": 600,
+                "graphY": 1540,
+                "layerOpacity": 1,
+                "layerRotation": 0,
+                "layerVisible": true,
+                "name": "Artist",
+                "posX": 0.5,
+                "posY": 0.922,
+                "sizeH": 0.06,
+                "sizeW": 1,
+                "text": "CLEAN BANDIT, ELLEY DUHÉ",
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
+            },
+            "type": "text"
+        },
+        {
+            "id": 26,
+            "props": {
+                "alignment": "center",
+                "blendMode": "normal",
+                "bold": false,
+                "color": "#ffffffff",
+                "fontFamily": "Noto Sans Condensed Medium",
+                "fontScale": 0.043,
+                "graphX": 600,
+                "graphY": 1690,
+                "layerOpacity": 1,
+                "layerRotation": 0,
+                "layerVisible": true,
+                "name": "Title",
+                "posX": 0.5,
+                "posY": 0.967,
+                "sizeH": 0.06,
+                "sizeW": 1,
+                "text": "DON'T LEAVE ME LONELY",
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
+            },
+            "type": "text"
+        },
+        {
+            "id": 27,
+            "props": {
+                "amplitudeMode": "linear",
+                "attackMs": 90,
+                "averageCount": 1,
+                "bandCount": 30,
+                "bandMeasure": "rms",
+                "bandNormalization": 0,
+                "ceilingDb": -4,
+                "decayMs": 1100,
+                "floorDb": -78,
+                "floorLevel": 0,
+                "gamma": 3,
+                "gateDb": 8,
+                "graphX": 824,
+                "graphY": 190,
+                "hzLinearFactor": 1,
+                "linearFloor": 0,
+                "linearGain": 1.3,
+                "lowFreqMagnitude": 1,
+                "maxHz": 250,
+                "minHz": 40,
+                "name": "Afterglow",
+                "normalizationTau": 3,
+                "scalingCurve": "linear",
+                "smoothMs": 60,
+                "smoothingMode": "weighted",
+                "spatialSmoothing": 0.4,
+                "tiltDbPerOctave": 0,
+                "windowMs": 132
+            },
+            "type": "separator"
+        },
+        {
+            "id": 28,
+            "props": {
+                "amplitudeMode": "db",
+                "attackMs": 0,
+                "averageCount": 1,
+                "bandCount": 3,
+                "bandMeasure": "rms",
+                "bandNormalization": 0.6,
+                "ceilingDb": -4,
+                "decayMs": 50,
+                "floorDb": -30,
+                "floorLevel": 0,
+                "gamma": 2,
+                "gateDb": 0,
+                "graphX": 1048,
+                "graphY": 190,
+                "hzLinearFactor": 0,
+                "linearFloor": 0,
+                "linearGain": 30,
+                "lowFreqMagnitude": 1,
+                "maxHz": 60,
+                "minHz": 40,
+                "name": "Kick",
+                "normalizationTau": 2,
+                "scalingCurve": "power",
+                "smoothMs": 60,
+                "smoothingMode": "attackDecay",
+                "spatialSmoothing": 0,
+                "tiltDbPerOctave": 0,
+                "windowMs": 70
+            },
+            "type": "separator"
+        }
+    ],
+    "version": 4
+}

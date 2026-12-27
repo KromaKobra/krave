@@ -13,6 +13,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVector>
+#include <QVector3D>
 
 namespace mv {
 
@@ -122,6 +123,11 @@ public:
     /// separator driven by itself would be a loop, and changing its window every
     /// frame would keep clearing its smoothing. With sources never being targets,
     /// drives cannot form a loop at all.
+    ///
+    /// And without `wiggleSpeed`. How far a wiggle has got is its speed times the time, so
+    /// two minutes in, a small change of speed is a jump to somewhere else altogether.
+    /// Adding it up frame by frame would not jump, but then a moment's picture would depend
+    /// on how the playhead got there.
     QStringList drivableSettings() const;
 
     // The graph calls these for its drives; nothing else should.
@@ -174,10 +180,54 @@ private:
     QHash<QString, qreal> m_driven; ///< setting -> its loudest value
 };
 
+/// A node with a place on the canvas, which can therefore wander about it: anything drawn,
+/// and a Transform, whose place is that of everything upstream.
+///
+/// The three amounts are ordinary settings, so each can be linked to the music and grow on a
+/// hit. `wiggle` is the motion itself, the same whatever the amounts are, and the canvas
+/// multiplies the two. It depends on the time in the track and nothing else; Wiggle.h has why.
+class PlacedNode : public Node
+{
+    Q_OBJECT
+
+    /// The furthest it goes from where it was put, as a fraction of canvas width / height.
+    Q_PROPERTY(qreal wiggleX MEMBER m_wiggleX NOTIFY changed)
+    Q_PROPERTY(qreal wiggleY MEMBER m_wiggleY NOTIFY changed)
+    /// The furthest it turns, in degrees.
+    Q_PROPERTY(qreal wiggleRotation MEMBER m_wiggleRotation NOTIFY changed)
+    /// New directions a second. The one decimal setting of the picture that cannot be linked
+    /// to the music: see drivableSettings().
+    Q_PROPERTY(qreal wiggleSpeed MEMBER m_wiggleSpeed NOTIFY changed)
+    /// Which random motion. Layers with the same one, at the same speed, move together.
+    Q_PROPERTY(int wiggleSeed MEMBER m_wiggleSeed NOTIFY changed)
+
+    /// Where the motion is this frame, each part within -1..1: across, down, round.
+    Q_PROPERTY(QVector3D wiggle READ wiggle NOTIFY wiggled STORED false)
+
+public:
+    explicit PlacedNode(QObject *parent = nullptr);
+
+    QVector3D wiggle() const { return m_wiggle; }
+    /// Moves on to `seconds` into the track. Once a frame, after the drives.
+    void wiggleTo(double seconds);
+
+Q_SIGNALS:
+    /// Apart from `changed`, because this is not an edit.
+    void wiggled();
+
+private:
+    qreal m_wiggleX = 0.0;
+    qreal m_wiggleY = 0.0;
+    qreal m_wiggleRotation = 0.0;
+    qreal m_wiggleSpeed = 0.5;
+    int m_wiggleSeed = 0;
+    QVector3D m_wiggle;
+};
+
 /// A node that draws. Placement, compositing and visibility live here rather than
 /// on Node, because a separator has no position and an output has no opacity --
 /// and when they did, the inspector showed seven dead controls for them.
-class VisualNode : public Node
+class VisualNode : public PlacedNode
 {
     Q_OBJECT
 
@@ -335,6 +385,7 @@ class SeparatorNode : public AudioSourceNode
     // --- Motion ------------------------------------------------------------
     /// "attackDecay" rises fast and falls slow; "symmetric" uses one constant
     /// both ways, which avoids every bar falling at an identical mechanical rate.
+    /// "weighted" takes the same two times as attackDecay and gives the bars mass.
     Q_PROPERTY(QString smoothingMode MEMBER m_smoothingMode NOTIFY changed)
     Q_PROPERTY(qreal smoothMs MEMBER m_smoothMs NOTIFY changed)
     Q_PROPERTY(qreal attackMs MEMBER m_attackMs NOTIFY changed)
@@ -405,6 +456,9 @@ class SpectrumNode : public VisualNode
     Q_OBJECT
 
     // --- Shape -------------------------------------------------------------
+    /// "bars", or "curve": one filled outline running smoothly through where the tops of
+    /// the bars would be. A curve has no use for barWidthRatio, cornerRadius or barsMatchArc.
+    Q_PROPERTY(QString shape MEMBER m_shape NOTIFY changed)
     Q_PROPERTY(qreal barWidthRatio MEMBER m_barWidthRatio NOTIFY changed)
     Q_PROPERTY(qreal cornerRadius MEMBER m_cornerRadius NOTIFY changed)
     Q_PROPERTY(qreal minHeight MEMBER m_minHeight NOTIFY changed)
@@ -489,6 +543,7 @@ private:
     int m_inactiveEdgeBars = 0;
     bool m_mirrorSpectrum = false;
     bool m_bassInner = false;
+    QString m_shape = QStringLiteral("bars");
     qreal m_barWidthRatio = 0.65;
     qreal m_cornerRadius = 2.0;
     qreal m_minHeight = 0.005;
@@ -639,7 +694,7 @@ public:
 /// render target rather than another property.
 ///
 /// Not a VisualNode: it has no box of its own and must show no placement section.
-class TransformNode : public Node
+class TransformNode : public PlacedNode
 {
     Q_OBJECT
 
@@ -715,6 +770,9 @@ class BlurNode : public Node
     /// Chromatic aberration: R and B pulled apart radially from the mask centre.
     Q_PROPERTY(bool chromaSplitEnabled MEMBER m_chromaSplitEnabled NOTIFY changed)
     Q_PROPERTY(qreal chromaSplitAmount MEMBER m_chromaSplitAmount NOTIFY changed)
+    /// 0 is three sharp copies, one per colour. Above it each colour is also blurred along
+    /// the radius, by this share of the separation: at 1 they run into each other.
+    Q_PROPERTY(qreal chromaSplitSmear MEMBER m_chromaSplitSmear NOTIFY changed)
 
     /// The circle that scales how much effect each pixel gets. Centre and radius
     /// are fractions of the canvas; softness is a fraction of the radius.
@@ -737,6 +795,7 @@ private:
     qreal m_chromaBlurAmount = 0.05;
     bool m_chromaSplitEnabled = false;
     qreal m_chromaSplitAmount = 0.01;
+    qreal m_chromaSplitSmear = 0.0;
 
     bool m_maskEnabled = false;
     qreal m_maskX = 0.5;

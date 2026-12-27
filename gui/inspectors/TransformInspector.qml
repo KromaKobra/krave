@@ -80,4 +80,6 @@ NodeInspector {
             from: 0; to: 1
         }
     }
+
+    WiggleSection { node: root.node }
 }

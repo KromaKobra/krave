@@ -69,6 +69,7 @@ The rule: **all node geometry is 0..1; multiply by `frame.width` / `frame.height
 | Quantity | Mapping |
 |---|---|
 | Layer box | `box.width = sizeW × frame.width`; `box.x = (posX - sizeW/2) × frame.width` — `posX`/`posY` are **centres**, hence the `- size/2` |
+| Wiggle | `wiggleX × frame.width × wiggle.x` is added to `box.x`; the same down and round → [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md) |
 | Text size | `fontScale × frame.height` — a fraction of canvas height, not of the layer box |
 | Blur radii, chroma radius, separation | fractions of canvas **height**, converted to pixels in QML before reaching the shader |
 | Mask circle | fraction of height, with the aspect correction done **in the shader**, so it stays circular at any aspect |
@@ -87,7 +88,10 @@ That is what makes a project render identically at 640×360 preview and 4K expor
 translate(offset × canvas) · translate(pivot) · rotate(z) · scale · translate(-pivot)
 ```
 
-with the offset applied outside the rotate/scale so it reads as a plain screen nudge.
+with the offset applied outside the rotate/scale so it reads as a plain screen nudge. A
+Transform's wiggle is added to its offset and its rotation. It is therefore outside the blurs,
+whose circles go along with the group; a layer's own wiggle moves `box`, inside them, and leaves
+the circles where they are.
 
 **The matrix goes on the root item, not on `group`** — two reasons: the blend texture must
 be captured *before* the transform (a rotated layer must blend with what is beneath it,
@@ -198,7 +202,11 @@ the same decay per unit of *time*.
   `hasBands` decides whether anything is drawn. Clamping alone turned an unconnected
   spectrum into one bar filling the layer — "a worse answer than the old silent fallback".
 - **`inactiveEdgeBars` must be honoured** in both the linear and radial paths, or the
-  unresolvable low bands merge into one wide slab at each edge.
+  unresolvable low bands merge into one wide slab at each edge. `SpectrumCurve`, which draws a
+  spectrum as one outline, puts them at rest: an outline has to end somewhere.
+- **`SpectrumCurve` places things exactly as the bars are placed.** Its geometry is written out
+  again rather than shared, so a change to one is a change to both.
+  `aCurveStandsWhereTheBarsWould` draws both, on a display, and compares the pictures.
   → [ADR-0016](../decisions/0016-unresolvable-bands-are-flagged.md)
 - **Do not reach for a theme, or for Quilt, in a layer view.** `gui/canvas/` is deliberately
   import-free so the exporter can instantiate it standalone.

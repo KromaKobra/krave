@@ -144,6 +144,7 @@ void TestProject::roundTripPreservesEveryProperty()
 
     // Push every property off its default so a missed field cannot pass by luck.
     bars->setProperty("name", QStringLiteral("Custom bars"));
+    bars->setProperty("shape", QStringLiteral("curve"));
     bars->setProperty("barWidthRatio", 0.42);
     bars->setProperty("cornerRadius", 7.5);
     bars->setProperty("minHeight", 0.02);
@@ -167,6 +168,11 @@ void TestProject::roundTripPreservesEveryProperty()
     bars->setProperty("sizeH", 0.44);
     bars->setProperty("layerRotation", 22.0);
     bars->setProperty("layerVisible", false);
+    bars->setProperty("wiggleX", 0.03);
+    bars->setProperty("wiggleY", 0.04);
+    bars->setProperty("wiggleRotation", 2.5);
+    bars->setProperty("wiggleSpeed", 1.75);
+    bars->setProperty("wiggleSeed", 12);
     // graphX/graphY are covered by the meta-walk below for free, which is the
     // point of declaring them as properties on Node rather than as plain members.
     bars->setProperty("graphX", 412.0);
@@ -608,6 +614,11 @@ void TestProject::transformNodesRoundTripTheirPlacement()
     transform->setProperty("rotation", -33.0);
     transform->setProperty("pivotX", 0.2);
     transform->setProperty("pivotY", 0.8);
+    transform->setProperty("wiggleX", 0.05);
+    transform->setProperty("wiggleY", 0.06);
+    transform->setProperty("wiggleRotation", 4.0);
+    transform->setProperty("wiggleSpeed", 3.0);
+    transform->setProperty("wiggleSeed", 7);
 
     QVERIFY(saveProject.save(QUrl::fromLocalFile(path)));
 
@@ -638,7 +649,7 @@ void TestProject::transformNodesRoundTripTheirPlacement()
 void TestProject::blurNodesRoundTripEverySetting()
 {
     // Nothing in Project.cpp knows what a blur is: the save walks the
-    // QMetaObject, so twelve new properties persist for free. This pins that --
+    // QMetaObject, so every property of it persist for free. This pins that --
     // a property declared without MEMBER/NOTIFY, or not stored, would silently
     // reset to its default on every load.
     QTemporaryDir dir;
@@ -663,6 +674,7 @@ void TestProject::blurNodesRoundTripEverySetting()
     blur->setProperty("chromaBlurAmount", 0.14);
     blur->setProperty("chromaSplitEnabled", true);
     blur->setProperty("chromaSplitAmount", 0.023);
+    blur->setProperty("chromaSplitSmear", 0.65);
     blur->setProperty("maskEnabled", true);
     blur->setProperty("maskX", 0.3);
     blur->setProperty("maskY", 0.7);

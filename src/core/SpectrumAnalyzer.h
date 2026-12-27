@@ -51,7 +51,12 @@ enum class SmoothingMode
     /// One time constant in both directions. Reads as more organic: an
     /// asymmetric envelope makes every bar fall at the same rate regardless of
     /// the music, which looks mechanical.
-    Symmetric
+    Symmetric,
+    /// Attack and decay times, for a bar with mass: it takes a moment to get going and a
+    /// moment to stop, so a hit swells and hangs before it sinks. The other two change
+    /// speed on the spot, and it is that corner which reads as twitchy, however long the
+    /// time constant. A critically damped spring, the quickest one that does not bounce.
+    Weighted
 };
 
 /// Everything that turns raw audio into numbers a spectrum node can draw.
@@ -215,6 +220,8 @@ public:
 private:
     void rebuild();
     void layoutBands(int sampleRate);
+    /// Weighted smoothing: moves band `b` on toward `target` by `dt` seconds.
+    void swing(int b, float target, double dt);
 
     SpectrumParams m_params;
     std::unique_ptr<Fft> m_fft;
@@ -237,6 +244,7 @@ private:
     QVector<float> m_centreHz;
     QVector<float> m_raw;       ///< pre-smoothing values, reused each frame
     QVector<float> m_smoothed;
+    QVector<float> m_velocity;  ///< of m_smoothed, a second. Weighted mode only
     QVector<float> m_bandRefDb; ///< per-band reference peak for auto-gain
 
     int m_activeFrom = 0;   ///< bands below this share one bin and are duplicates

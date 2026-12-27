@@ -8,6 +8,12 @@
 // The centre is the blur mask's centre when the mask is on, so the sharp region
 // and the fringe share an origin; the canvas centre otherwise.
 //
+// SMEAR BLURS EACH COLOUR ALONG THE SAME RADIUS. Three sharp copies read as a printing
+// error: every edge in the picture appears three times. A real lens spreads each colour
+// over a range, so here each of the three is a short Gaussian streak around its own place,
+// and what overlaps adds back up to the picture. It is a zoom blur at the same time, which
+// is why a hit that widens the separation reads as a push outward.
+//
 // SEPARATION IS A FRACTION OF CANVAS HEIGHT, turned into pixels by the QML, for
 // the same reason the blur radii are: the exported 4K frame has to match the
 // preview.
@@ -29,6 +35,8 @@ layout(std140, binding = 0) uniform buf {
     float maskSoft;
     float maskInvert;
     float maskOn;
+    // How far each colour is streaked, as a share of splitPx. 0 is the three copies.
+    float smear;
 };
 
 layout(binding = 1) uniform sampler2D source;
@@ -46,6 +54,24 @@ float maskAmount(vec2 uv)
     float soft = max(maskSoft * maskRadius, 1e-4);
     float m = 1.0 - smoothstep(maskRadius - soft, maskRadius + soft, length(d));
     return maskInvert > 0.5 ? 1.0 - m : m;
+}
+
+// Samples per side of each streak, cut where the weight has fallen to exp(-2), as in
+// blur_separable.frag.
+const int kTaps = 12;
+
+/// The average of a streak of `reach` around `uv`, weighted to its middle.
+vec4 streak(vec2 uv, vec2 reach)
+{
+    vec4 sum = texture(source, uv);
+    float total = 1.0;
+    for (int i = 1; i <= kTaps; ++i) {
+        float t = float(i) / float(kTaps);
+        float w = exp(-2.0 * t * t);
+        sum += (texture(source, uv + reach * t) + texture(source, uv - reach * t)) * w;
+        total += 2.0 * w;
+    }
+    return sum / total;
 }
 
 void main()
@@ -70,8 +96,17 @@ void main()
     vec2 dir = dist > 0.0001 ? fromCentre / dist : vec2(0.0);
     vec2 offset = dir * amount / texSize;
 
-    vec4 outer = texture(source, uv + offset);
-    vec4 inner = texture(source, uv - offset);
+    vec4 outer;
+    vec4 inner;
+    if (smear * amount < 0.5) {
+        outer = texture(source, uv + offset);
+        inner = texture(source, uv - offset);
+    } else {
+        vec2 reach = offset * smear;
+        outer = streak(uv + offset, reach);
+        centre = streak(uv, reach);
+        inner = streak(uv - offset, reach);
+    }
 
     // All three samples are premultiplied, so taking one channel from each is
     // taking colour*alpha from each -- which is what makes the fringe fade out

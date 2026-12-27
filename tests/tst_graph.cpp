@@ -1,6 +1,7 @@
 #include "DriveRunner.h"
 #include "NodeGraph.h"
 #include "NodePorts.h"
+#include "Wiggle.h"
 
 #include <QMetaProperty>
 #include <QSet>
@@ -78,6 +79,9 @@ private Q_SLOTS:
     void onlyThePictureCanBeDriven();
     void aLiveValueFollowsItsSettingUntilDriven();
     void aLiveValueIsNotAnEdit();
+    void aWiggleDependsOnTheTimeAlone();
+    void aWiggleIsSmoothAndStaysWithinItsAmount();
+    void aWiggleIsNotAnEdit();
 
     // ---- drives
     void aNewDriveMovesNothing();
@@ -1157,11 +1161,13 @@ void TestGraph::onlyThePictureCanBeDriven()
         return QSet<QString>(s.begin(), s.end());
     };
     QCOMPARE(of("background"),
-             (QSet<QString>{"layerOpacity", "posX", "posY", "sizeW", "sizeH", "layerRotation"}));
+             (QSet<QString>{"layerOpacity", "posX", "posY", "sizeW", "sizeH", "layerRotation",
+                            "wiggleX", "wiggleY", "wiggleRotation"}));
     QCOMPARE(of("transform"), (QSet<QString>{"offsetX", "offsetY", "scale", "scaleX", "scaleY",
-                                             "rotation", "pivotX", "pivotY"}));
+                                             "rotation", "pivotX", "pivotY", "wiggleX",
+                                             "wiggleY", "wiggleRotation"}));
     QCOMPARE(of("blur"), (QSet<QString>{"gaussianAmount", "chromaBlurAmount", "chromaSplitAmount",
-                                        "maskX", "maskY", "maskRadius", "maskSoftness"}));
+                                        "chromaSplitSmear", "maskX", "maskY", "maskRadius", "maskSoftness"}));
     // Audio nodes have decimal settings too. Driving those is what could make a loop.
     for (const char *type : {"audio", "separator", "merge", "output"})
         QVERIFY2(of(type).isEmpty(), type);
@@ -1207,6 +1213,72 @@ void TestGraph::aLiveValueIsNotAnEdit()
     t->clearDriven("scale");
     QCOMPARE(edits.count(), 0);
     QCOMPARE(driven.count(), 2);
+}
+
+// ------------------------------------------------------------------- wiggle
+
+void TestGraph::aWiggleDependsOnTheTimeAlone()
+{
+    // Preview and export run at different rates, and a seek lands anywhere. All three have to
+    // find the same picture at the same moment.
+    const std::unique_ptr<Node> made(NodeGraph::createNode(QStringLiteral("image")));
+    auto *node = qobject_cast<PlacedNode *>(made.get());
+    QVERIFY(node);
+    node->setProperty("wiggleSpeed", 1.3);
+    node->setProperty("wiggleSeed", 4);
+
+    for (int i = 0; i <= 60 * 7; ++i)
+        node->wiggleTo(i / 60.0);
+    const QVector3D at60 = node->wiggle();
+    for (int i = 0; i <= 24 * 7; ++i)
+        node->wiggleTo(i / 24.0);
+    QCOMPARE(node->wiggle(), at60);
+    node->wiggleTo(120.0);
+    QVERIFY(node->wiggle() != at60);
+    node->wiggleTo(7.0);
+    QCOMPARE(node->wiggle(), at60);
+
+    // The numbers themselves, because a finished project's picture is made of them.
+    const QVector3D pinned = wiggleAt(7.0, 1.3, 4);
+    QCOMPARE(at60, pinned);
+    QVERIFY(wiggleAt(7.0, 1.3, 5) != pinned);
+    QVERIFY(pinned.x() != pinned.y() && pinned.y() != pinned.z());
+}
+
+void TestGraph::aWiggleIsSmoothAndStaysWithinItsAmount()
+{
+    constexpr double step = 1.0 / 240.0;
+    double furthest = 0.0;
+    QVector3D before = wiggleAt(-step, 1.0, 0);
+    QVector3D speedBefore = (wiggleAt(0.0, 1.0, 0) - before) / float(step);
+    before = wiggleAt(0.0, 1.0, 0);
+    for (int i = 1; i < 240 * 60; ++i) {
+        const QVector3D now = wiggleAt(i * step, 1.0, 0);
+        const QVector3D speed = (now - before) / float(step);
+        for (int axis = 0; axis < 3; ++axis) {
+            furthest = std::max(furthest, double(std::abs(now[axis])));
+            // Neither the place nor the speed ever jumps.
+            QVERIFY(std::abs(speed[axis]) < 3.0f);
+            QVERIFY(std::abs(speed[axis] - speedBefore[axis]) < 0.05f);
+        }
+        before = now;
+        speedBefore = speed;
+    }
+    QVERIFY(furthest <= 1.0);
+    QVERIFY(furthest > 0.7); // or the amounts would promise more than they give
+}
+
+void TestGraph::aWiggleIsNotAnEdit()
+{
+    const std::unique_ptr<Node> made(NodeGraph::createNode(QStringLiteral("transform")));
+    auto *node = qobject_cast<PlacedNode *>(made.get());
+    QVERIFY(node);
+    QSignalSpy edits(node, &Node::changed);
+    QSignalSpy moves(node, &PlacedNode::wiggled);
+    node->wiggleTo(1.0);
+    node->wiggleTo(1.0); // paused
+    QCOMPARE(moves.count(), 1);
+    QCOMPARE(edits.count(), 0);
 }
 
 // ------------------------------------------------------------------- drives

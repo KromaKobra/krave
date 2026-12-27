@@ -73,6 +73,7 @@ qt_add_qml_module(krave_gui
         inspectors/TextInspector.qml
         inspectors/TextRow.qml
         inspectors/TransformInspector.qml
+        inspectors/WiggleSection.qml
         panels/AddNodeMenu.qml
         panels/CanvasStage.qml
         panels/ExportDialog.qml

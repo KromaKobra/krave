@@ -87,4 +87,6 @@ NodeInspector {
             from: -180; to: 180; step: 1; unit: "°"
         }
     }
+
+    WiggleSection { node: root.node }
 }

@@ -113,6 +113,8 @@ private:
     /// frame's volume.
     void applyResults(const QVector<AnalysisResult> &results);
     void advancePreviewDrives(double dt);
+    /// Moves every wiggle to where it is `seconds` into the track.
+    void wiggleTo(double seconds);
     void resetPreviewDrives();
     void tick();
 
@@ -131,6 +133,8 @@ private:
     bool m_inFlight = false;
     /// The frame in flight was asked for before a reset. There is never more than one.
     bool m_inFlightIsStale = false;
+    /// The moment in the track that the frame in flight is of.
+    double m_inFlightTime = 0.0;
     /// The music had not moved on when the frame in flight was asked for.
     bool m_inFlightIsPaused = false;
     /// Since a reset the music has not moved, so the links are still on their way.

@@ -75,6 +75,9 @@ SpectrumEngine::SpectrumEngine(QObject *parent)
         m_inFlight = false;
         applyResults(r);
         advancePreviewDrives(dt);
+        // The time the frame is of, not the time now, which is a little later: the bars and
+        // the motion then belong to the same moment, as they do in an export.
+        wiggleTo(m_inFlightTime);
         Q_EMIT frameApplied();
     });
     m_thread.start();
@@ -152,6 +155,17 @@ void SpectrumEngine::advancePreviewDrives(double dt)
         m_previewDrives.hold(*m_graph);
     else
         m_previewDrives.advance(*m_graph, dt);
+}
+
+void SpectrumEngine::wiggleTo(double seconds)
+{
+    if (!m_graph)
+        return;
+    const auto nodes = m_graph->nodes();
+    for (Node *node : nodes) {
+        if (auto *placed = qobject_cast<PlacedNode *>(node))
+            placed->wiggleTo(seconds);
+    }
 }
 
 void SpectrumEngine::resetExportState()
@@ -242,6 +256,7 @@ void SpectrumEngine::tick()
         m_settling = false;
     m_inFlightIsPaused = !moved && !m_settling;
     m_lastTime = time;
+    m_inFlightTime = time;
 
     m_inFlight = true;
     QMetaObject::invokeMethod(m_worker, "requestAnalysis", Qt::QueuedConnection,
@@ -255,6 +270,7 @@ void SpectrumEngine::renderFrameSync(double timeSeconds, double dt)
         return;
     applyResults(m_exportWorker.analyze(m_buffer, timeSeconds, dt, collectRequests()));
     m_exportDrives.advance(*m_graph, dt);
+    wiggleTo(timeSeconds);
 }
 
 } // namespace mv

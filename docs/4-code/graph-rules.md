@@ -88,7 +88,7 @@ In memory, an input is **one pointer**. `Node::m_inputs` is a `QVector<Node*>` s
 from the port table, and only `NodeGraph` may write it (`friend class NodeGraph`; QML
 cannot reach it at all).
 
-From `Node.h:151-158`:
+From `Node.h:157-164`:
 
 > "In memory an input is a SLOT, so 'one input, one source' is structurally impossible
 > to violate — there is nowhere to put a second source, the deletion cascade is one pass
@@ -170,7 +170,9 @@ takes no port, and it changes nothing about what is drawn over what.
 
 1. **The source is an `AudioSourceNode`.** Nothing else has a volume.
 2. **The target has that drivable setting** — `Node::drivableSettings()`, every decimal
-   property a non-audio type adds to `Node`. An audio node has none, by rule.
+   property a non-audio type adds to `Node`, except `wiggleSpeed`
+   (→ [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md)). An audio node has
+   none, by rule.
 
 **So a loop is impossible and there is no guard for one.** Every drive runs from an audio node
 to a node that is not one, and nothing runs back.

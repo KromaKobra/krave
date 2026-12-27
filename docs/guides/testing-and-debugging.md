@@ -19,15 +19,15 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 
 | Target | Links | Platform plugin | Cases |
 |---|---|---|---|
-| `tst_fft` | `krave_core` | none needed | 13 |
+| `tst_fft` | `krave_core` | none needed | 15 |
 | `tst_h264` | `krave_core` | none needed | 3 |
-| `tst_graph` | `krave_document` | `offscreen` | 54 |
+| `tst_graph` | `krave_document` | `offscreen` | 57 |
 | `tst_project` | `krave_document` | `offscreen` | 21 |
 | `tst_session` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 6 |
 | `tst_history` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 19 |
 | `tst_pictures` | `krave_engine` | `offscreen` | 18 |
-| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 10 |
-| `tst_ui` | `krave_gui` | `offscreen` | 87 |
+| `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 12 |
+| `tst_ui` | `krave_gui` | `offscreen` | 89 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
@@ -49,11 +49,11 @@ temporary folder, so it neither reads nor changes your own panel layout.
 
 ## The suite as an executable spec
 
-The 231 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 240 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
-### `tst_fft` — 13 cases
+### `tst_fft` — 15 cases
 
 | Test | Invariant |
 |---|---|
@@ -64,6 +64,7 @@ without opening the file.
 | `bufferPeaksTrackAmplitude` | the waveform envelope |
 | `analyzerFindsToneInRightBand` | band mapping |
 | **`analyzerSmoothingIsFrameRateIndependent`** | **preview/export parity** — 0.5 s of decay at 30 and 60 fps agree within 0.02 |
+| `weightedSmoothingIsFrameRateIndependent`, `weightedSmoothingHasNoCorners` | the same parity for bars with mass, and what makes them look it |
 | `analyzerDecaysToSilence` | envelopes fall to zero |
 | **`analyzerKeepsStateWhenParamsAreResent`** | `setParams` does not clear state every frame — also asserts the envelope is *still falling*, so two equally-broken runs cannot pass |
 | `windowLengthSetsResolutionContinuously` | zero-padding, not rounding |
@@ -77,7 +78,7 @@ Which encoder an MP4 export uses. The ffmpegs are shell scripts, one per kind of
 `usesTheEncoderThisFfmpegHas` (both, only `libopenh264`, neither), `qualityReachesTheEncoder`,
 `theRealFfmpegWritesAVideo` (skips where there is none).
 
-### `tst_graph` — 54 cases
+### `tst_graph` — 57 cases
 
 Port table: `portTableCoversEveryNodeType` (the **exact** ten-type set, spelled out so
 adding one is a deliberate edit), `portTableInvariantsHold`,
@@ -104,6 +105,9 @@ What a node stands for in it: `aNodeStandsForWhatFeedsIntoIt`, `aDrawingNodeStan
 
 Live values: `aLiveValueFollowsItsSettingUntilDriven`, `aLiveValueIsNotAnEdit`,
 `onlyThePictureCanBeDriven` (the **exact** settings, spelled out like the node types).
+
+Wiggle: `aWiggleDependsOnTheTimeAlone` (any frame rate, any order), `aWiggleIsSmoothAndStaysWithinItsAmount`,
+`aWiggleIsNotAnEdit`. → [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md)
 
 Drives: `audioSettingsCannotBeDriven`, `aSettingHasOneDrive`, `aNewDriveMovesNothing`,
 `deletingEitherEndRemovesTheDrive`, `renamingASourceKeepsItsDrives`, `drivesAreNotTopology`,
@@ -168,7 +172,7 @@ The pictures on the graph's cards, from a sheet of copies on.
   second compares two times on the same machine, so it does not depend on how fast that is.
 - `whatIsUnderThePointerFrontToBack`: a click on the canvas.
 
-### `tst_canvas` — 10 cases
+### `tst_canvas` — 12 cases
 
 `drawsEveryVisualNodeByItself` loads the canvas in a program with **no Quilt and no editor in
 it**. That is the test: a file in `gui/canvas/` that imports either cannot load there, though
@@ -185,7 +189,12 @@ loads itself, and must know when to stop), `aHiddenLayerCanStillBeCopied` and
 `aCopyHasTheWholePlacement` (what the editor takes textures of; both skip without a display), and
 `aDeletedNodeIsNotRead` (what a binding sees between the nodes going and the layers following).
 
-### `tst_ui` — 87 cases
+`aCurveStandsWhereTheBarsWould` holds the smooth outline of a spectrum to the place its bars would
+have: straight, hanging, both ways, arced either way, and as a ring. It draws the same levels as bars
+and as a curve and compares the pictures, so it skips without a display too.
+`aWiggleMovesLayersAndGroups` checks where a wiggle is added.
+
+### `tst_ui` — 89 cases
 
 | Test | Invariant |
 |---|---|

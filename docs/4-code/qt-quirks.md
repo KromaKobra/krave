@@ -141,7 +141,7 @@ code should be too.
 | **Selection is a ring or hairline, never a flood** | In the graph especially, because `accent` neighbours `portVisual` | the ring in `NodeCard.qml` |
 | **Window `Shortcut`s gated on `typing`** | So bare Space/Delete do not fire while a field has focus. Quilt's number field is **not** a text input until its first key, so that key needs a check of its own | `CommandShortcuts.qml` |
 | **`Canvas` + `requestPaint()` on discrete triggers only** | The waveform repaints on track change, never on playhead movement — progress is a **clip rectangle** over a second copy, so scrubbing costs no repaint | `TimelinePanel.qml:198-208` |
-| **Fallbacks never reach geometry as `NaN`** | `BarLayerView` splits `hasBands` from `barCount`: zero bands must draw **nothing**, not one bar filling the layer | `BarLayerView.qml:24-32` |
+| **Fallbacks never reach geometry as `NaN`** | `BarLayerView` splits `hasBands` from `barCount`: zero bands must draw **nothing**, not one bar filling the layer | `BarLayerView.qml:27-35` |
 
 ---
 
@@ -158,7 +158,7 @@ code should be too.
 
 ## Build gotcha
 
-**All 73 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
+**All 75 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
 `gui/canvas/CMakeLists.txt`. There is no glob.** Adding a file without listing it is the single easiest way to
 break this build, and the error is not obvious.
 
