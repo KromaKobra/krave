@@ -18,12 +18,15 @@ qt_add_qml_module(krave_canvas
         SpectrumCurve.qml
         BackgroundLayerView.qml
         TextLayerView.qml
+        LyricsLayerView.qml
+        LyricsBlur.qml
         ImageLayerView.qml
 )
 
 # Fragment shaders: the blend modes on LayerFrame's `group`, the blur node's effect
-# chain, and a spectrum drawn as one outline. Compiled to .qsb and placed alongside the QML in the module's
-# resource tree, so both can be referenced by qrc path.
+# chain, a spectrum drawn as one outline, and a line of lyrics with its glow and shadow.
+# Compiled to .qsb and placed alongside the QML in the module's resource tree, so both can be
+# referenced by qrc path.
 qt_add_shaders(krave_canvas "canvas_shaders"
     PREFIX "/qt/qml/krave/canvas"
     FILES
@@ -32,6 +35,9 @@ qt_add_shaders(krave_canvas "canvas_shaders"
         shaders/blur_separable.frag
         shaders/chroma_split.frag
         shaders/spectrum_curve.frag
+        shaders/lyrics.frag
+        shaders/lyrics_blur.frag
+        shaders/lyrics_focus.frag
 )
 
 target_link_libraries(krave_canvas PUBLIC Qt6::Quick)

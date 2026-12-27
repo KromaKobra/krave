@@ -92,6 +92,13 @@ const QVector<NodeTypeSpec> &table()
         text.visual = true;
         t.append(text);
 
+        NodeTypeSpec lyrics;
+        lyrics.typeId = QStringLiteral("lyrics");
+        lyrics.inputs = {visualIn()};
+        lyrics.hasOutput = true;
+        lyrics.visual = true;
+        t.append(lyrics);
+
         // A picture from disk. No visual input of its own: stacking one thing
         // over another is what Merge is for, and giving every visual type a
         // pass-through input is what made the graph a chain in the first place.

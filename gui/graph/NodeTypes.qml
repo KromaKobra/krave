@@ -50,6 +50,13 @@ QtObject {
             hint: qsTr("A title, artist name or any static caption")
         },
         {
+            typeId: "lyrics",
+            title: qsTr("Lyrics"),
+            label: qsTr("lyrics"),
+            icon: "lyrics",
+            hint: qsTr("The words of the song, each line while it is sung")
+        },
+        {
             typeId: "background",
             title: qsTr("Background"),
             label: qsTr("background"),
@@ -111,6 +118,12 @@ QtObject {
         arc: qsTr("Arc"),
         reactiveBrightness: qsTr("Reactive brightness"),
         fontScale: qsTr("Font size"),
+        letterSpacing: qsTr("Letter spacing"),
+        glowSize: qsTr("Glow size"),
+        glowStrength: qsTr("Glow strength"),
+        shadowSize: qsTr("Shadow size"),
+        shadowX: qsTr("Shadow X"),
+        shadowY: qsTr("Shadow Y"),
         cropX: qsTr("Left"),
         cropY: qsTr("Top"),
         cropW: qsTr("Width"),

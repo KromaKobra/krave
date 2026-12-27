@@ -52,7 +52,7 @@ Wherever the property is consumed:
   `everyDrivableSettingMovesThePicture` draws the new setting on a display; if something has to
   be switched on before it shows, switch it on there.
 - A **separator** property also needs a line in `SeparatorNode::analysisParams()`
-  (`Node.cpp:294-342`) mapping it into `SpectrumParams`, and then real use in
+  (`Node.cpp:306-354`) mapping it into `SpectrumParams`, and then real use in
   `SpectrumAnalyzer`.
 
 > If you add a field to `SpectrumParams` that affects the **band layout** or the buffer
@@ -94,7 +94,7 @@ one-line `info`; only genuinely subtle ones get the long `details`.
 **You cannot forget this step quietly.** `tst_ui::everyPropertyHasARow` fails, naming the
 property.
 
-> `linearFloor`, `growUpward` and `fontFamily` are the exceptions: real, serialized,
+> `linearFloor` and `growUpward` are the exceptions: real, serialized,
 > renderer-read properties with **no interface at all**, settable only by hand-editing a
 > `.krv`. The test lists them by name in `withoutARow`.
 

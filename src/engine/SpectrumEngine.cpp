@@ -82,7 +82,7 @@ SpectrumEngine::SpectrumEngine(QObject *parent)
         advancePreviewDrives(dt);
         // The time the frame is of, not the time now, which is a little later: the bars and
         // the motion then belong to the same moment, as they do in an export.
-        wiggleTo(m_inFlightTime);
+        moveTo(m_inFlightTime, m_inFlightSpeed);
         Q_EMIT frameApplied();
     });
     m_thread.start();
@@ -103,18 +103,20 @@ void SpectrumEngine::setGraph(NodeGraph *graph)
     m_graph = graph;
 }
 
-void SpectrumEngine::setBuffer(const AudioBuffer &buffer)
+void SpectrumEngine::setBuffer(const AudioBuffer &buffer, double speed)
 {
     m_buffer = buffer;
+    m_speed = speed;
     QMetaObject::invokeMethod(m_worker, "setBuffer", Qt::QueuedConnection,
                               Q_ARG(mv::AudioBuffer, buffer));
     m_exportWorker.setBuffer(buffer);
     resetPreviewDrives();
 }
 
-void SpectrumEngine::replaceBuffer(const AudioBuffer &buffer)
+void SpectrumEngine::replaceBuffer(const AudioBuffer &buffer, double speed)
 {
     m_buffer = buffer;
+    m_speed = speed;
     QMetaObject::invokeMethod(m_worker, "replaceBuffer", Qt::QueuedConnection,
                               Q_ARG(mv::AudioBuffer, buffer));
     m_exportWorker.setBuffer(buffer);
@@ -174,7 +176,7 @@ void SpectrumEngine::advancePreviewDrives(double dt)
         m_previewDrives.advance(*m_graph, dt);
 }
 
-void SpectrumEngine::wiggleTo(double seconds)
+void SpectrumEngine::moveTo(double seconds, double speed)
 {
     if (!m_graph)
         return;
@@ -182,6 +184,8 @@ void SpectrumEngine::wiggleTo(double seconds)
     for (Node *node : nodes) {
         if (auto *placed = qobject_cast<PlacedNode *>(node))
             placed->wiggleTo(seconds);
+        if (auto *lyrics = qobject_cast<LyricsNode *>(node))
+            lyrics->showAt(seconds, speed);
     }
 }
 
@@ -274,6 +278,7 @@ void SpectrumEngine::tick()
     m_inFlightIsPaused = !moved && !m_settling;
     m_lastTime = time;
     m_inFlightTime = time;
+    m_inFlightSpeed = m_speed;
 
     m_inFlight = true;
     QMetaObject::invokeMethod(m_worker, "requestAnalysis", Qt::QueuedConnection,
@@ -287,7 +292,7 @@ void SpectrumEngine::renderFrameSync(double timeSeconds, double dt)
         return;
     applyResults(m_exportWorker.analyze(m_buffer, timeSeconds, dt, collectRequests()));
     m_exportDrives.advance(*m_graph, dt);
-    wiggleTo(timeSeconds);
+    moveTo(timeSeconds, m_speed);
 }
 
 } // namespace mv

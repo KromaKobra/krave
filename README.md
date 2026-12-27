@@ -38,7 +38,7 @@ matches what you are doing.
 | Work on a subsystem | [3 · Components](docs/3-components/) |
 | Look up an exact value | [4 · Code](docs/4-code/) |
 | Add a node type | [guides/add-a-node-type](docs/guides/add-a-node-type.md) |
-| Know *why* something is so | [decisions/](docs/decisions/README.md) — 31 ADRs |
+| Know *why* something is so | [decisions/](docs/decisions/README.md) — 32 ADRs |
 | Avoid the traps | [4 · qt-quirks](docs/4-code/qt-quirks.md) |
 
 ## Requirements
@@ -132,6 +132,12 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
   drifts like a hand-held camera. It goes by the time in the track, so the export moves as the
   preview did. Link its amount to a separator to be thrown about by the hits.
   `examples/kaylec-vis3.krv` does, along with smeared chromatic separation.
+- **Lyrics** shows the words of the song in time with it. Import an `.lrc` file, or paste one, and
+  each line fades in as it is sung; the words keep to the music when the remix changes its speed. A
+  line can also come on word by word or letter by letter, rise, fall, zoom, turn or come into focus;
+  a row of styles sets the common ones in one click. `examples/lyric-strip.krv` is one to start from.
+- Text and lyrics can be in **any font on your computer**. Type in the list to search it. A project
+  holds the name of the font, so another computer needs that font too.
 - A spectrum can be **drawn as** bars, one smooth curve, or fluid: round bars that flow up out of a
   ground which swells with them. **Peak focus**, on a separator, keeps notes standing as separate
   towers when the bass would lift everything into one block.

@@ -58,7 +58,7 @@ AudioEngine::importFile(url)                                       [GUI]
   → AudioEngine::onDecoded: keep it as the original, ask for the remix
   → RemixRenderer: Remixer::render, computePeaks(2000)             [pool thread]
   → AudioEngine::onRendered: that is the track now, rebuildSink()          [GUI]
-  → SpectrumEngine::setBuffer(...)                        [GUI → worker, queued]
+  → SpectrumEngine::setBuffer(buffer, speed)                        [GUI → worker, queued]
 ```
 
 With nothing changed about the sound, the remix *is* the original, and costs nothing. From a
@@ -149,7 +149,7 @@ sequenceDiagram
     SE->>N: applyResults → source->applyFrame(frame)
     SE->>N: fan out to each SpectrumNode via its audio input
     SE->>N: DriveRunner::advance → target->setLive(setting, value)
-    SE->>N: PlacedNode::wiggleTo(the frame's time in the track)
+    SE->>N: PlacedNode::wiggleTo(the frame's time in the track)<br/>LyricsNode::showAt(that time, the speed of that sound)
     N->>Q: bandsChanged, live → bindings re-evaluate
 ```
 

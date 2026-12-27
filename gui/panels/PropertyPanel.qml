@@ -28,6 +28,7 @@ Item {
         spectrum: "SpectrumInspector",
         separator: "SeparatorInspector",
         text: "TextInspector",
+        lyrics: "LyricsInspector",
         background: "BackgroundInspector",
         image: "ImageInspector",
         transform: "TransformInspector",

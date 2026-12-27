@@ -140,6 +140,7 @@ void TestGraph::portTableCoversEveryNodeType()
         QStringLiteral("spectrum"),  QStringLiteral("text"),
         QStringLiteral("image"),     QStringLiteral("merge"),
         QStringLiteral("transform"), QStringLiteral("blur"),
+        QStringLiteral("lyrics"),
     };
     QCOMPARE(seen, expected);
 
@@ -1168,6 +1169,10 @@ void TestGraph::onlyThePictureCanBeDriven()
                                              "wiggleY", "wiggleRotation"}));
     QCOMPARE(of("blur"), (QSet<QString>{"gaussianAmount", "chromaBlurAmount", "chromaSplitAmount",
                                         "chromaSplitSmear", "maskX", "maskY", "maskRadius", "maskSoftness"}));
+    // How the words look, and nothing of when or how they come on: see Node::canBeDriven().
+    QCOMPARE(of("lyrics"), of("background") + (QSet<QString>{"fontScale", "letterSpacing", "glowSize",
+                                                              "glowStrength", "shadowSize",
+                                                              "shadowX", "shadowY"}));
     // Audio nodes have decimal settings too. Driving those is what could make a loop.
     for (const char *type : {"audio", "separator", "merge", "output"})
         QVERIFY2(of(type).isEmpty(), type);

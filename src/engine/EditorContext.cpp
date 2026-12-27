@@ -16,9 +16,9 @@ EditorContext::EditorContext()
 
     // A new remix is the same music, and the bars carry on. A new track is not.
     QObject::connect(&audioEngine, &AudioEngine::soundChanged, &spectrumEngine,
-                     [this] { spectrumEngine.replaceBuffer(audioEngine.buffer()); });
+                     [this] { spectrumEngine.replaceBuffer(audioEngine.buffer(), audioEngine.speed()); });
     QObject::connect(&audioEngine, &AudioEngine::trackChanged, &spectrumEngine,
-                     [this] { spectrumEngine.setBuffer(audioEngine.buffer()); });
+                     [this] { spectrumEngine.setBuffer(audioEngine.buffer(), audioEngine.speed()); });
 
     // What is done to the track is set on the Audio node. graphChanged comes for every edit
     // there is, a load and an undo included; the engine sees for itself when nothing changed
@@ -52,6 +52,7 @@ void EditorContext::install(QQmlEngine &engine, const QString &notice)
     ctx->setContextProperty(QStringLiteral("elementPictures"), &elementPictures);
     engine.addImageProvider(QStringLiteral("elements"), elementPictures.makeProvider());
     ctx->setContextProperty(QStringLiteral("exportController"), &exportController);
+    ctx->setContextProperty(QStringLiteral("systemFonts"), &systemFonts);
     ctx->setContextProperty(QStringLiteral("ffmpegAvailable"), ffmpeg::isAvailable());
     ctx->setContextProperty(QStringLiteral("ffmpegPath"), ffmpeg::ffmpegPath());
     ctx->setContextProperty(QStringLiteral("sessionWarning"), notice);

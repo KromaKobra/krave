@@ -71,6 +71,7 @@ Item {
                 case "spectrum": return barsComponent
                 case "background": return backgroundComponent
                 case "text": return textComponent
+                case "lyrics": return lyricsComponent
                 case "image": return imageComponent
                 // Only visual nodes reach a RenderList at all, so there is
                 // nothing here for audio, separator, merge, transform, blur or
@@ -100,6 +101,11 @@ Item {
     Component {
         id: textComponent
         TextLayerView {}
+    }
+
+    Component {
+        id: lyricsComponent
+        LyricsLayerView {}
     }
 
     Component {

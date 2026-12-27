@@ -31,6 +31,7 @@ LayerInspector {
         title: qsTr("Type")
         key: "text.type"
 
+        FontRows { node: root.node }
         NumberRow {
             node: root.node; name: "fontScale"
             label: qsTr("Font size")
@@ -47,11 +48,6 @@ LayerInspector {
                 { text: qsTr("Centre"), value: "center" },
                 { text: qsTr("Right"), value: "right" }
             ]
-        }
-        CheckRow {
-            node: root.node; name: "bold"
-            label: qsTr("Bold")
-            info: qsTr("Draws the text in the font's bold weight.")
         }
         ColorRow {
             node: root.node; name: "color"

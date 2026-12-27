@@ -10,6 +10,7 @@ add_library(krave_document STATIC
     Drive.h            Drive.cpp
     DriveRunner.h      DriveRunner.cpp
     History.h          History.cpp
+    Lyrics.h           Lyrics.cpp
     Node.h             Node.cpp
     NodeGraph.h        NodeGraph.cpp
     NodePorts.h        NodePorts.cpp

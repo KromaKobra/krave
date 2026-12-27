@@ -37,9 +37,11 @@ qt_add_qml_module(krave_gui
         Main.qml
         ${gui_singletons}
         controls/AppDialog.qml
+        controls/LyricsStyles.qml
         controls/NoteDialog.qml
         controls/NoticeBar.qml
         controls/RemixStyles.qml
+        controls/StyleButtons.qml
         controls/Tag.qml
         controls/VolumeRange.qml
         controls/WaveformStrip.qml
@@ -62,16 +64,22 @@ qt_add_qml_module(krave_gui
         inspectors/ComboRow.qml
         inspectors/DriveRows.qml
         inspectors/EditRow.qml
+        inspectors/FontRows.qml
         inspectors/ImageInspector.qml
         inspectors/InspectorNote.qml
         inspectors/LayerInspector.qml
+        inspectors/LayerSection.qml
+        inspectors/LyricsInspector.qml
+        inspectors/LyricsMotionSection.qml
         inspectors/NodeInspector.qml
         inspectors/NodeRow.qml
         inspectors/NumberRow.qml
+        inspectors/PlacementSection.qml
         inspectors/SeparatorInspector.qml
         inspectors/SourceMenu.qml
         inspectors/SpectrumInspector.qml
         inspectors/SwitchRow.qml
+        inspectors/TextAreaRow.qml
         inspectors/TextInspector.qml
         inspectors/TextRow.qml
         inspectors/TransformInspector.qml

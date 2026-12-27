@@ -43,6 +43,12 @@ target_link_libraries(tst_history PRIVATE krave_document Qt6::Test)
 set_target_properties(tst_history PROPERTIES WIN32_EXECUTABLE FALSE)
 add_test(NAME tst_history COMMAND tst_history)
 
+# Lyrics: reading a file, and which line is where at which moment.
+qt_add_executable(tst_lyrics tst_lyrics.cpp)
+target_link_libraries(tst_lyrics PRIVATE krave_document Qt6::Test)
+set_target_properties(tst_lyrics PROPERTIES WIN32_EXECUTABLE FALSE)
+add_test(NAME tst_lyrics COMMAND tst_lyrics)
+
 # What the editor reopens on launch. Qt Core only, so unlike the two above this
 # one needs no platform plugin.
 qt_add_executable(tst_session tst_session.cpp)

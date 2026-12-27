@@ -115,6 +115,8 @@ Node *NodeGraph::createNode(const QString &typeId, int nodeId, QObject *parent)
         node = new BackgroundNode(parent);
     else if (typeId == QLatin1String("text"))
         node = new TextNode(parent);
+    else if (typeId == QLatin1String("lyrics"))
+        node = new LyricsNode(parent);
     else if (typeId == QLatin1String("image"))
         node = new ImageNode(parent);
     else if (typeId == QLatin1String("merge"))

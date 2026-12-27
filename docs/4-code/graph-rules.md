@@ -17,7 +17,7 @@ it, and all of them must run headless in the tests with no QML engine anywhere.
 
 ### The grid
 
-`NodePorts.cpp:49-131`. Input ports are listed **in index order, and index order is
+`NodePorts.cpp:49-138`. Input ports are listed **in index order, and index order is
 meaningful** — see [compositing order](#port-index-is-compositing-order) below.
 
 | Type | Inputs (index → name · kind · accepts · required · stacked) | Output | essential | visual |
@@ -28,6 +28,7 @@ meaningful** — see [compositing order](#port-index-is-compositing-order) below
 | `background` | *(none)* | Visual | no | **yes** |
 | `spectrum` | 0 → `visual` · Visual · {Visual} · optional · stacked<br>1 → `audio` · Audio · {Audio} · **required** · *not* stacked | Visual | no | **yes** |
 | `text` | 0 → `visual` · Visual · {Visual} · optional · stacked | Visual | no | **yes** |
+| `lyrics` | 0 → `visual` · Visual · {Visual} · optional · stacked | Visual | no | **yes** |
 | `image` | *(none)* | Visual | no | **yes** |
 | `merge` | 0 → `background` · Visual · {Visual} · optional · stacked<br>1 → `foreground` · Visual · {Visual} · optional · stacked | Visual | no | no |
 | `transform` | 0 → `visual` · Visual · {Visual} · optional · stacked | Visual | no | no |
@@ -88,7 +89,7 @@ In memory, an input is **one pointer**. `Node::m_inputs` is a `QVector<Node*>` s
 from the port table, and only `NodeGraph` may write it (`friend class NodeGraph`; QML
 cannot reach it at all).
 
-From `Node.h:158-165`:
+From `Node.h:165-172`:
 
 > "In memory an input is a SLOT, so 'one input, one source' is structurally impossible
 > to violate — there is nowhere to put a second source, the deletion cascade is one pass
@@ -105,7 +106,7 @@ called from the base constructor.
 
 ## `canLink` — the six checks, in order
 
-`NodeGraph.cpp:255-284`. QML runs this for the hover preview *and* `link()` re-runs it
+`NodeGraph.cpp:257-286`. QML runs this for the hover preview *and* `link()` re-runs it
 on drop, so the two can never disagree.
 
 1. **Self-link** — `fromId == toId` → false.
@@ -140,7 +141,7 @@ is guarded in three separate places because each is reachable without the others
 
 | Guard | Where | Protects against |
 |---|---|---|
-| `reachesUpstream` | `NodeGraph.cpp:238-253`, used by `canLink` | Building a cycle through the editor |
+| `reachesUpstream` | `NodeGraph.cpp:240-255`, used by `canLink` | Building a cycle through the editor |
 | `onPath` path-set | `RenderList::flatten` | A **hand-edited or corrupt file**, which never goes through `canLink`. Unguarded recursion on A→B→A is a hard crash, not a bad picture |
 | `seen` set | `AudioSourceNode::audioRoot` | A separator loop — "an unguarded walk over A→B→A never returns" |
 
@@ -170,9 +171,11 @@ takes no port, and it changes nothing about what is drawn over what.
 
 1. **The source is an `AudioSourceNode`.** Nothing else has a volume.
 2. **The target has that drivable setting** — `Node::drivableSettings()`, every decimal
-   property a non-audio type adds to `Node`, except `wiggleSpeed`
-   (→ [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md)). An audio node has
-   none, by rule.
+   property a non-audio type adds to `Node`, less those its `canBeDriven` turns down: `wiggleSpeed`
+   (→ [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md)) and, of lyrics, the times
+   and everything about coming on and going off
+   (→ [ADR-0032](../decisions/0032-a-line-of-lyrics-is-a-function-of-the-track.md)). An audio node
+   has none, by rule.
 
 **So a loop is impossible and there is no guard for one.** Every drive runs from an audio node
 to a node that is not one, and nothing runs back.
@@ -189,7 +192,7 @@ to a node that is not one, and nothing runs back.
 
 ## The deletion cascade
 
-`NodeGraph.cpp:189-236`, in order. Steps 3 to 6 are `takeNode`, which undo shares:
+`NodeGraph.cpp:191-238`, in order. Steps 3 to 6 are `takeNode`, which undo shares:
 
 1. `canRemove` gate — the node exists **and** is not `essential`.
 2. **Drop its drives**, from either end, while both nodes are still there to be told.
@@ -303,7 +306,7 @@ behaviour; there is no code on the class.
 
 ## Loading: defensive at every level
 
-`resetNodes` (`NodeGraph.cpp:616-701`) takes ownership of parsed nodes and resolves
+`resetNodes` (`NodeGraph.cpp:618-703`) takes ownership of parsed nodes and resolves
 edges. Its policy is that **a slightly wrong file should open and be fixable rather than
 refuse**:
 

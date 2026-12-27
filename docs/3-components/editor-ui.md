@@ -91,11 +91,23 @@ property that is not there.
 | `NodeInspector` | the name | output, merge as it is; audio, separator, transform, blur extend it |
 | `LayerInspector` | visibility, opacity, blend mode, placement | spectrum, text, background, image |
 
+`LyricsInspector` is a `NodeInspector` with the sections of a `LayerInspector` at its end. Without words
+the node draws nothing, so the words come first.
+
 A type with no file of its own gets `LayerInspector` if it has a `posX` and `NodeInspector`
 if not, so a new node is editable before anyone writes an inspector for it.
 
 > That check is **duck-typed**. Give a non-visual node a `posX` and it grows a placement
 > section it cannot use.
+
+### Fonts
+
+`systemFonts` (`src/engine/SystemFonts.*`) says which families are installed, which weights each has, and
+what is drawn for one that is not there. `FontRows` shows them. Each name in the list is in its own font,
+which Quilt 1.2.0's `ComboBox` does with an option's `font`; an older one leaves that out and shows the
+names alike. A family that cannot write its own name, such as one of symbols, has no `font`.
+
+### Placement without a layer
 
 `TransformInspector` and `BlurInspector` carry their **own** placement rows, since those
 nodes are not `VisualNode`s. Merge has only a name — its compositing *is* its port order.

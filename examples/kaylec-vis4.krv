@@ -242,9 +242,17 @@
         {
             "id": 2,
             "props": {
+                "eqBass": 3,
+                "eqHighMids": 0,
+                "eqLowMids": 0,
+                "eqMids": 0,
+                "eqTreble": 0,
                 "graphX": 1048,
                 "graphY": 40,
-                "name": "Audio"
+                "keepPitch": false,
+                "name": "Audio",
+                "pitch": 0,
+                "speed": 1.1
             },
             "type": "audio"
         },

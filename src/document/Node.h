@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Lyrics.h"
 #include "NodePorts.h"
 
 #include <RemixSettings.h>
@@ -13,6 +14,8 @@
 #include <QQmlPropertyMap>
 #include <QString>
 #include <QStringList>
+#include <QUrl>
+#include <QVariantList>
 #include <QVector>
 #include <QVector3D>
 
@@ -125,10 +128,7 @@ public:
     /// frame would keep clearing its smoothing. With sources never being targets,
     /// drives cannot form a loop at all.
     ///
-    /// And without `wiggleSpeed`. How far a wiggle has got is its speed times the time, so
-    /// two minutes in, a small change of speed is a jump to somewhere else altogether.
-    /// Adding it up frame by frame would not jump, but then a moment's picture would depend
-    /// on how the playhead got there.
+    /// And without whatever canBeDriven() turns down.
     QStringList drivableSettings() const;
 
     // The graph calls these for its drives; nothing else should.
@@ -150,6 +150,13 @@ Q_SIGNALS:
     void drivenChanged();
 
 protected:
+    /// May a Drive move this decimal setting? Yes, but for the few that the time in the track is
+    /// reckoned with, like a speed. What such a setting does depends on all the time before, so
+    /// a small change of it two minutes in is a jump to somewhere else. Adding it up frame by
+    /// frame would not jump, but then a moment's picture would depend on how the playhead got
+    /// there.
+    virtual bool canBeDriven(const QString &setting) const;
+
     QString m_name;
     qreal m_graphX = 0.0;
     qreal m_graphY = 0.0;
@@ -215,6 +222,10 @@ public:
 Q_SIGNALS:
     /// Apart from `changed`, because this is not an edit.
     void wiggled();
+
+protected:
+    /// Not `wiggleSpeed`: how far a wiggle has got is that times the time.
+    bool canBeDriven(const QString &setting) const override;
 
 private:
     qreal m_wiggleX = 0.0;
@@ -642,10 +653,18 @@ class TextNode : public VisualNode
     Q_OBJECT
 
     Q_PROPERTY(QString text MEMBER m_text NOTIFY changed)
+    /// By name, and so only as good as the fonts of the computer it is opened on. Empty is
+    /// whatever font the desktop uses.
     Q_PROPERTY(QString fontFamily MEMBER m_fontFamily NOTIFY changed)
+    /// 100 to 900; 400 is regular and 700 is bold. One the font does not have is drawn in the
+    /// nearest it has.
+    Q_PROPERTY(int fontWeight MEMBER m_fontWeight NOTIFY changed)
+    Q_PROPERTY(bool italic MEMBER m_italic NOTIFY changed)
+    /// What a project had before there were weights. Still here so that one is read as it was
+    /// meant, and not saved, because fontWeight says it.
+    Q_PROPERTY(bool bold READ bold WRITE setBold NOTIFY changed STORED false)
     /// Point size as a fraction of canvas height, so text scales with resolution.
     Q_PROPERTY(qreal fontScale MEMBER m_fontScale NOTIFY changed)
-    Q_PROPERTY(bool bold MEMBER m_bold NOTIFY changed)
     Q_PROPERTY(QColor color MEMBER m_color NOTIFY changed)
     /// "left", "center" or "right"
     Q_PROPERTY(QString alignment MEMBER m_alignment NOTIFY changed)
@@ -654,13 +673,227 @@ public:
     explicit TextNode(QObject *parent = nullptr);
     QString typeId() const override { return QStringLiteral("text"); }
 
+    bool bold() const { return m_fontWeight >= 600; }
+    void setBold(bool bold);
+
 private:
     QString m_text = QStringLiteral("Track title");
-    QString m_fontFamily = QStringLiteral("Segoe UI");
+    QString m_fontFamily;
+    int m_fontWeight = 700;
+    bool m_italic = false;
     qreal m_fontScale = 0.06;
-    bool m_bold = true;
     QColor m_color = QColor(QStringLiteral("#ffffff"));
     QString m_alignment = QStringLiteral("center");
+};
+
+/// The words of the song, each line while it is sung.
+///
+/// The words are the text of an .lrc file, held in the project itself: it opens on a computer
+/// that does not have the file, and a mistake in the words can be put right here and undone.
+///
+/// WHAT IS ON SCREEN IS A FUNCTION OF THE TIME IN THE TRACK, as a wiggle is, and for the same
+/// reason: the preview, a jump along the timeline and an export have to agree. showAt() works it
+/// out from nothing but the time, the settings and the speed, and keeps nothing from the frame
+/// before. A QML animation would go by the clock on the wall instead.
+///
+/// TIMES IN THE FILE BELONG TO THE SONG, and a remix that is a quarter faster gets to each of
+/// them a quarter sooner. So do the delay and the longest line. The gap and the times of coming
+/// on and going off belong to the picture, and a fade of 0.2 s takes that at any speed.
+///
+/// `line`, `pieces`, `leaving` and `amounts` are what to draw this frame. Where on the canvas
+/// each piece belongs is worked out there, by whoever draws them.
+class LyricsNode : public VisualNode
+{
+    Q_OBJECT
+
+    // --- Words --------------------------------------------------------------
+    /// As in the file, times and all.
+    Q_PROPERTY(QString lyrics MEMBER m_lyrics NOTIFY changed)
+    /// Seconds of the song. Above 0 the words come later, for a file made for another edit.
+    Q_PROPERTY(qreal delay MEMBER m_delay NOTIFY changed)
+    /// How long a line stays when neither the file nor the next line says, in seconds of the song.
+    Q_PROPERTY(qreal longestLine MEMBER m_longestLine NOTIFY changed)
+    /// How long before the next line this one is gone, in seconds of the video.
+    Q_PROPERTY(qreal lineGap MEMBER m_lineGap NOTIFY changed)
+
+    // --- Type ---------------------------------------------------------------
+    // The font as on TextNode, which explains each.
+    Q_PROPERTY(QString fontFamily MEMBER m_fontFamily NOTIFY changed)
+    Q_PROPERTY(int fontWeight MEMBER m_fontWeight NOTIFY changed)
+    Q_PROPERTY(bool italic MEMBER m_italic NOTIFY changed)
+    Q_PROPERTY(qreal fontScale MEMBER m_fontScale NOTIFY changed)
+    /// Between the letters, as a fraction of the font size.
+    Q_PROPERTY(qreal letterSpacing MEMBER m_letterSpacing NOTIFY changed)
+    /// "asWritten", "upper" or "lower"
+    Q_PROPERTY(QString capitals MEMBER m_capitals NOTIFY changed)
+    /// What becomes of a line that is wider than the box: "shrink", or "wrap" to another row.
+    Q_PROPERTY(QString tooLong MEMBER m_tooLong NOTIFY changed)
+    /// "left", "center" or "right"
+    Q_PROPERTY(QString alignment MEMBER m_alignment NOTIFY changed)
+    Q_PROPERTY(QColor color MEMBER m_color NOTIFY changed)
+
+    // --- Glow and shadow ----------------------------------------------------
+    // Sizes and distances are fractions of the canvas's height, as a blur's are, and both ways:
+    // a shadow with the same X as Y falls at 45 degrees on any canvas.
+    Q_PROPERTY(bool glowEnabled MEMBER m_glowEnabled NOTIFY changed)
+    Q_PROPERTY(QColor glowColor MEMBER m_glowColor NOTIFY changed)
+    Q_PROPERTY(qreal glowSize MEMBER m_glowSize NOTIFY changed)
+    /// How many times as strong as the blurred letters it is made of. Above 1 it is solid close to
+    /// the letters.
+    Q_PROPERTY(qreal glowStrength MEMBER m_glowStrength NOTIFY changed)
+    Q_PROPERTY(bool shadowEnabled MEMBER m_shadowEnabled NOTIFY changed)
+    Q_PROPERTY(QColor shadowColor MEMBER m_shadowColor NOTIFY changed)
+    Q_PROPERTY(qreal shadowSize MEMBER m_shadowSize NOTIFY changed)
+    Q_PROPERTY(qreal shadowX MEMBER m_shadowX NOTIFY changed)
+    Q_PROPERTY(qreal shadowY MEMBER m_shadowY NOTIFY changed)
+
+    // --- Coming on and going off ---------------------------------------------
+    // The same settings twice. All of them add up, so a line can rise, fade and sharpen at once,
+    // and each says where a piece comes from or where it goes to. Its place is the line's own.
+
+    /// Seconds, of the whole line. One too short for both has them both in proportion.
+    Q_PROPERTY(qreal inTime MEMBER m_inTime NOTIFY changed)
+    /// "line", "words" or "letters": what moves by itself.
+    Q_PROPERTY(QString inPieces MEMBER m_inPieces NOTIFY changed)
+    /// Of a piece with the next: 0 has one after another, 1 all at once.
+    Q_PROPERTY(qreal inOverlap MEMBER m_inOverlap NOTIFY changed)
+    /// "forward", "backward", "middle" or "random"
+    Q_PROPERTY(QString inOrder MEMBER m_inOrder NOTIFY changed)
+    Q_PROPERTY(bool inFade MEMBER m_inFade NOTIFY changed)
+    /// Fractions of the canvas, X of its width and Y of its height.
+    Q_PROPERTY(qreal inSlideX MEMBER m_inSlideX NOTIFY changed)
+    Q_PROPERTY(qreal inSlideY MEMBER m_inSlideY NOTIFY changed)
+    Q_PROPERTY(qreal inZoom MEMBER m_inZoom NOTIFY changed)
+    /// Degrees.
+    Q_PROPERTY(qreal inTurn MEMBER m_inTurn NOTIFY changed)
+    /// How far out of focus, as a fraction of canvas height.
+    Q_PROPERTY(qreal inBlur MEMBER m_inBlur NOTIFY changed)
+    /// "even", "soft" or "overshoot"
+    Q_PROPERTY(QString inMovement MEMBER m_inMovement NOTIFY changed)
+
+    Q_PROPERTY(qreal outTime MEMBER m_outTime NOTIFY changed)
+    Q_PROPERTY(QString outPieces MEMBER m_outPieces NOTIFY changed)
+    Q_PROPERTY(qreal outOverlap MEMBER m_outOverlap NOTIFY changed)
+    Q_PROPERTY(QString outOrder MEMBER m_outOrder NOTIFY changed)
+    Q_PROPERTY(bool outFade MEMBER m_outFade NOTIFY changed)
+    Q_PROPERTY(qreal outSlideX MEMBER m_outSlideX NOTIFY changed)
+    Q_PROPERTY(qreal outSlideY MEMBER m_outSlideY NOTIFY changed)
+    Q_PROPERTY(qreal outZoom MEMBER m_outZoom NOTIFY changed)
+    Q_PROPERTY(qreal outTurn MEMBER m_outTurn NOTIFY changed)
+    Q_PROPERTY(qreal outBlur MEMBER m_outBlur NOTIFY changed)
+    Q_PROPERTY(QString outMovement MEMBER m_outMovement NOTIFY changed)
+
+    // --- What was read ------------------------------------------------------
+    Q_PROPERTY(int lineCount READ lineCount NOTIFY changed)
+    /// Texts without a time, which are never shown.
+    Q_PROPERTY(int untimedLines READ untimedLines NOTIFY changed)
+    /// Where the words start and end, in seconds of the song and without the delay.
+    Q_PROPERTY(qreal firstTime READ firstTime NOTIFY changed)
+    Q_PROPERTY(qreal lastTime READ lastTime NOTIFY changed)
+
+    // --- This frame ---------------------------------------------------------
+    /// The line that is on, or "" between lines.
+    Q_PROPERTY(QString line READ line NOTIFY lineChanged)
+    /// What it is drawn as: [{ text, at }], with the place in `line` that each begins at.
+    Q_PROPERTY(QVariantList pieces READ pieces NOTIFY lineChanged)
+    /// Is it going off, rather than coming on or just there?
+    Q_PROPERTY(bool leaving READ isLeaving NOTIFY moved)
+    /// How far on each piece is: 0 is away, 1 is in its place, and Overshoot goes past that.
+    Q_PROPERTY(QList<qreal> amounts READ amounts NOTIFY moved)
+
+public:
+    explicit LyricsNode(QObject *parent = nullptr);
+    QString typeId() const override { return QStringLiteral("lyrics"); }
+
+    /// Reads a file into `lyrics`. Says what is wrong if that fails, and leaves the words there
+    /// are as they were.
+    Q_INVOKABLE QString readFile(const QUrl &file);
+
+    int lineCount() const { return int(read().lines.size()); }
+    int untimedLines() const { return read().untimed; }
+    qreal firstTime() const;
+    qreal lastTime() const;
+
+    QString line() const { return m_line; }
+    const QVariantList &pieces() const { return m_pieces; }
+    bool isLeaving() const { return m_leaving; }
+    const QList<qreal> &amounts() const { return m_amounts; }
+
+    /// Moves on to `seconds` into the track as it is heard, which is `speed` times as fast as
+    /// the song. Once a frame.
+    void showAt(double seconds, double speed);
+
+Q_SIGNALS:
+    // Apart from `changed`, because neither is an edit.
+    void lineChanged();
+    void moved();
+
+protected:
+    /// Not the times, and nothing about coming on and going off. The latter is over in a moment,
+    /// and what a link had made of it would look like chance.
+    bool canBeDriven(const QString &setting) const override;
+
+private:
+    /// What `lyrics` says, read again only when it is another text.
+    const Lyrics &read() const;
+
+    QString m_lyrics;
+    qreal m_delay = 0.0;
+    qreal m_longestLine = 5.0;
+    qreal m_lineGap = 0.1;
+
+    QString m_fontFamily;
+    int m_fontWeight = 700;
+    bool m_italic = false;
+    qreal m_fontScale = 0.05;
+    qreal m_letterSpacing = 0.0;
+    QString m_capitals = QStringLiteral("asWritten");
+    QString m_tooLong = QStringLiteral("shrink");
+    QString m_alignment = QStringLiteral("center");
+    QColor m_color = QColor(QStringLiteral("#ffffff"));
+
+    bool m_glowEnabled = true;
+    QColor m_glowColor = QColor(QStringLiteral("#4a63d8"));
+    qreal m_glowSize = 0.007;
+    qreal m_glowStrength = 3.0;
+    bool m_shadowEnabled = true;
+    QColor m_shadowColor = QColor(QStringLiteral("#a0101030"));
+    qreal m_shadowSize = 0.01;
+    qreal m_shadowX = 0.0;
+    qreal m_shadowY = 0.004;
+
+    qreal m_inTime = 0.2;
+    QString m_inPieces = QStringLiteral("line");
+    qreal m_inOverlap = 0.5;
+    QString m_inOrder = QStringLiteral("forward");
+    bool m_inFade = true;
+    qreal m_inSlideX = 0.0;
+    qreal m_inSlideY = 0.0;
+    qreal m_inZoom = 1.0;
+    qreal m_inTurn = 0.0;
+    qreal m_inBlur = 0.0;
+    QString m_inMovement = QStringLiteral("even");
+
+    qreal m_outTime = 0.2;
+    QString m_outPieces = QStringLiteral("line");
+    qreal m_outOverlap = 0.5;
+    QString m_outOrder = QStringLiteral("forward");
+    bool m_outFade = true;
+    qreal m_outSlideX = 0.0;
+    qreal m_outSlideY = 0.0;
+    qreal m_outZoom = 1.0;
+    qreal m_outTurn = 0.0;
+    qreal m_outBlur = 0.0;
+    QString m_outMovement = QStringLiteral("even");
+
+    mutable Lyrics m_read;
+    mutable QString m_readFrom;
+
+    QString m_line;
+    LyricUnit m_unit = LyricUnit::Line; ///< that the pieces are
+    QVariantList m_pieces;
+    bool m_leaving = false;
+    QList<qreal> m_amounts;
 };
 
 /// A still picture loaded from disk.

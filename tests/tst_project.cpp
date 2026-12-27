@@ -1,5 +1,6 @@
 #include "NodeGraph.h"
 #include "Project.h"
+#include "Snapshot.h"
 
 #include <QDir>
 #include <QJsonArray>
@@ -106,6 +107,8 @@ private Q_SLOTS:
     void roundTripPreservesEveryProperty();
     void separatorsRoundTripEverySetting();
     void theRemixIsSavedWithTheProject();
+    void anOldBoldIsAWeight_data();
+    void anOldBoldIsAWeight();
     void projectFileContainsNoAudioPath();
     void rejectsNewerFormatVersion();
     void rejectsV2Files();
@@ -1079,6 +1082,33 @@ void TestProject::aBadDriveIsDroppedAlone()
     const Drive *bare = graph.driveFor(3, QStringLiteral("rotation"));
     QVERIFY(bare);
     QCOMPARE(bare->property("loudest").toDouble(), 12.0);
+}
+
+void TestProject::anOldBoldIsAWeight_data()
+{
+    QTest::addColumn<bool>("bold");
+    QTest::addColumn<int>("weight");
+    QTest::newRow("bold") << true << 700;
+    QTest::newRow("not bold") << false << 400;
+}
+
+void TestProject::anOldBoldIsAWeight()
+{
+    // Text was once either bold or not. A project from then draws as it did.
+    QFETCH(bool, bold);
+    QFETCH(int, weight);
+    const QJsonObject old{{QStringLiteral("id"), 7},
+                          {QStringLiteral("type"), QStringLiteral("text")},
+                          {QStringLiteral("props"), QJsonObject{{QStringLiteral("bold"), bold}}}};
+    const std::unique_ptr<Node> node(deserializeNode(old));
+    QVERIFY(node);
+    QCOMPARE(node->property("fontWeight").toInt(), weight);
+    QCOMPARE(node->property("bold").toBool(), bold);
+
+    // From here on it is a weight. A second word for it in the file could say otherwise.
+    const QJsonObject saved = serializeNode(node.get()).value(QStringLiteral("props")).toObject();
+    QCOMPARE(saved.value(QStringLiteral("fontWeight")).toInt(), weight);
+    QVERIFY(!saved.contains(QStringLiteral("bold")));
 }
 
 QTEST_MAIN(TestProject)

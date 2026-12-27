@@ -100,6 +100,20 @@ therefore reaches people who go on to read nodes that were just deleted, and tha
 `ElementPictures::want()` notes it and tells everybody once the event loop has turned. Pinned by
 `tst_pictures::nobodyIsToldWhileTheGraphIsHalfWay`.
 
+### 11 · A child that hides inside an item that is not visible never comes back
+
+An item that is only there to be a texture is easily hidden with `visible: false`. What is in it goes on
+being drawn, until a child of it hides for a moment: that one stays hidden, with its `visible` saying
+`true`. A child's `layer.effect` is not drawn at all in there.
+
+So `LyricsLayerView` hides its letters with `hideSource` on the `ShaderEffectSource` that copies them.
+Pinned by `tst_canvas::everyWayOfComingOnMovesThePicture`.
+
+### 12 · `TextEdit.positionToRectangle` is a call, and a binding does not see a call
+
+A binding that asks where a letter is has to name everything that moves one, or the answer is of the
+line before. `LyricsLayerView.parts` and `places` do, and return nothing while the text is not there yet.
+
 ---
 
 ## Two that are not Qt's fault but bite just as hard
@@ -158,7 +172,7 @@ code should be too.
 
 ## Build gotcha
 
-**All 77 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
+**All 87 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
 `gui/canvas/CMakeLists.txt`. There is no glob.** Adding a file without listing it is the single easiest way to
 break this build, and the error is not obvious.
 

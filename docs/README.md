@@ -65,7 +65,7 @@ The reference tier. Exhaustive, and the place to look up an exact value.
 
 | Document | Covers |
 |---|---|
-| [node-reference](4-code/node-reference.md) | All 10 node types and every property: type, default, range, what reads it |
+| [node-reference](4-code/node-reference.md) | All 11 node types and every property: type, default, range, what reads it |
 | [dsp-pipeline](4-code/dsp-pipeline.md) | The exact order of operations in `SpectrumAnalyzer` |
 | [remix-pipeline](4-code/remix-pipeline.md) | Speed, pitch and equalizer: the stages, the pieces, the swap under the playhead |
 | [graph-rules](4-code/graph-rules.md) | The port table, `canLink`, cycle detection, the deletion cascade |
@@ -102,7 +102,7 @@ here would create a second source of truth that silently rots.
 Every page opens with a `**Sources:**` line naming the files it describes. If those
 files change, that page is the one to check.
 
-**2. Decisions are pinned by tests.** The suite is 285 named cases, and the names are
+**2. Decisions are pinned by tests.** The suite is 335 named cases, and the names are
 invariants rather than descriptions — `analyzerSmoothingIsFrameRateIndependent`,
 `nodeIdsAreNotReusedAfterDeletion`, `projectFileContainsNoAudioPath`. Each ADR names
 the test enforcing it. Break the decision and `ctest` says so; the failing name leads
@@ -123,8 +123,8 @@ rather than silently corrected, because fixing them is a code change:
   `.vscode/launch.json:63,137` still define launch configs passing `--render`; they
   silently open the editor instead. That removal also took the export pipeline's only
   regression harness (`--render --cancel-after N`) with it.
-- **`Node.h:381` claims `windowMs` is "rounded up to a power of two internally".** It is
-  not — `Node.cpp:296-300` and `SpectrumAnalyzer.h:72-77` both say the window is
+- **`Node.h:392` claims `windowMs` is "rounded up to a power of two internally".** It is
+  not — `Node.cpp:308-312` and `SpectrumAnalyzer.h:72-77` both say the window is
   zero-padded rather than rounded, specifically so resolution is continuous. The header
   comment is stale. See [ADR-0014](decisions/0014-zero-pad-the-analysis-window.md).
 - **`SeparatorNode::lowFreqMagnitude` may not take effect on its own.** It is folded

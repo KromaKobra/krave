@@ -254,7 +254,7 @@ live   = setting + (loudest - setting) × amount
 
 ## `SeparatorNode` property → `SpectrumParams` field
 
-`Node.cpp:294-342` is the only real producer of `SpectrumParams`.
+`Node.cpp:306-354` is the only real producer of `SpectrumParams`.
 
 | Node property | Params field | Conversion |
 |---|---|---|
@@ -277,10 +277,10 @@ live   = setting + (loudest - setting) × amount
 
 The 48 kHz constant is harmless today because `AudioDecoder` always resamples to 48 kHz,
 but it is a hidden coupling between `krave_document` and `krave_core`'s decode constants.
-`Node.cpp:297-300`: "48 kHz is assumed here only to convert the duration; the band
+`Node.cpp:309-312`: "48 kHz is assumed here only to convert the duration; the band
 layout uses the real rate."
 
-`AudioNode::analysisParams()` (`Node.cpp:260-273`) is a deliberately minimal override:
+`AudioNode::analysisParams()` (`Node.cpp:272-285`) is a deliberately minimal override:
 one band, 20 Hz–20 kHz, Decibel, `attackTau 0.01`, `decayTau 0.15`, auto-gain off.
 
 ---

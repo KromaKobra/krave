@@ -53,7 +53,7 @@ particular to Krave.
 |---|---|
 | **`Appearance`** (`theme/`) | Owns the theme. A singleton because the theme has to outlive every popped-out window |
 | **`Fonts`** (`theme/`) | `sans` and `mono`: the best of each installed on this machine |
-| **`NodeTypes`** (`graph/`) | `{typeId, title, label, icon, hint}` for the ten types. **Presentation only** |
+| **`NodeTypes`** (`graph/`) | `{typeId, title, label, icon, hint}` for the eleven types. **Presentation only** |
 | **`GraphLayout`** (`graph/`) | All node-editor geometry, as plain arithmetic |
 | **`GraphSettings`** (`graph/`) | How somebody likes their graph, kept on this computer, and the look of each project → [ADR-0029](../decisions/0029-the-look-belongs-to-the-computer.md) |
 
@@ -112,8 +112,9 @@ NumberRow {
 | `ComboRow` | more options than fit | `options` |
 | `ColorRow` | a colour | — |
 | `TextRow` | free text, applied as it is typed | `placeholder` |
+| `TextAreaRow` | text of several lines, under its label and as wide as the panel | `placeholder`, `minimumLines`, `maximumLines` |
 
-`NodeRow` is the base of all seven and holds everything they share. Four things come free
+`NodeRow` is the base of all eight and holds everything they share. Four things come free
 from it:
 
 - **One edit is one undo.** Its own base, `EditRow`, passes on the start and end that every Quilt
@@ -130,6 +131,15 @@ from it:
 settings that have a limit give it as `minimum` and `maximum`.
 
 `InspectorNote` is a line of explanation between rows.
+
+**Rows that belong together** and are in more than one inspector are a file of their own, which takes
+the `node`:
+
+| File | Rows |
+|---|---|
+| `FontRows` | Font, weight and italic, and the note for a font that is not installed. For any node with `fontFamily`, `fontWeight` and `italic` |
+| `LayerSection`, `PlacementSection`, `WiggleSection` | What every drawn node has. `LayerInspector` is these three |
+| `LyricsMotionSection` | One of the two ways of a line of lyrics: `way` is `"in"` or `"out"` |
 
 ### A linked number
 
@@ -153,7 +163,9 @@ which those are (`nodeGraph.isDrivable`); the inspector files say nothing about 
 | **`AppDialog`** | A modal box with a title, content and `actions`. Quilt has no dialog; this is Qt's template on Quilt's parts |
 | **`NoteDialog`** | An `AppDialog` that only says something: errors, and `details` |
 | **`NoticeBar`** | Dismissable strip under the title bar; carries `sessionWarning` |
-| **`RemixStyles`** | Nightcore, Slowed and so on: buttons that set all eight settings of the Audio node. The one that is lit is worked out from those, never stored |
+| **`StyleButtons`** | Buttons that each set many settings of a node in one undo. The one that is lit is worked out from those settings, never stored |
+| **`RemixStyles`** | `StyleButtons` for the sound: Nightcore, Slowed and so on, all eight settings of the Audio node |
+| **`LyricsStyles`** | `StyleButtons` for how a line of lyrics comes on or goes off |
 | **`Tag`** | Small pill for read-only metadata (canvas size, fps, node type) |
 | **`VolumeRange`** | A live volume meter with two handles, for what a link counts as quiet and as loud. Quilt has no two-handled control |
 | **`WaveformStrip`** | `Canvas` drawing a min/max peak envelope. Repaints when the sound changes, only |

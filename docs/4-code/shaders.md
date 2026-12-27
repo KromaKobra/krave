@@ -1,8 +1,8 @@
 # 4 · Shaders
 
-**Sources:** `gui/canvas/shaders/*.frag`, `gui/graph/shaders/*.frag`, `gui/stage/shaders/*.frag`, `gui/stage/ElementOutline.qml`, `gui/CMakeLists.txt`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/SpectrumCurve.qml`, `gui/canvas/CMakeLists.txt`
+**Sources:** `gui/canvas/shaders/*.frag`, `gui/graph/shaders/*.frag`, `gui/stage/shaders/*.frag`, `gui/stage/ElementOutline.qml`, `gui/CMakeLists.txt`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/SpectrumCurve.qml`, `gui/canvas/LyricsLayerView.qml`, `gui/canvas/LyricsBlur.qml`, `gui/canvas/CMakeLists.txt`
 
-The picture has five fragment shaders, and the editor
+The picture has eight fragment shaders, and the editor
 [three of its own](#the-editors-own). All are `#version 440`, all use the standard `ShaderEffect`
 contract (`qt_TexCoord0`, `qt_Matrix`, `qt_Opacity`, and, but for `spectrum_curve.frag`, `sampler2D source`), and all are
 compiled to `.qsb` by `qt_add_shaders` with the prefix of their QML module — so they sit beside the
@@ -15,6 +15,9 @@ QML that references them.
 | `blur_separable.frag` | `layer.effect` | `BlurPass`, run **twice** per blur node (V then H) |
 | `chroma_split.frag` | `layer.effect` | `BlurChain`, once per blur node |
 | `spectrum_curve.frag` | a plain `ShaderEffect` | `SpectrumCurve`, for a spectrum drawn as a curve, as fluid bars, or as round bars on an arc |
+| `lyrics.frag` | a plain `ShaderEffect` | `LyricsLayerView`: the letters, the glow and the shadow at once |
+| `lyrics_blur.frag` | two plain `ShaderEffect`s | `LyricsBlur`, once for the glow and once for the shadow |
+| `lyrics_focus.frag` | `layer.effect` | `LyricsLayerView`, for each piece of a line that is out of focus |
 
 ---
 
@@ -245,6 +248,48 @@ From a `barWidthRatio` of 1 they **touch, and are one shape**. Then the distance
   a soft edge there would show as a crack.
 
 `roundBarsStandWhereSquareOnesDo` draws both with no radius and compares the pictures.
+
+---
+
+## A line of lyrics
+
+```
+the letters, as pieces ─→ texture ─┬─────────────────────────────→ lyrics.frag ─→ the canvas
+                                   ├─→ LyricsBlur (across, down) ─→ as the glow
+                                   └─→ LyricsBlur (across, down) ─→ as the shadow
+```
+
+**The textures do not hold a picture.** A letter is written as
+
+```
+(f, 0, 1) · how much of the pixel it covers          f: how far on the letter is
+```
+
+A blur is a weighted sum, and so is every pixel at the edge of a letter. A sum of those is still one
+of them. So `r / a` is always how far on the letters near that pixel are, and `a` is how much of them
+there is. That is what lets a glow fade with *its* letter in one shader for the whole line.
+
+**Everything is put together as if the letters were all there**, each covering the glow behind it and
+the glow covering the shadow, and only then faded. Otherwise a letter that is half on shows its own
+shadow through itself.
+
+**An emoji keeps its colours.** Anything not written as above is one: it is drawn as it is, and has
+faded already, by the opacity of its piece.
+
+**The blurs are not `blur_separable.frag`.** A glow is made up to six times as strong as the blur it
+comes from, which shows two things that nobody sees in an ordinary one: the step where a bell curve is
+cut off, so this one is moved down to end at exactly 0, and the steps of 8 bits, so it goes into 16.
+
+**A line in one piece** fades by the `opacity` of the last `ShaderEffect`. Its textures then stay as
+they are for as long as the line is on, and the blurs are drawn once and not once a frame.
+
+**The texture is as large as a line can reach**, for its movements as well as for its glow, and no
+larger than a canvas more on each side. A graphics card draws nothing at all into one beyond its limit,
+often 16384 pixels.
+
+`tst_canvas` looks at all of this on real pixels, from
+`theGlowFadesWithItsLetter` to `everyWayOfComingOnMovesThePicture`.
+→ [ADR-0032](../decisions/0032-a-line-of-lyrics-is-a-function-of-the-track.md)
 
 ---
 

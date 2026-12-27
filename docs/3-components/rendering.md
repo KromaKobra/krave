@@ -14,7 +14,7 @@ graph TB
     rl["RenderList model<br/>layerObject · layerTransforms · layerEffects"]
     rep["Repeater in VisualizerCanvas<br/>z: index — 0 is furthest back"]
     ld["Loader — switch on typeId"]
-    views["BarLayerView · BackgroundLayerView<br/>TextLayerView · ImageLayerView"]
+    views["BarLayerView · BackgroundLayerView<br/>TextLayerView · LyricsLayerView · ImageLayerView"]
     lf["<b>LayerFrame</b><br/>root spans the CANVAS<br/>transform matrix · blend group · content box"]
     chain["BlurChain — recursive, one level per blur node"]
     sg["Qt Quick scene graph"]
@@ -31,7 +31,7 @@ graph TB
 property, and is driven purely by the data handed to it. That is exactly what lets
 `ExportController` instantiate it standalone in an offscreen window.
 
-Type dispatch is a `switch (layerObject.typeId)` over four components, with
+Type dispatch is a `switch (layerObject.typeId)` over five components, with
 `default: return null` — only visual nodes reach a render list at all, so there is nothing
 to do for audio, separator, merge, transform, blur or output.
 
@@ -39,7 +39,7 @@ to do for audio, separator, merge, transform, blur or output.
 
 ## `LayerFrame` — the one abstraction to understand
 
-All four layer views *are* `LayerFrame`s. Its structure is forced by a Qt behaviour:
+All five layer views *are* `LayerFrame`s. Its structure is forced by a Qt behaviour:
 
 > **A `Loader` always overwrites its item's `width` and `height`.** Any size binding on
 > the loaded item's root is silently clobbered.
@@ -70,7 +70,9 @@ The rule: **all node geometry is 0..1; multiply by `frame.width` / `frame.height
 |---|---|
 | Layer box | `box.width = sizeW × frame.width`; `box.x = (posX - sizeW/2) × frame.width` — `posX`/`posY` are **centres**, hence the `- size/2` |
 | Wiggle | `wiggleX × frame.width × wiggle.x` is added to `box.x`; the same down and round → [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md) |
-| Text size | `fontScale × frame.height` — a fraction of canvas height, not of the layer box |
+| Text size | `fontScale × frame.height` — a fraction of canvas height, not of the layer box. A line of lyrics is laid out at 100 px and scaled, so that it breaks after the same word at every size |
+| Glow, shadow | sizes and distances are fractions of canvas **height**, both ways |
+| A line's slide | `inSlideX × frame.width`, `inSlideY × frame.height` |
 | Blur radii, chroma radius, separation | fractions of canvas **height**, converted to pixels in QML before reaching the shader |
 | Mask circle | fraction of height, with the aspect correction done **in the shader**, so it stays circular at any aspect |
 

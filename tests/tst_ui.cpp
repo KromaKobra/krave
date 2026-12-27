@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QKeySequence>
 #include <QMetaProperty>
@@ -89,7 +90,7 @@ QList<QQuickItem *> rowsIn(QQuickItem *inspector)
 {
     QList<QQuickItem *> rows;
     for (const char *type : {"NumberRow", "CheckRow", "SwitchRow", "ChoiceRow", "ComboRow",
-                             "ColorRow", "TextRow"})
+                             "ColorRow", "TextRow", "TextAreaRow"})
         rows << itemsOf(inspector, QString::fromLatin1(type));
     return rows;
 }
@@ -104,7 +105,9 @@ const QSet<QString> withoutARow{
     QStringLiteral("source"),
     // Readable and saved, but never offered in the editor. Not decisions made here: each
     // was like this before the inspectors were rebuilt.
-    QStringLiteral("linearFloor"), QStringLiteral("growUpward"), QStringLiteral("fontFamily"),
+    QStringLiteral("linearFloor"), QStringLiteral("growUpward"),
+    // How projects said fontWeight once. Not saved any more.
+    QStringLiteral("bold"),
 };
 
 /// From the port table, so that a new node type is covered here without being listed.
@@ -198,6 +201,19 @@ private Q_SLOTS:
     void aSpeedCannotLeaveItsRange();
     void theTimelineFitsAtAnyWidth();
 
+    // ---- fonts
+    void everyFontIsOnOffer();
+    void aFontThatIsNotHereIsStillNamed();
+    void aMissingFontSaysWhatIsDrawn();
+    void theWeightStaysWhenTheFontChanges();
+    void importingLyricsIsOneUndo();
+    void aFileThatCannotBeReadSaysSo();
+    void theLyricsSayWhatWasRead_data();
+    void theLyricsSayWhatWasRead();
+    void wordsPastTheEndOfTheTrackSaySo();
+    void everyLyricStyleIsOneUndo();
+    void theLyricStyleThatMatchesIsLit();
+
     void everyCommandWithKeysHasItsShortcut();
     void keysTypedIntoAFieldStayThere();
     void deleteRemovesTheNodeOnShow();
@@ -259,6 +275,9 @@ private Q_SLOTS:
     void aPausedLinkHolds();
     void anExportStartsFromRest();
     void aWiggleGoesByTheTrackNotTheClock();
+    void anEditShowsWhilePaused();
+    void theLineIsTheOneBeingHeard();
+    void anExportShowsTheSameLines();
     void everyDrivableSettingOffersALink_data();
     void everyDrivableSettingOffersALink();
     void theLinkButtonMakesALinkAndTheCrossRemovesIt();
@@ -475,7 +494,7 @@ void TestUi::changeValue(QQuickItem *row)
         typed = old.toBool() ? QStringLiteral("false") : QStringLiteral("true");
     } else if (kind == QLatin1String("ColorRow")) {
         typed = QStringLiteral("#ff123456");
-    } else if (kind == QLatin1String("TextRow")) {
+    } else if (kind == QLatin1String("TextRow") || kind == QLatin1String("TextAreaRow")) {
         typed = QStringLiteral("typed");
     } else {
         // The last option, or the first if that is the one it has.
@@ -747,7 +766,7 @@ void TestUi::anEditReachesTheNodeAndResetUndoesIt()
         if (QTest::currentTestFailed())
             return;
         QVERIFY2(node->property(name) != initial, name);
-        if (kind == QLatin1String("TextRow"))
+        if (kind == QLatin1String("TextRow") || kind == QLatin1String("TextAreaRow"))
             continue; // free text has no default to go back to
 
         QVERIFY2(row->property("modified").toBool(), name);
@@ -848,6 +867,271 @@ void TestUi::everyExampleOpensInTheEditor()
     }
 }
 
+// ----------------------------------------------------------------------- fonts
+
+void TestUi::everyFontIsOnOffer()
+{
+    const SystemFonts &fonts = m_editor->systemFonts;
+    const QVariantList options = fonts.families();
+    QVERIFY(options.size() > 1);
+    // First what a new node has: whatever font the desktop uses.
+    QCOMPARE(options.constFirst().toMap().value(QStringLiteral("value")).toString(), QString());
+
+    const QStringList installed = QFontDatabase::families();
+    QSet<QString> seen;
+    for (const QVariant &option : options.mid(1)) {
+        const QVariantMap o = option.toMap();
+        const QString family = o.value(QStringLiteral("value")).toString();
+        QVERIFY2(installed.contains(family), qPrintable(family));
+        QVERIFY2(!seen.contains(family), qPrintable(family));
+        seen << family;
+        QCOMPARE(o.value(QStringLiteral("text")).toString(), family);
+        QVERIFY(fonts.has(family));
+        // One that cannot write its own name would show boxes, or another font.
+        if (o.contains(QStringLiteral("font"))) {
+            QCOMPARE(o.value(QStringLiteral("font")).toString(), family);
+            QVERIFY2(QFontDatabase::writingSystems(family).contains(QFontDatabase::Latin),
+                     qPrintable(family));
+        }
+    }
+    // Left out are only those that come in fixed sizes: on a 4K video they would be all steps.
+    for (const QString &family : installed) {
+        if (!seen.contains(family))
+            QVERIFY2(!QFontDatabase::isSmoothlyScalable(family), qPrintable(family));
+    }
+
+    for (const QVariant &option : options.first(std::min(options.size(), qsizetype(10)))) {
+        const QString family = option.toMap().value(QStringLiteral("value")).toString();
+        const QVariantList weights = fonts.weights(family);
+        QList<int> values;
+        for (const QVariant &weight : weights) {
+            values << weight.toMap().value(QStringLiteral("value")).toInt();
+            QCOMPARE(weight.toMap().value(QStringLiteral("text")).toString(),
+                     fonts.weightName(values.constLast()));
+        }
+        // Lightest first, each once, and bold in any case: Qt makes one where there is none.
+        QVERIFY2(values.contains(700), qPrintable(family));
+        QVERIFY2(std::adjacent_find(values.begin(), values.end(), std::greater_equal<int>())
+                     == values.end(), qPrintable(family));
+    }
+    QCOMPARE(fonts.weightName(700), QStringLiteral("Bold"));
+    QCOMPARE(fonts.weightName(350), QStringLiteral("Weight 350"));
+}
+
+void TestUi::aFontThatIsNotHereIsStillNamed()
+{
+    const SystemFonts &fonts = m_editor->systemFonts;
+    const QString missing = QStringLiteral("No Such Font");
+    QVERIFY(!fonts.has(missing));
+    QVERIFY(fonts.has(QString())); // the system's is always there
+    QVERIFY(!fonts.drawnFor(missing).isEmpty());
+    QVERIFY(fonts.drawnFor(missing) != missing);
+    // A font that is there is its own answer.
+    QCOMPARE(fonts.drawnFor(fonts.drawnFor(missing)), fonts.drawnFor(missing));
+}
+
+void TestUi::aMissingFontSaysWhatIsDrawn()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const SystemFonts &fonts = m_editor->systemFonts;
+    const int id = graph.addNode(QStringLiteral("text"), 0, 0);
+    QCOMPARE(graph.nodeById(id)->property("fontFamily").toString(), QString());
+    QQuickItem *inspector = inspectorFor(id);
+    QQuickItem *row = rowFor(inspector, QStringLiteral("fontFamily"));
+    QVERIFY(row);
+    auto *list = row->property("control").value<QQuickItem *>();
+    const auto shown = [list] { return list->property("displayText").toString(); };
+    const auto notes = [inspector] {
+        QStringList texts;
+        for (const QQuickItem *note : itemsOf(inspector, QStringLiteral("InspectorNote"))) {
+            if (note->isVisible())
+                texts << note->property("text").toString();
+        }
+        return texts.join(u'|');
+    };
+    QCOMPARE(shown(), QStringLiteral("System font"));
+    QCOMPARE(notes(), QString());
+    const int offered = list->property("count").toInt();
+
+    // As in a project from another computer. It is not swapped for one that is here: the
+    // project may well go back.
+    const QString missing = QStringLiteral("No Such Font");
+    graph.nodeById(id)->setProperty("fontFamily", missing);
+    QTRY_COMPARE(shown(), QStringLiteral("No Such Font (not installed)"));
+    QVERIFY2(notes().contains(fonts.drawnFor(missing)), qPrintable(notes()));
+    QCOMPARE(list->property("count").toInt(), offered + 1);
+
+    const QString here = fonts.families().constLast().toMap().value(QStringLiteral("value")).toString();
+    QMetaObject::invokeMethod(row, "write", Q_ARG(QVariant, here));
+    QTRY_COMPARE(shown(), here);
+    QCOMPARE(notes(), QString());
+    QCOMPARE(list->property("count").toInt(), offered);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::importingLyricsIsOneUndo()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("song.lrc"));
+    const QString words = QStringLiteral("[00:01.00]One\n[00:02.50]Two\n");
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(words.toUtf8());
+    file.close();
+
+    const int id = m_editor->nodeGraph.addNode(QStringLiteral("lyrics"), 0, 0);
+    Node *node = m_editor->nodeGraph.nodeById(id);
+    QQuickItem *inspector = inspectorFor(id);
+    QVERIFY(inspector);
+    QCoreApplication::processEvents();
+    const Snapshot before = Snapshot::of(m_editor->nodeGraph);
+
+    // What the file dialog does when a file is chosen.
+    QVERIFY(QMetaObject::invokeMethod(inspector, "importFrom",
+                                      Q_ARG(QVariant, QUrl::fromLocalFile(path))));
+    QCOMPARE(node->property("lyrics").toString(), words);
+    QQuickItem *row = rowFor(inspector, QStringLiteral("lyrics"));
+    QVERIFY(row);
+    QCOMPARE(row->property("control").value<QQuickItem *>()->property("text").toString(), words);
+    QCoreApplication::processEvents();
+    history().undo();
+    QVERIFY(Snapshot::of(m_editor->nodeGraph) == before);
+    NO_QML_WARNINGS();
+}
+
+/// The notes under the rows that can be seen, each on a line.
+static QString notesIn(QQuickItem *inspector)
+{
+    QStringList texts;
+    for (const QQuickItem *note : itemsOf(inspector, QStringLiteral("InspectorNote"))) {
+        if (note->isVisible())
+            texts << note->property("text").toString();
+    }
+    return texts.join(u'\n');
+}
+
+void TestUi::aFileThatCannotBeReadSaysSo()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int id = graph.addNode(QStringLiteral("lyrics"), 0, 0);
+    graph.nodeById(id)->setProperty("lyrics", QStringLiteral("[00:01.00]One"));
+    QQuickItem *inspector = inspectorFor(id);
+    QVERIFY(inspector);
+    const QString good = notesIn(inspector);
+
+    const QUrl nowhere = QUrl::fromLocalFile(QStringLiteral("/no/such/song.lrc"));
+    QVERIFY(QMetaObject::invokeMethod(inspector, "importFrom", Q_ARG(QVariant, nowhere)));
+    QVERIFY2(notesIn(inspector).contains(QStringLiteral("song.lrc could not be opened.")),
+             qPrintable(notesIn(inspector)));
+    // The words that were there still are, and any change of them has done with the message.
+    QCOMPARE(graph.nodeById(id)->property("lyrics").toString(), QStringLiteral("[00:01.00]One"));
+    graph.nodeById(id)->setProperty("lyrics", QStringLiteral("[00:01.00]Two"));
+    QCOMPARE(notesIn(inspector), good);
+
+    // It is not about the other node, either.
+    QVERIFY(QMetaObject::invokeMethod(inspector, "importFrom", Q_ARG(QVariant, nowhere)));
+    QVERIFY(notesIn(inspector) != good);
+    QQuickItem *other = inspectorFor(graph.addNode(QStringLiteral("lyrics"), 0, 0));
+    QCOMPARE(other, inspector); // the same rows, showing another node
+    QVERIFY(!notesIn(inspector).contains(QStringLiteral("song.lrc")));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theLyricsSayWhatWasRead_data()
+{
+    QTest::addColumn<QString>("lyrics");
+    QTest::addColumn<QStringList>("said");
+    QTest::addColumn<bool>("warned");
+    QTest::newRow("nothing yet") << QString() << QStringList{QStringLiteral("Import")} << false;
+    QTest::newRow("one line") << QStringLiteral("[01:02.90]One")
+                              << QStringList{QStringLiteral("1 line, at 1:02.")} << false;
+    QTest::newRow("all of it") << QStringLiteral("[ar:Nobody]\n[00:10.40]One\n[00:12.00]Two\n[02:27.00]Three")
+                               << QStringList{QStringLiteral("3 lines, 0:10 to 2:27.")} << false;
+    QTest::newRow("some without a time")
+        << QStringLiteral("[00:10.40]One\nTwo\nThree\n[02:27.00]Four")
+        << QStringList{QStringLiteral("2 lines, 0:10 to 2:27."),
+                       QStringLiteral("2 lines have no time and are not shown.")} << true;
+    QTest::newRow("one without a time")
+        << QStringLiteral("[00:10.40]One\nTwo\n[02:27.00]Four")
+        << QStringList{QStringLiteral("1 line has no time and is not shown.")} << true;
+    QTest::newRow("only words") << QStringLiteral("One\nTwo")
+                                << QStringList{QStringLiteral("no times"), QStringLiteral("[01:23.45]")}
+                                << true;
+}
+
+void TestUi::theLyricsSayWhatWasRead()
+{
+    QFETCH(QString, lyrics);
+    QFETCH(QStringList, said);
+    QFETCH(bool, warned);
+
+    const int id = m_editor->nodeGraph.addNode(QStringLiteral("lyrics"), 0, 0);
+    m_editor->nodeGraph.nodeById(id)->setProperty("lyrics", lyrics);
+    QQuickItem *inspector = inspectorFor(id);
+    QVERIFY(inspector);
+    const QString notes = notesIn(inspector);
+    for (const QString &part : std::as_const(said))
+        QVERIFY2(notes.contains(part), qPrintable(notes));
+    bool warning = false;
+    for (const QQuickItem *note : itemsOf(inspector, QStringLiteral("InspectorNote")))
+        warning = warning || (note->isVisible() && note->property("warning").toBool());
+    QCOMPARE(warning, warned);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::wordsPastTheEndOfTheTrackSaySo()
+{
+    // A file made for a longer version of the song, or for one with a longer intro. It looks
+    // fine at first and is wrong later, which is the worst way to find out.
+    if (!ffmpeg::isAvailable())
+        QSKIP("needs ffmpeg to decode a track");
+    QTemporaryDir dir;
+    const QString track = dir.filePath(QStringLiteral("tone.wav"));
+    writeTone(track, 3);
+    AudioEngine &audio = m_editor->audioEngine;
+    audio.importFile(QUrl::fromLocalFile(track));
+    QTRY_VERIFY_WITH_TIMEOUT(audio.hasTrack() && !audio.isLoading(), 20000);
+
+    const int id = m_editor->nodeGraph.addNode(QStringLiteral("lyrics"), 0, 0);
+    Node *node = m_editor->nodeGraph.nodeById(id);
+    QQuickItem *inspector = inspectorFor(id);
+    QVERIFY(inspector);
+    const QString past = QStringLiteral("after the track ends at 0:03");
+    node->setProperty("lyrics", QStringLiteral("[00:01.00]One\n[00:02.50]Two"));
+    QVERIFY2(!notesIn(inspector).contains(past), qPrintable(notesIn(inspector)));
+    node->setProperty("lyrics", QStringLiteral("[00:01.00]One\n[00:03.50]Two\n[00:04.50]Three"));
+    QVERIFY2(notesIn(inspector).contains(past), qPrintable(notesIn(inspector)));
+    // The delay counts, and a faster track does not: its words come sooner by as much.
+    node->setProperty("delay", -2.0);
+    QVERIFY2(!notesIn(inspector).contains(past), qPrintable(notesIn(inspector)));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theWeightStaysWhenTheFontChanges()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const SystemFonts &fonts = m_editor->systemFonts;
+    const int id = graph.addNode(QStringLiteral("text"), 0, 0);
+    Node *node = graph.nodeById(id);
+    QQuickItem *row = rowFor(inspectorFor(id), QStringLiteral("fontWeight"));
+    QVERIFY(row);
+    const auto shown = [row] {
+        return row->property("control").value<QQuickItem *>()->property("displayText").toString();
+    };
+
+    QCOMPARE(shown(), QStringLiteral("Bold"));
+    const QVariantList families = fonts.families();
+    for (const QVariant &option : families.mid(0, 12)) {
+        node->setProperty("fontFamily", option.toMap().value(QStringLiteral("value")));
+        QCOMPARE(node->property("fontWeight").toInt(), 700);
+        QCOMPARE(shown(), QStringLiteral("Bold"));
+    }
+    // One it does not have is still said, rather than a field with nothing in it.
+    node->setProperty("fontWeight", 650);
+    QCOMPARE(shown(), QStringLiteral("Weight 650 (not in this font)"));
+    NO_QML_WARNINGS();
+}
+
 // -------------------------------------------------------------------- commands
 
 void TestUi::theRemixButtonOpensItsSettings()
@@ -897,6 +1181,17 @@ static QQuickItem *styleButton(QQuickItem *styles, const QString &key)
     return nullptr;
 }
 
+/// The keys of the style buttons that are lit.
+static QString litStyles(QQuickItem *styles)
+{
+    QStringList keys;
+    for (const QQuickItem *button : itemsOf(styles, QStringLiteral("Button"))) {
+        if (button->property("checked").toBool())
+            keys << button->objectName();
+    }
+    return keys.join(u' ');
+}
+
 void TestUi::everyStyleIsOneUndoAndOneRemix()
 {
     NodeGraph &graph = m_editor->nodeGraph;
@@ -934,14 +1229,7 @@ void TestUi::theStyleThatMatchesIsLit()
     AudioNode *track = m_editor->nodeGraph.audioNode();
     QQuickItem *styles = itemsOf(inspectorFor(track->nodeId()), QStringLiteral("RemixStyles")).value(0);
     QVERIFY(styles);
-    const auto lit = [styles] {
-        QStringList keys;
-        for (const QQuickItem *button : itemsOf(styles, QStringLiteral("Button"))) {
-            if (button->property("checked").toBool())
-                keys << button->objectName();
-        }
-        return keys.join(u' ');
-    };
+    const auto lit = [styles] { return litStyles(styles); };
     QCOMPARE(lit(), QStringLiteral("original"));
 
     // Set by hand is as good as clicked.
@@ -959,6 +1247,72 @@ void TestUi::theStyleThatMatchesIsLit()
     click(nightcore);
     QTest::qWait(50);
     QCOMPARE(lit(), QStringLiteral("nightcore"));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::everyLyricStyleIsOneUndo()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int id = graph.addNode(QStringLiteral("lyrics"), 0, 0);
+    Node *node = graph.nodeById(id);
+    const auto styles = itemsOf(inspectorFor(id), QStringLiteral("LyricsStyles"));
+    QCOMPARE(styles.size(), 2); // coming on, and going off
+
+    for (QQuickItem *row : styles) {
+        const QByteArray way = row->property("way").toString().toLatin1();
+        QVERIFY(way == "in" || way == "out");
+        const QByteArray other = way == "in" ? "out" : "in";
+        // Something in every setting, for a style that leaves one of them as it was.
+        const std::initializer_list<std::pair<const char *, QVariant>> settings{
+            {"Time", 2.5}, {"Pieces", "words"}, {"Overlap", 0.9}, {"Order", "random"}, {"Fade", false},
+            {"SlideX", 0.3}, {"SlideY", 0.3}, {"Zoom", 2.0}, {"Turn", 90.0}, {"Blur", 0.04},
+            {"Movement", "overshoot"}};
+        for (const auto &[name, value] : settings)
+            QVERIFY2(node->setProperty(way + name, value), name);
+        QCoreApplication::processEvents();
+        QCOMPARE(litStyles(row), QString());
+        const Snapshot before = Snapshot::of(graph);
+
+        const QList<QQuickItem *> buttons = itemsOf(row, QStringLiteral("Button"));
+        QVERIFY(buttons.size() >= 7);
+        for (QQuickItem *button : buttons) {
+            const QString key = button->objectName();
+            QVERIFY(QMetaObject::invokeMethod(button, "click"));
+            QCOMPARE(litStyles(row), key);
+            // Nothing is left of what was there, whichever settings the style is about.
+            QCOMPARE(node->property(way + "SlideX").toDouble(), 0.0);
+            QCOMPARE(node->property(way + "Turn").toDouble(), 0.0);
+            QVERIFY2(node->property(way + "Order").toString() != QLatin1String("random"), qPrintable(key));
+            QVERIFY2(node->property(way + "Time").toDouble() < 2.0, qPrintable(key));
+            QCOMPARE(node->property(other + "Time").toDouble(), 0.2); // it is not about the other
+            QCoreApplication::processEvents();
+            history().undo();
+            QVERIFY2(Snapshot::of(graph) == before, qPrintable(key));
+            QCoreApplication::processEvents();
+        }
+        for (const auto &[name, value] : settings)
+            node->setProperty(way + name, graph.defaultValue(QStringLiteral("lyrics"), QString::fromLatin1(way + name)));
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theLyricStyleThatMatchesIsLit()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int id = graph.addNode(QStringLiteral("lyrics"), 0, 0);
+    Node *node = graph.nodeById(id);
+    const auto styles = itemsOf(inspectorFor(id), QStringLiteral("LyricsStyles"));
+    QCOMPARE(styles.size(), 2);
+    for (QQuickItem *row : styles) {
+        // A new node fades, both ways.
+        QCOMPARE(litStyles(row), QStringLiteral("fade"));
+        const QByteArray way = row->property("way").toString().toLatin1();
+        QVERIFY(QMetaObject::invokeMethod(styleButton(row, QStringLiteral("typewriter")), "click"));
+        QCOMPARE(litStyles(row), QStringLiteral("typewriter"));
+        QCOMPARE(node->property(way + "Pieces").toString(), QStringLiteral("letters"));
+        node->setProperty(way + "Overlap", 0.4);
+        QCOMPARE(litStyles(row), QString());
+    }
     NO_QML_WARNINGS();
 }
 
@@ -3010,6 +3364,108 @@ void TestUi::aWiggleGoesByTheTrackNotTheClock()
     QVERIFY(node->wiggle() != preview);
     engine.renderFrameSync(1.25, 1.0 / 24.0);
     QCOMPARE(node->wiggle(), preview);
+}
+
+void TestUi::anEditShowsWhilePaused()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    SpectrumEngine &engine = m_editor->spectrumEngine;
+    auto *node = qobject_cast<LyricsNode *>(
+        graph.nodeById(graph.addNode(QStringLiteral("lyrics"), 0, 0)));
+    QVERIFY(node);
+    engine.stop();
+    engine.setTimeSource([] { return 2.0; });
+    engine.start();
+    node->setProperty("lyrics", QStringLiteral("[00:01.00]once"));
+    QTRY_COMPARE(node->line(), QStringLiteral("once"));
+    node->setProperty("lyrics", QStringLiteral("[00:01.00]twice"));
+    QTRY_COMPARE(node->line(), QStringLiteral("twice"));
+    history().undo();
+    QTRY_COMPARE(node->line(), QStringLiteral("once"));
+    node->setProperty("delay", 3.0);
+    QTRY_COMPARE(node->line(), QString());
+    engine.stop();
+    engine.setTimeSource({});
+}
+
+void TestUi::theLineIsTheOneBeingHeard()
+{
+    // The speed is set at once and heard later, when the new sound is made. In between, the line
+    // has to go by what is heard, or it jumps away and back.
+    if (!ffmpeg::isAvailable())
+        QSKIP("no ffmpeg on this machine");
+    QTemporaryDir dir;
+    const QString track = dir.filePath(QStringLiteral("tone.wav"));
+    QProcess make;
+    make.start(ffmpeg::ffmpegPath(), {QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-f"),
+                                      QStringLiteral("lavfi"), QStringLiteral("-i"),
+                                      QStringLiteral("sine=440:d=60"), track});
+    QVERIFY(make.waitForFinished());
+    AudioEngine &audio = m_editor->audioEngine;
+    audio.importFile(QUrl::fromLocalFile(track));
+    QTRY_VERIFY(audio.hasTrack());
+
+    NodeGraph &graph = m_editor->nodeGraph;
+    auto *node = qobject_cast<LyricsNode *>(
+        graph.nodeById(graph.addNode(QStringLiteral("lyrics"), 0, 0)));
+    node->setProperty("lyrics", QStringLiteral("[00:10.00]before\n[00:20.00]sung\n[00:21.00]after"));
+    audio.seek(20.5);
+    m_editor->spectrumEngine.start();
+    QTRY_COMPARE(node->line(), QStringLiteral("sung"));
+
+    QStringList shown;
+    connect(&m_editor->spectrumEngine, &SpectrumEngine::frameApplied, node,
+            [&] { shown << node->line(); });
+    QSignalSpy swapped(&audio, &AudioEngine::soundChanged);
+    graph.audioNode()->setProperty("speed", 1.25);
+    QTRY_VERIFY(swapped.count() > 0);
+    QCOMPARE(audio.speed(), 1.25);
+    QVERIFY(std::abs(audio.position() - 20.5 / 1.25) < 0.01);
+    const qsizetype before = shown.size();
+    QTRY_VERIFY(shown.size() > before + 5);
+    shown.removeDuplicates();
+    QCOMPARE(shown, QStringList{QStringLiteral("sung")});
+    m_editor->spectrumEngine.stop();
+    NO_QML_WARNINGS();
+}
+
+void TestUi::anExportShowsTheSameLines()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    SpectrumEngine &engine = m_editor->spectrumEngine;
+    auto *node = qobject_cast<LyricsNode *>(
+        graph.nodeById(graph.addNode(QStringLiteral("lyrics"), 0, 0)));
+    node->setProperty("lyrics", QStringLiteral("[00:00.50]one\n[00:01.00]two\n[00:01.60]"));
+    engine.stop();
+    engine.setBuffer(toneThenSilence(1), 1.25);
+
+    // 0.4 s is half a second into the song.
+    QList<double> times;
+    for (int i = 0; i < 10; ++i)
+        times << 0.35 + i * 0.1;
+    double now = 0.0;
+    engine.setTimeSource([&now] { return now; });
+    QSignalSpy applied(&engine, &SpectrumEngine::frameApplied);
+    QList<std::pair<QString, QList<qreal>>> preview;
+    engine.start();
+    for (const double time : std::as_const(times)) {
+        now = time;
+        applied.clear();
+        QTRY_VERIFY(applied.count() >= 3);
+        preview.append({node->line(), node->amounts()});
+    }
+    engine.stop();
+    engine.setTimeSource({});
+    QCOMPARE(preview.at(0).first, QString());
+    QCOMPARE(preview.at(1).first, QStringLiteral("one"));
+    QCOMPARE(preview.at(5).first, QStringLiteral("two"));
+
+    engine.resetExportState();
+    for (int i = 0; i < times.size(); ++i) {
+        engine.renderFrameSync(times.at(i), 1.0 / 30.0);
+        QCOMPARE(node->line(), preview.at(i).first);
+        QCOMPARE(node->amounts(), preview.at(i).second);
+    }
 }
 
 void TestUi::everyDrivableSettingOffersALink_data()

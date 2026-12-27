@@ -2,6 +2,7 @@
 #include "Wiggle.h"
 
 #include <QMetaProperty>
+#include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
 
@@ -109,12 +110,18 @@ QStringList Node::drivableSettings() const
     for (int i = Node::staticMetaObject.propertyCount(); i < meta->propertyCount(); ++i) {
         const QMetaProperty property = meta->property(i);
         if (property.isWritable() && property.isStored()
-            && property.metaType() == QMetaType::fromType<double>()
-            && qstrcmp(property.name(), "wiggleSpeed") != 0) {
-            settings.append(QString::fromLatin1(property.name()));
+            && property.metaType() == QMetaType::fromType<double>()) {
+            const QString name = QString::fromLatin1(property.name());
+            if (canBeDriven(name))
+                settings.append(name);
         }
     }
     return settings;
+}
+
+bool Node::canBeDriven(const QString &) const
+{
+    return true;
 }
 
 QQmlPropertyMap *Node::live()
@@ -183,6 +190,11 @@ void PlacedNode::wiggleTo(double seconds)
         return;
     m_wiggle = next;
     Q_EMIT wiggled();
+}
+
+bool PlacedNode::canBeDriven(const QString &setting) const
+{
+    return setting != QLatin1String("wiggleSpeed");
 }
 
 // ---------------------------------------------------------------- VisualNode
@@ -428,6 +440,177 @@ TextNode::TextNode(QObject *parent)
 {
     m_name = tr("Text");
     m_posY = 0.25;
+}
+
+void TextNode::setBold(bool bold)
+{
+    m_fontWeight = bold ? 700 : 400;
+    Q_EMIT changed();
+}
+
+// ---------------------------------------------------------------- LyricsNode
+
+namespace {
+
+// A word that is none of these is one a later version knows. The first of each is what a new
+// node has.
+
+LyricUnit unitOf(const QString &name)
+{
+    return name == QLatin1String("words")     ? LyricUnit::Words
+         : name == QLatin1String("letters") ? LyricUnit::Letters
+                                              : LyricUnit::Line;
+}
+
+LyricOrder orderOf(const QString &name)
+{
+    return name == QLatin1String("backward") ? LyricOrder::Backward
+         : name == QLatin1String("middle")   ? LyricOrder::Middle
+         : name == QLatin1String("random")   ? LyricOrder::Random
+                                             : LyricOrder::Forward;
+}
+
+LyricMovement movementOf(const QString &name)
+{
+    return name == QLatin1String("soft")        ? LyricMovement::Soft
+         : name == QLatin1String("overshoot") ? LyricMovement::Overshoot
+                                                : LyricMovement::Even;
+}
+
+} // namespace
+
+LyricsNode::LyricsNode(QObject *parent)
+    : VisualNode(parent)
+{
+    m_name = tr("Lyrics");
+    // A strip along the top, where nightcore videos have them.
+    m_posY = 0.043;
+    m_sizeW = 0.9;
+    m_sizeH = 0.087;
+}
+
+QString LyricsNode::readFile(const QUrl &file)
+{
+    const LyricsFile read = loadLyricsFile(file.toLocalFile());
+    if (read.error.isEmpty()) {
+        m_lyrics = read.text;
+        Q_EMIT changed();
+    }
+    return read.error;
+}
+
+const Lyrics &LyricsNode::read() const
+{
+    if (m_readFrom != m_lyrics) {
+        m_read = readLyrics(m_lyrics);
+        m_readFrom = m_lyrics;
+    }
+    return m_read;
+}
+
+qreal LyricsNode::firstTime() const
+{
+    const Lyrics &words = read();
+    return words.lines.isEmpty() ? 0.0 : words.lines.first().start;
+}
+
+qreal LyricsNode::lastTime() const
+{
+    const Lyrics &words = read();
+    return words.lines.isEmpty() ? 0.0 : std::max(words.lines.last().start, words.lines.last().end);
+}
+
+void LyricsNode::showAt(double seconds, double speed)
+{
+    const QVector<LyricLine> &lines = read().lines;
+    // When a moment of the song is heard.
+    const auto heardAt = [this, speed](double song) { return (song + m_delay) / speed; };
+
+    // The last line to have started, if it is not over.
+    const auto next = std::upper_bound(lines.cbegin(), lines.cend(), seconds,
+                                       [&](double now, const LyricLine &line) {
+                                           return now < heardAt(line.start);
+                                       });
+    QString line;
+    quint32 which = 0;
+    bool leaving = false;
+    double gone = 1.0; // of the time it takes to come on, or to go off
+    if (next != lines.cbegin()) {
+        const LyricLine &last = *std::prev(next);
+        const double start = heardAt(last.start);
+        double end = heardAt(last.end >= 0.0 ? last.end : last.start + m_longestLine);
+        if (next != lines.cend())
+            end = std::min(end, heardAt(next->start) - m_lineGap);
+
+        if (seconds < end) {
+            line = last.text;
+            which = quint32(std::prev(next) - lines.cbegin());
+            double in = std::max(0.0, m_inTime);
+            double out = std::max(0.0, m_outTime);
+            if (in + out > end - start) {
+                const double share = (end - start) / (in + out);
+                in *= share;
+                out *= share;
+            }
+            leaving = seconds > end - out;
+            if (leaving)
+                gone = 1.0 - (end - seconds) / out;
+            else if (seconds - start < in)
+                gone = (seconds - start) / in;
+        }
+    }
+
+    if (m_capitals == QLatin1String("upper"))
+        line = line.toUpper();
+    else if (m_capitals == QLatin1String("lower"))
+        line = line.toLower();
+
+    const LyricUnit unit = unitOf(leaving ? m_outPieces : m_inPieces);
+    const bool other = m_line != line || m_unit != unit;
+    if (other) {
+        m_line = line;
+        m_unit = unit;
+        m_pieces.clear();
+        const QVector<LyricPiece> pieces = line.isEmpty() ? QVector<LyricPiece>()
+                                                          : splitLine(line, unit);
+        for (const LyricPiece &piece : pieces) {
+            m_pieces << QVariantMap{{QStringLiteral("text"), piece.text},
+                                    {QStringLiteral("at"), piece.at}};
+        }
+    }
+
+    // Everybody takes `each` of the time, and starts when the one before is far enough on.
+    const QVector<int> order = pieceOrder(int(m_pieces.size()),
+                                          orderOf(leaving ? m_outOrder : m_inOrder), which);
+    const LyricMovement movement = movementOf(leaving ? m_outMovement : m_inMovement);
+    const double apart = 1.0 - std::clamp(leaving ? m_outOverlap : m_inOverlap, 0.0, 1.0);
+    const int places = order.isEmpty() ? 0 : 1 + *std::max_element(order.cbegin(), order.cend());
+    const double each = 1.0 / (1.0 + std::max(0, places - 1) * apart);
+    QList<qreal> amounts;
+    amounts.reserve(order.size());
+    for (const int place : order) {
+        // The last one ends when the time does, and not a rounding error later.
+        const double own = gone >= 1.0
+            ? 1.0 : std::clamp((gone - place * each * apart) / each, 0.0, 1.0);
+        // Going off is coming on backwards: slow to leave what it was slow to reach.
+        amounts << settle(leaving ? 1.0 - own : own, movement);
+    }
+
+    // The line first, so that nobody is ever told of amounts for pieces there are none of.
+    if (other)
+        Q_EMIT lineChanged();
+    if (m_leaving != leaving || m_amounts != amounts) {
+        m_leaving = leaving;
+        m_amounts = amounts;
+        Q_EMIT moved();
+    }
+}
+
+bool LyricsNode::canBeDriven(const QString &setting) const
+{
+    static const QRegularExpression ofTime(
+        QStringLiteral("^(delay|longestLine|lineGap|(in|out)[A-Z].*)$"));
+    return !ofTime.match(setting).hasMatch() && VisualNode::canBeDriven(setting);
 }
 
 // ----------------------------------------------------------------- ImageNode

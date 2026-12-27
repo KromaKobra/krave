@@ -45,7 +45,7 @@ graph TB
     style krave_canvas fill:#232532,stroke:#6b5fb8,color:#e9e9ed
 ```
 
-Eleven test programs link whichever of these they are about.
+Twelve test programs link whichever of these they are about.
 → [guides/testing-and-debugging](../guides/testing-and-debugging.md)
 
 | Container | Links | Why it is separate |
@@ -54,7 +54,7 @@ Eleven test programs link whichever of these they are about.
 | **Signalsmith Stretch** | — | Three headers in `third_party/`, compiled into `krave_core`. Only `TimeStretch.cpp` includes them. |
 | **`krave_document`** | `krave_core`, `Qt6::Core`, `Qt6::Gui` (for `QColor`), `Qt6::Qml` | The document model, extracted in `5b8c714` because `tests/CMakeLists.txt` used to list its `.cpp` files one by one, "so every split of the model silently dropped a file from the test build". Builds headless. |
 | **`krave_canvas`** | `Quick` | What the preview shows and the exporter renders. A module apart so that C++ can use the picture without the editor, and so that the picture cannot come to depend on one. |
-| **`krave_engine`** | `krave_document`, `krave_core`, `krave_canvas`, `Quick`, `Multimedia`, `GuiPrivate` | The three engines, `ElementPictures` and `EditorContext`. Out of `krave_document` so that one needs neither Quick nor Multimedia. |
+| **`krave_engine`** | `krave_document`, `krave_core`, `krave_canvas`, `Quick`, `Multimedia`, `GuiPrivate` | The three engines, `ElementPictures`, `SystemFonts` and `EditorContext`. Out of `krave_document` so that one needs neither Quick nor Multimedia. |
 | **`krave_gui`** | `krave_engine`, `krave_canvas`, `Quilt`, `QuickControls2` | All the editor's QML. A library rather than part of the executable so that `tst_ui` can load the real `Main.qml`. |
 | **`krave`** | `krave_gui` and its QML plugin, `krave_guiplugin` | `main.cpp` only. |
 | **Quilt** | `Quick`, `QuickControls2` | The UI kit. Fetched and pinned by `cmake/Quilt.cmake`. → [ADR-0023](../decisions/0023-the-editor-is-built-on-quilt.md) |
@@ -69,7 +69,7 @@ private Gui headers and is required by the export path. See
 - There are two QML modules, `krave` (`gui/`) and `krave.canvas` (`gui/canvas/`). A file's
   path in its folder is its path in the module, so `gui/panels/TimelinePanel.qml` is
   `qrc:/qt/qml/krave/panels/TimelinePanel.qml`.
-- **All 77 `.qml` files are listed explicitly. There is no glob.** Adding a file without
+- **All 87 `.qml` files are listed explicitly. There is no glob.** Adding a file without
   adding it to its folder's `CMakeLists.txt` is the single easiest way to break this build.
 - The five singletons (`Appearance`, `Fonts`, `NodeTypes`, `GraphLayout`, `GraphSettings`) are QML files
   marked `QT_QML_SINGLETON_TYPE TRUE` in CMake plus `pragma Singleton` in the file —
@@ -85,7 +85,7 @@ private Gui headers and is required by the export path. See
 
 **One mechanism only: `QQmlContext::setContextProperty`.** There is no `QML_ELEMENT`,
 no `qmlRegisterType`, and no C++ singleton anywhere in `src/`. Ten names are
-registered in `src/engine/EditorContext.cpp:47-57`:
+registered in `src/engine/EditorContext.cpp:47-58`:
 
 | QML name | C++ type |
 |---|---|
@@ -103,7 +103,7 @@ registered in `src/engine/EditorContext.cpp:47-57`:
 `mv::Session` is deliberately **not** exposed — it is a pure C++ collaborator wired up
 in `main.cpp`.
 
-Node objects are set to `CppOwnership` (`NodeGraph.cpp:137`) so QML can never garbage
+Node objects are set to `CppOwnership` (`NodeGraph.cpp:139`) so QML can never garbage
 collect one.
 
 > **Nothing in `gui/canvas/` reads a context property.** Those files are driven purely by the data handed to them. That self-containment is exactly

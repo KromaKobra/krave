@@ -14,7 +14,7 @@ This determines most of the steps:
 
 | Kind | Base class | `visual` flag | Enters the draw list | Examples |
 |---|---|---|---|---|
-| **Draws something** | `VisualNode` | `true` | yes | spectrum, background, text, image |
+| **Draws something** | `VisualNode` | `true` | yes | spectrum, background, text, lyrics, image |
 | **Organises the graph** | `Node` | `false` | **no** | merge, transform, blur, output |
 | **Produces band data** | `AudioSourceNode` | `false` | no | audio, separator |
 

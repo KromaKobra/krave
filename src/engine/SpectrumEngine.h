@@ -85,10 +85,12 @@ public:
     ~SpectrumEngine() override;
 
     void setGraph(NodeGraph *graph);
-    void setBuffer(const AudioBuffer &buffer);
+    /// `speed` is how many times as fast as the song the sound in it is, for the words, whose
+    /// times are the song's.
+    void setBuffer(const AudioBuffer &buffer, double speed = 1.0);
     /// Another version of the same track, heard from the same moment on. The bars go on from
     /// where they are: starting them over with every step of a slider would make them flicker.
-    void replaceBuffer(const AudioBuffer &buffer);
+    void replaceBuffer(const AudioBuffer &buffer, double speed = 1.0);
 
     /// Start/stop the live preview tick.
     void start();
@@ -117,13 +119,15 @@ private:
     /// frame's volume.
     void applyResults(const QVector<AnalysisResult> &results);
     void advancePreviewDrives(double dt);
-    /// Moves every wiggle to where it is `seconds` into the track.
-    void wiggleTo(double seconds);
+    /// Moves on to `seconds` into the track, heard at `speed`, whatever goes by the time and not
+    /// by the sound: every wiggle, and the words.
+    void moveTo(double seconds, double speed);
     void resetPreviewDrives();
     void tick();
 
     NodeGraph *m_graph = nullptr;
     AudioBuffer m_buffer;
+    double m_speed = 1.0;
 
     QThread m_thread;
     SpectrumWorker *m_worker;          ///< lives on m_thread (preview)
@@ -139,6 +143,8 @@ private:
     bool m_inFlightIsStale = false;
     /// The moment in the track that the frame in flight is of.
     double m_inFlightTime = 0.0;
+    /// And how fast that was. The sound may be another by the time the frame is back.
+    double m_inFlightSpeed = 1.0;
     /// The music had not moved on when the frame in flight was asked for.
     bool m_inFlightIsPaused = false;
     /// Since a reset the music has not moved, so the links are still on their way.

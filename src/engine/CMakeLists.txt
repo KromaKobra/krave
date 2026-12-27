@@ -10,6 +10,7 @@ add_library(krave_engine STATIC
     ExportController.h ExportController.cpp
     RemixRenderer.h    RemixRenderer.cpp
     SpectrumEngine.h   SpectrumEngine.cpp
+    SystemFonts.h      SystemFonts.cpp
 )
 
 target_include_directories(krave_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

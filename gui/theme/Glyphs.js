@@ -49,6 +49,8 @@ var all = {
     "separator": "M3.5 12 H8.5 M8.5 12 C11.5 12 11.5 6.5 14.5 6.5 H20.5 M8.5 12 H20.5 M8.5 12 C11.5 12 11.5 17.5 14.5 17.5 H20.5",
     "bars": "M5.5 13 V19 M9.5 8.4 V19 M13.5 5 V19 M17.5 10.6 V19",
     "text": "M5.6 6.6 V4.8 H18.4 V6.6 M12 4.8 V19.2 M9 19.2 H15",
+    // A line of words that is sung: a note, and the words beside and under it.
+    "lyrics": "M9.4 15.6 A2.3 2.3 0 1 1 4.8 15.6 A2.3 2.3 0 1 1 9.4 15.6 Z M9.4 15.6 V5 L13.2 6.6 M16 9 H20.2 M13.4 13 H20.2 M13.4 17 H18",
     // A plain swatch: the Background node is a flat colour and nothing else.
     "fill": "M4.4 4.4 H19.6 V19.6 H4.4 Z M4.4 12 H19.6",
     // A framed picture with a horizon and a sun.

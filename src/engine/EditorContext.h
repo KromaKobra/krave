@@ -7,6 +7,7 @@
 #include "NodeGraph.h"
 #include "Project.h"
 #include "SpectrumEngine.h"
+#include "SystemFonts.h"
 
 #include <QString>
 
@@ -40,6 +41,7 @@ public:
     History history{nodeGraph, project};
     ElementPictures elementPictures{&nodeGraph, &project};
     ExportController exportController;
+    SystemFonts systemFonts;
 };
 
 } // namespace mv

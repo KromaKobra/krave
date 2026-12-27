@@ -19,7 +19,7 @@ AudioNode property written                                              [GUI]
   → AudioEngine::takeOver
       PcmCursorDevice::replaceBuffer           the same moment of the song, 20 ms of fade
   → AudioEngine::soundChanged
-      SpectrumEngine::replaceBuffer            the bars keep their state
+      SpectrumEngine::replaceBuffer            the bars keep their state; the words get its speed
       the timeline: duration, waveform, ruler
 ```
 

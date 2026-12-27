@@ -12,7 +12,7 @@ Multimedia — so all of it is testable without a window.
 ```mermaid
 graph TB
     ports["<b>NodePorts</b><br/>one static table:<br/>which type has which ports,<br/>what each input accepts"]
-    node["<b>Node</b> + 10 subclasses<br/>properties, and one input<br/>SLOT per port"]
+    node["<b>Node</b> + 11 subclasses<br/>properties, and one input<br/>SLOT per port"]
     graph["<b>NodeGraph</b><br/>the document: an UNORDERED set<br/>of nodes. Validation, cascade."]
     rl["<b>RenderList</b><br/>derived draw order"]
     proj["<b>Project</b><br/>.krv save/load<br/>via QMetaObject walk"]

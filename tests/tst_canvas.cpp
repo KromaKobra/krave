@@ -70,10 +70,12 @@ void graphOf(NodeGraph &graph, const char *type)
                      {{3, 1, QStringLiteral("visual")}});
 }
 
-/// The first item of `className` at or below `root`, or null.
+/// The first item of `className` at or below `root`, or null. A class of Qt's, or the name of a
+/// QML file.
 QQuickItem *itemOf(QQuickItem *root, const char *className)
 {
-    if (root->inherits(className))
+    if (root->inherits(className)
+        || QByteArray(root->metaObject()->className()).startsWith(QByteArray(className) + "_QMLTYPE"))
         return root;
     const auto children = root->childItems();
     for (QQuickItem *child : children) {
@@ -192,7 +194,97 @@ QUrl writePicture(const QTemporaryDir &dir)
     return image.save(path) ? QUrl::fromLocalFile(path) : QUrl();
 }
 
+/// A window with nothing on the canvas but one line of lyrics, white on black.
+struct LyricsPicture
+{
+    explicit LyricsPicture(const QString &text, QSize size = QSize(320, 180))
+    {
+        graphOf(graph, "lyrics");
+        node = qobject_cast<LyricsNode *>(graph.nodeById(3));
+        node->setProperty("lyrics", QString(QStringLiteral("[00:00.00]") + text)
+                                        .replace(u'/', QStringLiteral("\n[00:00.00]")));
+        for (const char *place : {"posX", "posY"})
+            node->setProperty(place, 0.5);
+        for (const char *extra : {"glowEnabled", "shadowEnabled"})
+            node->setProperty(extra, false);
+        canvas = makeCanvas(engine, graph);
+        if (!canvas)
+            return;
+        canvas->setSize(size);
+        canvas->setProperty("canvasColor", QColor(Qt::black));
+        window.setColor(Qt::black);
+        window.resize(size);
+        canvas->setParentItem(window.contentItem());
+        window.show();
+        ready = QTest::qWaitForWindowExposed(&window);
+    }
+
+    /// The picture at 2 s, when it is all there, or at another moment.
+    QImage at(double seconds = 2.0)
+    {
+        node->showAt(seconds, 1.0);
+        return window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    }
+
+    NodeGraph graph;
+    LyricsNode *node = nullptr;
+    QQmlEngine engine;
+    QQuickWindow window;
+    std::unique_ptr<QQuickItem> canvas;
+    bool ready = false;
+};
+
+/// The smallest rectangle with everything in it that is brighter than `least`.
+QRect extentOf(const QImage &image, int least = 60)
+{
+    QRect extent;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            if (qGray(image.pixel(x, y)) > least)
+                extent |= QRect(x, y, 1, 1);
+        }
+    }
+    return extent;
+}
+
+/// How many pixels are not the same, give or take what rounding makes of them.
+int pixelsApart(const QImage &a, const QImage &b)
+{
+    if (a.size() != b.size())
+        return std::max(a.width() * a.height(), b.width() * b.height());
+    int apart = 0;
+    for (int y = 0; y < a.height(); ++y) {
+        for (int x = 0; x < a.width(); ++x) {
+            const QRgb p = a.pixel(x, y), q = b.pixel(x, y);
+            apart += std::max({qAbs(qRed(p) - qRed(q)), qAbs(qGreen(p) - qGreen(q)),
+                               qAbs(qBlue(p) - qBlue(q))}) > 2;
+        }
+    }
+    return apart;
+}
+
+/// The most any channel of any pixel is apart.
+int largestDifference(const QImage &a, const QImage &b)
+{
+    int largest = a.size() == b.size() ? 0 : 255;
+    for (int y = 0; largest < 255 && y < a.height(); ++y) {
+        for (int x = 0; x < a.width(); ++x) {
+            const QRgb p = a.pixel(x, y);
+            const QRgb q = b.pixel(x, y);
+            largest = std::max({largest, qAbs(qRed(p) - qRed(q)), qAbs(qGreen(p) - qGreen(q)),
+                                qAbs(qBlue(p) - qBlue(q))});
+        }
+    }
+    return largest;
+}
+
 } // namespace
+
+#define NEEDS_A_DISPLAY()                                                                    \
+    do {                                                                                     \
+        if (QGuiApplication::platformName() == QLatin1String("offscreen"))                   \
+            QSKIP("the words are drawn by a shader, which needs a display");                 \
+    } while (false)
 
 /// The picture, alone: gui/canvas with no Quilt, no theme and no editor, which is how
 /// the exporter uses it.
@@ -236,6 +328,32 @@ private Q_SLOTS:
     void aThinGapIsAsDarkAsItIsWide();
     void aWiggleMovesLayersAndGroups();
     void aDrivenImageDecodesOnce();
+
+    // ---- lyrics
+    void aLineIsSetLikeText_data();
+    void aLineIsSetLikeText();
+    void aLineFitsItsBox();
+    void theLineIsTheSameAtEverySize_data();
+    void theLineIsTheSameAtEverySize();
+    void nothingIsDrawnBetweenLines();
+    void oneLineFollowsAnotherAtOnce();
+    void aSizeThatFollowsTheMusicStartsNothingOver();
+    void theGlowFadesWithItsLetter();
+    void nothingIsCutOff_data();
+    void nothingIsCutOff();
+    void offCostsNothing();
+    void picturesInALineKeepTheirColours();
+    void piecesLandWhereTheLineWould_data();
+    void piecesLandWhereTheLineWould();
+    void everyWayOfComingOnMovesThePicture_data();
+    void everyWayOfComingOnMovesThePicture();
+    void aLineThatMovesIsNotCutOff_data();
+    void aLineThatMovesIsNotCutOff();
+    void whatIsFarAwayTakesNoRoom();
+    void aLineTurnsAndGrowsAboutItsOwnMiddle_data();
+    void aLineTurnsAndGrowsAboutItsOwnMiddle();
+    void aWordInTwoRowsMovesAsOne();
+
     void aHiddenLayerCanStillBeCopied();
     void aCopyHasTheWholePlacement();
     void aDeletedNodeIsNotRead_data();
@@ -433,6 +551,13 @@ void TestCanvas::everyDrivableSettingMovesThePicture()
         node->setProperty("rotation", 30.0); // a pivot is nothing without a turn to make
     if (auto *placed = qobject_cast<PlacedNode *>(node))
         placed->wiggleTo(1.0); // an amount of no motion is no motion
+    if (auto *lyrics = qobject_cast<LyricsNode *>(node)) {
+        lyrics->setProperty("lyrics", QStringLiteral("[00:00.00]Word\n[00:00.00]Wort"));
+        lyrics->setProperty("alignment", QStringLiteral("left"));
+        if (setting == QLatin1String("sizeH"))
+            lyrics->setProperty("fontScale", 0.3); // so that two rows only just fit
+        lyrics->showAt(2.0, 1.0);
+    }
     if (auto *spectrum = qobject_cast<SpectrumNode *>(node)) {
         if (setting == QLatin1String("melt"))
             spectrum->setProperty("shape", QStringLiteral("fluid"));
@@ -1221,6 +1346,548 @@ void TestCanvas::aDrivenImageDecodesOnce()
     node->setLive("cropW", 0.75);
     QCOMPARE(decodedWidth(), 960);
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aLineIsSetLikeText_data()
+{
+    QTest::addColumn<QString>("alignment");
+    for (const char *alignment : {"left", "center", "right"})
+        QTest::newRow(alignment) << QString::fromLatin1(alignment);
+}
+
+void TestCanvas::aLineIsSetLikeText()
+{
+    // The same words, size and font as a Text node's come out in the same place.
+    NEEDS_A_DISPLAY();
+    QFETCH(QString, alignment);
+    LyricsPicture picture(QStringLiteral("Some words"));
+    QVERIFY(picture.ready);
+    Node *text = picture.graph.nodeById(picture.graph.addNode(QStringLiteral("text"), 0, 0));
+    text->setProperty("text", QStringLiteral("Some words"));
+    // 18 px, because a Text node's size is a whole number of them.
+    for (Node *node : {static_cast<Node *>(picture.node), text}) {
+        for (const auto &[name, value] : std::initializer_list<std::pair<const char *, QVariant>>{
+                 {"posX", 0.4}, {"posY", 0.6}, {"sizeW", 0.7}, {"sizeH", 0.3}, {"fontScale", 0.1},
+                 {"fontWeight", 400}, {"alignment", alignment}}) {
+            QVERIFY2(node->setProperty(name, value), name);
+        }
+    }
+    const QRect lyrics = extentOf(picture.at());
+    QVERIFY(lyrics.width() > 60);
+    QVERIFY(picture.graph.link(text->nodeId(), 1, QStringLiteral("visual"))); // in its place
+    const QRect plain = extentOf(picture.at());
+    for (const int off : {lyrics.left() - plain.left(), lyrics.right() - plain.right(),
+                          lyrics.top() - plain.top(), lyrics.bottom() - plain.bottom()}) {
+        QVERIFY2(qAbs(off) <= 1, qPrintable(QStringLiteral("%1 px").arg(off)));
+    }
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aLineFitsItsBox()
+{
+    NEEDS_A_DISPLAY();
+    LyricsPicture picture(QStringLiteral("Quite a few more words than there is any room for in here"));
+    QVERIFY(picture.ready);
+    picture.node->setProperty("sizeW", 0.6); // from 64 to 256
+    picture.node->setProperty("sizeH", 0.4);
+    picture.node->setProperty("fontScale", 0.1);
+
+    // Smaller until it is as wide as the box, and in one row.
+    const QRect shrunk = extentOf(picture.at());
+    QVERIFY2(shrunk.left() >= 63 && shrunk.right() <= 257, qPrintable(QString::number(shrunk.width())));
+    QVERIFY(shrunk.width() > 185);
+    QVERIFY(shrunk.height() < 14);
+
+    // As large as it was asked for, in as many rows as that takes.
+    picture.node->setProperty("tooLong", QStringLiteral("wrap"));
+    const QRect wrapped = extentOf(picture.at());
+    QVERIFY2(wrapped.left() >= 63 && wrapped.right() <= 257, qPrintable(QString::number(wrapped.width())));
+    QVERIFY2(wrapped.height() > 45, qPrintable(QString::number(wrapped.height())));
+    QVERIFY(qAbs(wrapped.center().y() - 90) <= 4);
+
+    // A translation is a second row, and both have to be in the strip.
+    picture.node->setProperty("tooLong", QStringLiteral("shrink"));
+    picture.node->setProperty("lyrics", QStringLiteral("[00:00.00]Himmel\n[00:00.00]Heaven"));
+    picture.node->setProperty("sizeH", 0.1); // from 81 to 99
+    const QRect both = extentOf(picture.at());
+    QVERIFY2(both.top() >= 80 && both.bottom() <= 99, qPrintable(QString::number(both.height())));
+    QVERIFY(both.height() > 11);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::theLineIsTheSameAtEverySize_data()
+{
+    QTest::addColumn<QString>("tooLong");
+    QTest::newRow("in one row") << QStringLiteral("shrink");
+    QTest::newRow("in several") << QStringLiteral("wrap");
+}
+
+void TestCanvas::theLineIsTheSameAtEverySize()
+{
+    // A preview and a 4K export of it. Laid out by the pixel, the two would round the letters'
+    // widths differently, and now and then break a line at another word.
+    NEEDS_A_DISPLAY();
+    QFETCH(QString, tooLong);
+    const QString words = QStringLiteral("Words enough that some of them may have to go in another row");
+    QList<QRect> extents;
+    for (const int scale : {1, 4}) {
+        LyricsPicture picture(words, QSize(320, 180) * scale);
+        QVERIFY(picture.ready);
+        picture.node->setProperty("sizeW", 0.5);
+        picture.node->setProperty("fontScale", 0.093);
+        picture.node->setProperty("tooLong", tooLong);
+        const QRect extent = extentOf(picture.at());
+        QVERIFY(!extent.isEmpty());
+        extents << QRect(extent.topLeft() / scale, extent.bottomRight() / scale);
+    }
+    const QRect small = extents.constFirst();
+    const QRect large = extents.constLast();
+    for (const int off : {small.left() - large.left(), small.right() - large.right(),
+                          small.top() - large.top(), small.bottom() - large.bottom()}) {
+        QVERIFY2(qAbs(off) <= 1, qPrintable(QStringLiteral("%1 px").arg(off)));
+    }
+}
+
+void TestCanvas::nothingIsDrawnBetweenLines()
+{
+    NEEDS_A_DISPLAY();
+    LyricsPicture picture(QStringLiteral("Words"));
+    QVERIFY(picture.ready);
+    picture.node->setProperty("lyrics", QStringLiteral("[00:01.00]Words\n[00:03.00]\n[00:05.00]More"));
+    QVERIFY(extentOf(picture.at(0.5), 0).isEmpty());
+    QVERIFY(!extentOf(picture.at(2.0)).isEmpty());
+    QVERIFY(extentOf(picture.at(4.0), 0).isEmpty());
+    // Half on is half as bright.
+    const QImage whole = picture.at(2.0);
+    const QImage half = picture.at(1.1);
+    int brightest = 0;
+    for (int y = 0; y < half.height(); ++y) {
+        for (int x = 0; x < half.width(); ++x)
+            brightest = std::max(brightest, qGray(half.pixel(x, y)));
+    }
+    QVERIFY2(qAbs(brightest - 128) <= 3, qPrintable(QString::number(brightest)));
+    QVERIFY(qAbs(extentOf(half, 30).width() - extentOf(whole).width()) <= 2);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::oneLineFollowsAnotherAtOnce()
+{
+    // With nothing between them there is no moment for the items of the last line to go away in.
+    NEEDS_A_DISPLAY();
+    QTest::failOnWarning(QRegularExpression(QStringLiteral(".")));
+    for (const char *pieces : {"line", "words", "letters"}) {
+        LyricsPicture picture(QStringLiteral("Words"));
+        QVERIFY(picture.ready);
+        picture.node->setProperty("lyrics", QStringLiteral("[00:01.00]A longer line than that\n[00:02.00]Short"
+                                                           "\n[00:03.00]Again a long one"));
+        picture.node->setProperty("lineGap", 0.0);
+        picture.node->setProperty("inTime", 0.0);
+        picture.node->setProperty("outTime", 0.0);
+        picture.node->setProperty("inPieces", QString::fromLatin1(pieces));
+        const QImage first = picture.at(1.99);
+        const QImage second = picture.at(2.0);
+        const QImage third = picture.at(3.0);
+        QVERIFY(!extentOf(second).isEmpty());
+        QVERIFY(extentOf(second).width() < extentOf(first).width() / 2);
+        QVERIFY(extentOf(third).width() > extentOf(second).width() * 2);
+        QCOMPARE(pixelsApart(picture.at(1.99), first), 0);
+    }
+}
+
+void TestCanvas::aSizeThatFollowsTheMusicStartsNothingOver()
+{
+    // It is another size every frame, and making the letters anew every frame would show.
+    LyricsPicture picture(QStringLiteral("Words"));
+    QVERIFY(picture.canvas);
+    picture.node->setProperty("inPieces", QStringLiteral("letters"));
+    picture.node->showAt(2.0, 1.0);
+    QQuickItem *frame = frameAt(picture.canvas.get(), 0);
+    QVERIFY(frame);
+    for (const char *tooLong : {"shrink", "wrap"}) {
+        picture.node->setProperty("tooLong", QString::fromLatin1(tooLong));
+        const QPointer<QQuickItem> letter = itemOf(itemOf(frame, "QQuickRepeater")->parentItem(), "QQuickText");
+        QVERIFY(letter);
+        const QString size = QStringLiteral("fontScale");
+        for (const double now : {0.05, 0.06, 0.055}) {
+            picture.node->setLive(size, now);
+            QVERIFY(letter);
+        }
+    }
+}
+
+void TestCanvas::theGlowFadesWithItsLetter()
+{
+    // Half on is half way between nothing and all of it, everywhere: in the letters, in the glow
+    // around them and in the shadow. Fading the letters over a glow that is whole would show the
+    // glow through them, brightest where the letters should be.
+    NEEDS_A_DISPLAY();
+    LyricsPicture picture(QStringLiteral("Words"));
+    QVERIFY(picture.ready);
+    picture.canvas->setProperty("canvasColor", QColor(128, 128, 128)); // so that a shadow shows
+    picture.node->setProperty("lyrics", QStringLiteral("[00:01.00]Words"));
+    picture.node->setProperty("fontScale", 0.2);
+    picture.node->setProperty("glowEnabled", true);
+    picture.node->setProperty("glowColor", QColor(QStringLiteral("#4a63d8")));
+    picture.node->setProperty("shadowEnabled", true);
+    picture.node->setProperty("shadowColor", QColor(0, 0, 0, 200));
+    picture.node->setProperty("shadowX", 0.03);
+    picture.node->setProperty("shadowY", 0.03);
+    const QImage none = picture.at(0.5);
+    const QImage whole = picture.at(2.0);
+    const QImage half = picture.at(1.1);
+    QVERIFY(largestDifference(none, whole) > 100);
+
+    int off = 0;
+    bool glows = false;
+    bool shades = false;
+    for (int y = 0; y < half.height(); ++y) {
+        for (int x = 0; x < half.width(); ++x) {
+            const QRgb all = whole.pixel(x, y);
+            const QRgb nil = none.pixel(x, y);
+            const QRgb now = half.pixel(x, y);
+            off = std::max({off, qAbs(qRed(now) - (qRed(all) + qRed(nil)) / 2),
+                            qAbs(qGreen(now) - (qGreen(all) + qGreen(nil)) / 2),
+                            qAbs(qBlue(now) - (qBlue(all) + qBlue(nil)) / 2)});
+            glows = glows || qBlue(all) - qRed(all) > 60;
+            shades = shades || qGray(all) < 80;
+        }
+    }
+    QVERIFY(glows);
+    QVERIFY(shades);
+    QVERIFY2(off <= 6, qPrintable(QStringLiteral("%1 of 255").arg(off)));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::nothingIsCutOff_data()
+{
+    QTest::addColumn<QVariantMap>("settings");
+    using Map = QVariantMap;
+    QTest::newRow("a wide glow") << Map{{"glowSize", 0.05}, {"glowStrength", 6.0}};
+    QTest::newRow("letters taller than the box") << Map{{"fontScale", 0.4}, {"sizeH", 0.05}};
+    QTest::newRow("a shadow far away") << Map{{"glowEnabled", false}, {"shadowX", -0.3}, {"shadowY", 0.25}};
+    QTest::newRow("a shadow far away, the other way")
+        << Map{{"glowEnabled", false}, {"shadowX", 0.3}, {"shadowY", -0.25}};
+    QTest::newRow("a line as wide as the box") << Map{{"sizeW", 0.4}, {"fontScale", 0.3}};
+}
+
+void TestCanvas::nothingIsCutOff()
+{
+    NEEDS_A_DISPLAY();
+    QFETCH(QVariantMap, settings);
+    LyricsPicture picture(QStringLiteral("Words"), QSize(640, 360));
+    QVERIFY(picture.ready);
+    for (const auto &[name, value] : std::initializer_list<std::pair<const char *, QVariant>>{
+             {"color", QColor(Qt::transparent)}, // letters do have edges
+             {"glowEnabled", true}, {"glowColor", QColor(Qt::white)}, {"glowSize", 0.03},
+             {"shadowEnabled", true}, {"shadowColor", QColor(Qt::white)}, {"shadowSize", 0.03},
+             {"fontScale", 0.15}}) {
+        QVERIFY2(picture.node->setProperty(name, value), name);
+    }
+    for (auto it = settings.cbegin(); it != settings.cend(); ++it)
+        QVERIFY2(picture.node->setProperty(qPrintable(it.key()), it.value()), qPrintable(it.key()));
+
+    // A blurred edge fades to nothing. One that is cut has light right beside black.
+    const QImage image = picture.at();
+    QVERIFY(!extentOf(image).isEmpty());
+    int step = 0;
+    for (int y = 1; y < image.height(); ++y) {
+        for (int x = 1; x < image.width(); ++x) {
+            const int here = qGray(image.pixel(x, y));
+            for (const int there : {qGray(image.pixel(x - 1, y)), qGray(image.pixel(x, y - 1))}) {
+                if (here == 0 || there == 0)
+                    step = std::max(step, qAbs(here - there));
+            }
+        }
+    }
+    QVERIFY2(step <= 5, qPrintable(QString::number(step)));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::offCostsNothing()
+{
+    // Each blurred copy is two passes over textures of its own.
+    LyricsPicture picture(QStringLiteral("Words"));
+    QVERIFY(picture.canvas);
+    QQuickItem *frame = frameAt(picture.canvas.get(), 0);
+    QVERIFY(frame);
+    QVERIFY(!itemOf(frame, "LyricsBlur"));
+    picture.node->setProperty("shadowEnabled", true);
+    QVERIFY(itemOf(frame, "LyricsBlur"));
+    picture.node->setProperty("shadowEnabled", false);
+    picture.node->setProperty("glowEnabled", true);
+    QVERIFY(itemOf(frame, "LyricsBlur"));
+}
+
+void TestCanvas::picturesInALineKeepTheirColours()
+{
+    NEEDS_A_DISPLAY();
+    LyricsPicture picture(QStringLiteral("\U0001F34E")); // a red apple
+    QVERIFY(picture.ready);
+    picture.node->setProperty("lyrics", QStringLiteral("[00:01.00]\U0001F34E"));
+    picture.node->setProperty("fontScale", 0.5);
+    picture.node->setProperty("color", QColor(Qt::white));
+    const auto red = [](const QImage &image) {
+        int most = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x)
+                most = std::max(most, qRed(image.pixel(x, y)) - qBlue(image.pixel(x, y)));
+        }
+        return most;
+    };
+    Node *text = picture.graph.nodeById(picture.graph.addNode(QStringLiteral("text"), 0, 0));
+    text->setProperty("text", QStringLiteral("\U0001F34E"));
+    text->setProperty("fontScale", 0.5);
+    const QImage lyrics = picture.at(2.0);
+    const int half = red(picture.at(1.1));
+    QVERIFY(picture.graph.link(text->nodeId(), 1, QStringLiteral("visual")));
+    const int plain = red(picture.at(2.0));
+    if (plain < 60)
+        QSKIP("no font with coloured pictures here");
+    QVERIFY2(qAbs(red(lyrics) - plain) <= 12, qPrintable(QString::number(red(lyrics))));
+    QVERIFY2(qAbs(half - plain / 2) <= 12, qPrintable(QString::number(half))); // and fades like the rest
+}
+
+void TestCanvas::piecesLandWhereTheLineWould_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QVariantMap>("settings");
+    using Map = QVariantMap;
+    const auto row = [](const char *name, const char *line, const Map &settings) {
+        QTest::newRow(name) << QString::fromUtf8(line) << settings;
+    };
+    row("letters that are kerned", "AVATAR To Te Wa. Yo, LTAV", {});
+    row("two rows", "Lights come on/Es wird hell", {});
+    row("wrapped", "Words enough that some of them have to go in another row",
+        {{"tooLong", "wrap"}, {"sizeW", 0.5}});
+    row("wrapped, to the right", "Words enough that some of them have to go in another row",
+        {{"tooLong", "wrap"}, {"sizeW", 0.5}, {"alignment", "right"}});
+    row("made smaller", "Words enough that this line has to be made a good deal smaller", {{"sizeW", 0.5}});
+    row("spaced and slanted", "Spaced out", {{"letterSpacing", 0.2}, {"italic", true}, {"alignment", "left"}});
+    row("Japanese", "夜の海に灯りがともる", {});
+    // A row can end in the middle of a word, where there are no spaces or where there is no room.
+    row("wrapped between two letters", "夜の海に灯りがともる夜の海",
+        {{"tooLong", "wrap"}, {"sizeW", 0.3}});
+    row("a word longer than a row", "An uncharacteristically long one",
+        {{"tooLong", "wrap"}, {"sizeW", 0.3}});
+    row("a word longer than a row, to the right", "An uncharacteristically long one",
+        {{"tooLong", "wrap"}, {"sizeW", 0.3}, {"alignment", "right"}});
+    row("two scripts, wrapped", "Tonight 夜の海に灯りがともる we go",
+        {{"tooLong", "wrap"}, {"sizeW", 0.4}});
+    row("two scripts", "Tonight 夜の海 we go/Heute Nacht \U0001F30A am Meer", {});
+    row("from right to left", "أضواء على البحر", {});
+}
+
+void TestCanvas::piecesLandWhereTheLineWould()
+{
+    // Or a line would jump the moment it was all there, or as it began to go.
+    NEEDS_A_DISPLAY();
+    QFETCH(QString, line);
+    QFETCH(QVariantMap, settings);
+    LyricsPicture picture(line, QSize(640, 360));
+    QVERIFY(picture.ready);
+    picture.node->setProperty("fontScale", 0.08);
+    picture.node->setProperty("sizeH", 0.5);
+    for (auto it = settings.cbegin(); it != settings.cend(); ++it)
+        QVERIFY2(picture.node->setProperty(qPrintable(it.key()), it.value()), qPrintable(it.key()));
+
+    const QImage whole = picture.at();
+    QVERIFY(!extentOf(whole).isEmpty());
+    for (const char *pieces : {"words", "letters"}) {
+        picture.node->setProperty("inPieces", QString::fromLatin1(pieces));
+        const QImage split = picture.at();
+        QVERIFY(picture.node->pieces().size() > 1 || !line.contains(u' '));
+        // Qt fills a single pixel here and there of a curve differently wherever it is drawn. A
+        // tenth of a pixel to the side would be hundreds.
+        const int apart = pixelsApart(split, whole);
+        QVERIFY2(apart <= 5, qPrintable(QStringLiteral("%1: %2 pixels").arg(QLatin1String(pieces)).arg(apart)));
+    }
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::everyWayOfComingOnMovesThePicture_data()
+{
+    QTest::addColumn<QString>("way");
+    QTest::addColumn<QString>("setting");
+    QTest::addColumn<QVariant>("value");
+    for (const char *way : {"in", "out"}) {
+        const auto row = [way](const char *setting, const QVariant &value) {
+            QTest::addRow("%s%s %s", way, setting, qPrintable(value.toString()))
+                << QString::fromLatin1(way) << QString::fromLatin1(setting) << value;
+        };
+        row("Pieces", "line");
+        row("Pieces", "letters");
+        row("Overlap", 0.0);
+        row("Order", "backward");
+        row("Order", "middle");
+        row("Order", "random");
+        row("Fade", false);
+        row("SlideX", 0.1);
+        row("SlideY", -0.1);
+        row("Zoom", 0.2);
+        row("Zoom", 3.0);
+        row("Turn", 60.0);
+        row("Blur", 0.03);
+        row("Movement", "soft");
+        row("Movement", "overshoot");
+    }
+}
+
+void TestCanvas::everyWayOfComingOnMovesThePicture()
+{
+    NEEDS_A_DISPLAY();
+    QFETCH(QString, way);
+    QFETCH(QString, setting);
+    QFETCH(QVariant, value);
+    LyricsPicture picture(QStringLiteral("Words"));
+    QVERIFY(picture.ready);
+    picture.node->setProperty("lyrics", QStringLiteral("[00:01.00]So we go on\n[00:09.00]"));
+    picture.node->setProperty("fontScale", 0.15);
+    picture.node->setProperty("shadowEnabled", true);
+    for (const char *side : {"in", "out"}) {
+        picture.node->setProperty(QByteArray(side) + "Time", 1.0);
+        picture.node->setProperty(QByteArray(side) + "Pieces", QStringLiteral("words"));
+    }
+    const double during = way == QLatin1String("in") ? 1.4 : 8.6;
+    const QImage before = picture.at(during);
+    const QImage there = picture.at(5.0);
+    QCOMPARE(picture.at(during), before); // or a difference would mean nothing
+
+    QVERIFY(picture.node->setProperty(qPrintable(way + setting), value));
+    QVERIFY(largestDifference(picture.at(during), before) > 20);
+    QVERIFY(!extentOf(picture.at(during), 30).isEmpty()); // moved, not gone
+    // And once it is there, it is there: nothing of it is left on a line that is not moving.
+    QVERIFY2(largestDifference(picture.at(5.0), there) <= 2,
+             qPrintable(QString::number(largestDifference(picture.at(5.0), there))));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aLineThatMovesIsNotCutOff_data()
+{
+    QTest::addColumn<double>("x");
+    QTest::addColumn<double>("y");
+    QTest::newRow("from the right") << 0.5 << 0.0;
+    QTest::newRow("from the left") << -0.5 << 0.0;
+    QTest::newRow("from below") << 0.0 << 0.8;
+    QTest::newRow("from above") << 0.0 << -0.8;
+    QTest::newRow("from the corner") << 0.5 << -0.8;
+}
+
+void TestCanvas::aLineThatMovesIsNotCutOff()
+{
+    // Half way in, the picture is the one of a line that is there, moved by half as much.
+    NEEDS_A_DISPLAY();
+    QFETCH(double, x);
+    QFETCH(double, y);
+    LyricsPicture picture(QStringLiteral("Words"));
+    QVERIFY(picture.ready);
+    picture.node->setProperty("lyrics", QStringLiteral("[00:01.00]Words"));
+    picture.node->setProperty("sizeW", 0.3);
+    picture.node->setProperty("sizeH", 0.1);
+    picture.node->setProperty("inTime", 1.0);
+    picture.node->setProperty("inFade", false);
+    picture.node->setProperty("shadowEnabled", true);
+    picture.node->setProperty("shadowColor", QColor(Qt::white));
+    picture.node->setProperty("shadowSize", 0.03);
+    const QImage there = picture.at(3.0);
+    const QRect extent = extentOf(there, 0);
+
+    picture.node->setProperty("inSlideX", x);
+    picture.node->setProperty("inSlideY", y);
+    QVERIFY(extentOf(picture.at(1.0), 0).isEmpty()); // not begun, and it does not fade
+    const QImage half = picture.at(1.5);
+    const QPoint moved(qRound(x * 160), qRound(y * 90));
+    QCOMPARE(extentOf(half, 0), extent.translated(moved));
+    QVERIFY(largestDifference(half.copy(extent.translated(moved)), there.copy(extent)) <= 2);
+}
+
+void TestCanvas::whatIsFarAwayTakesNoRoom()
+{
+    // Everything a line can reach is in one texture. A graphics card has a largest one, often no
+    // more than four times as wide as a 4K video, and draws nothing at all beyond that.
+    LyricsPicture picture(QStringLiteral("Words enough to fill the width of the box, or nearly so"), QSize(640, 360));
+    QVERIFY(picture.canvas);
+    const std::pair<const char *, double> settings[] = {
+        {"inZoom", 5.0}, {"inSlideX", -3.0}, {"inSlideY", -3.0}, {"outSlideX", 3.0}, {"outSlideY", 3.0},
+        {"outBlur", 0.5}};
+    for (const auto &[name, value] : settings)
+        picture.node->setProperty(name, value);
+    picture.node->showAt(2.0, 1.0);
+    const QRectF room = frameAt(picture.canvas.get(), 0)->property("room").toRectF();
+    QVERIFY2(room.width() >= 3 * 640 - 64 && room.width() <= 3 * 640 + 64, qPrintable(QString::number(room.width())));
+    QVERIFY2(room.height() <= 3 * 360 + 64, qPrintable(QString::number(room.height())));
+}
+
+void TestCanvas::aLineTurnsAndGrowsAboutItsOwnMiddle_data()
+{
+    QTest::addColumn<QString>("alignment");
+    QTest::addColumn<QString>("tooLong");
+    for (const char *alignment : {"left", "center", "right"}) {
+        for (const char *tooLong : {"shrink", "wrap"})
+            QTest::addRow("%s, %s", alignment, tooLong) << QString::fromLatin1(alignment)
+                                                        << QString::fromLatin1(tooLong);
+    }
+}
+
+void TestCanvas::aLineTurnsAndGrowsAboutItsOwnMiddle()
+{
+    NEEDS_A_DISPLAY();
+    QFETCH(QString, alignment);
+    QFETCH(QString, tooLong);
+    LyricsPicture picture(QStringLiteral("Words"), QSize(640, 360));
+    QVERIFY(picture.ready);
+    picture.node->setProperty("lyrics", QStringLiteral("[00:01.00]HHHHHH"));
+    picture.node->setProperty("alignment", alignment);
+    picture.node->setProperty("tooLong", tooLong);
+    picture.node->setProperty("sizeW", 0.6);
+    picture.node->setProperty("inTime", 1.0);
+    picture.node->setProperty("inFade", false);
+    const QRect there = extentOf(picture.at(3.0));
+    QVERIFY(there.width() > 60);
+
+    picture.node->setProperty("inZoom", 3.0); // twice the size half way
+    const QRect grown = extentOf(picture.at(1.5));
+    QVERIFY2(qAbs(grown.width() - 2 * there.width()) <= 3, qPrintable(QString::number(grown.width())));
+    QVERIFY(qAbs(grown.height() - 2 * there.height()) <= 3);
+    QVERIFY((grown.center() - there.center()).manhattanLength() <= 3);
+
+    picture.node->setProperty("inZoom", 1.0);
+    picture.node->setProperty("inTurn", 180.0); // on its side half way
+    const QRect turned = extentOf(picture.at(1.5));
+    QVERIFY2(qAbs(turned.height() - there.width()) <= 3, qPrintable(QString::number(turned.height())));
+    QVERIFY(qAbs(turned.width() - there.height()) <= 3);
+    QVERIFY((turned.center() - there.center()).manhattanLength() <= 3);
+}
+
+void TestCanvas::aWordInTwoRowsMovesAsOne()
+{
+    NEEDS_A_DISPLAY();
+    LyricsPicture picture(QStringLiteral("Words"), QSize(640, 360));
+    QVERIFY(picture.ready);
+    // The long word goes first, and the short one is not there until it has arrived.
+    picture.node->setProperty("lyrics", QStringLiteral("[00:01.00]H HHHHHHHHHHHHHH"));
+    picture.node->setProperty("tooLong", QStringLiteral("wrap"));
+    picture.node->setProperty("sizeW", 0.3);
+    picture.node->setProperty("posY", 0.5);
+    picture.node->setProperty("inTime", 2.0);
+    picture.node->setProperty("inPieces", QStringLiteral("words"));
+    picture.node->setProperty("inOrder", QStringLiteral("backward"));
+    picture.node->setProperty("inOverlap", 0.0);
+    picture.node->setProperty("inFade", false);
+    const QRect there = extentOf(picture.at(2.0));
+    QVERIFY2(there.height() > 25, "two rows of it");
+
+    picture.node->setProperty("inZoom", 3.0); // twice the size half way
+    const QRect grown = extentOf(picture.at(1.5));
+    QVERIFY2(qAbs(grown.width() - 2 * there.width()) <= 3, qPrintable(QString::number(grown.width())));
+    QVERIFY2(qAbs(grown.height() - 2 * there.height()) <= 3, qPrintable(QString::number(grown.height())));
+    QVERIFY((grown.center() - there.center()).manhattanLength() <= 3);
+
+    // And is all there on the way.
+    picture.node->setProperty("inZoom", 1.0);
+    picture.node->setProperty("inTurn", 180.0);
+    const QRect turned = extentOf(picture.at(1.5));
+    QVERIFY2(qAbs(turned.height() - there.width()) <= 3, qPrintable(QString::number(turned.height())));
+    QVERIFY((turned.center() - there.center()).manhattanLength() <= 3);
 }
 
 void TestCanvas::aDeletedNodeIsNotRead_data()

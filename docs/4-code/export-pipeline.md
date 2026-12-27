@@ -111,7 +111,8 @@ Order per frame (`ExportController.cpp:433-507`):
 3. **Backpressure check** (below).
 4. `t = frameIndex / fps`, `dt = 1 / fps`.
 5. `m_spectrum->renderFrameSync(t, dt)` — runs the export worker **synchronously on the
-   GUI thread**, writing the same `Node` objects.
+   GUI thread**, writing the same `Node` objects. The wiggles and the line of lyrics move to `t` in the
+   same call, so neither has a clock of its own.
 6. `animationDriver->step()`.
 7. `polishItems()` → `beginFrame()` → `sync()` → `render()`.
 8. `QRhiReadbackResult`; `batch->readBackTexture(m_texture)`.

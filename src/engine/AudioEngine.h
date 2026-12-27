@@ -129,6 +129,9 @@ public:
     bool isRemixing() const;
     /// Whether what is heard is anything other than the imported file.
     bool isRemixed() const { return !m_heard.isNeutral(); }
+    /// How many times as fast as the imported file the sound is that is heard. Not what is set:
+    /// a change is heard once it has been made.
+    double speed() const { return m_heard.speed; }
 
     bool hasTrack() const { return !m_buffer.isEmpty(); }
     QString trackPath() const { return m_trackPath; }
