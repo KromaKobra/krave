@@ -378,24 +378,25 @@ void SpectrumNode::takeFrame(const SpectrumFrame &frame)
     m_inactiveEdgeBars = frame.activeFrom;
 
     if (m_mirrorSpectrum) {
-        // The band order is repeated back on itself. An even total keeps the two
-        // halves the same width so the result is exactly symmetric.
+        // The band order is repeated back on itself, exactly symmetric.
         //
         // Default: lowest band at both outer edges, highest meeting in the
         // centre. With `bassInner` the order flips -- the lowest band lands in
-        // the two centre slots and the highest sits at the edges.
-        const int total = n * 2;
+        // the centre and the highest sits at the edges.
+        //
+        // `last` is the bar that mirrors bar 0. With a single centre bar the halves share
+        // the one in the middle, so it comes one sooner. On a ring they share bar 0 as well:
+        // `last` is then once round, bar 0 again, and not a bar of its own.
+        // `barActive` in BarLayerView.qml finds a bar's band the same way.
+        const bool single = m_singleCentreBar && n > 0;
+        const int last = 2 * n - (single ? 2 : 1);
+        const int total = single && m_orientation == QLatin1String("radial")
+            ? std::max(1, last) : last + 1;
         if (m_bands.size() != total)
             m_bands.resize(total);
-        for (int i = 0; i < n; ++i) {
-            const qreal v = qreal(frame.bands[i]);
-            if (m_bassInner) {
-                m_bands[n - 1 - i] = v; // left half, running outward from the centre
-                m_bands[n + i] = v;     // right half
-            } else {
-                m_bands[i] = v;             // left half, running inward from the edge
-                m_bands[total - 1 - i] = v; // right half
-            }
+        for (int i = 0; i < total; ++i) {
+            const int fromEdge = std::min(i, last - i);
+            m_bands[i] = qreal(frame.bands[m_bassInner ? n - 1 - fromEdge : fromEdge]);
         }
     } else {
         if (m_bands.size() != n)

@@ -1,6 +1,6 @@
 # ADR-0016 — Bands that collapse onto one bin are flagged, not drawn
 
-**Status:** Accepted · **Source:** commit `0ab8710`, `src/core/SpectrumAnalyzer.h:192-199` · **Pinned by:** `unresolvableLowBandsAreFlagged`
+**Status:** Accepted · **Source:** commit `0ab8710`, `src/core/SpectrumAnalyzer.h:192-199` · **Pinned by:** `unresolvableLowBandsAreFlagged`, `deadBarsAreLeftOutWhereverTheyLand`
 
 ## Context
 
@@ -31,7 +31,7 @@ which is the actual goal. Verified on a rendered frame: 70 px empty at each edge
 bars 10 px.
 
 The mirrored case needs handling too: with `mirrorSpectrum`, the dead bands appear at
-**both** edges.
+**both** edges, or around the centre with `bassInner`.
 
 The commit also settled a related question — no new property was needed to control how wide
 the row is:

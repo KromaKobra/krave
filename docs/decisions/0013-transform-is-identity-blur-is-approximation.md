@@ -1,6 +1,6 @@
 # ADR-0013 — Transform is per-layer by identity; blur is per-layer by approximation
 
-**Status:** Accepted · **Source:** `src/document/Node.h:1172-1186` and `:1230-1238`, `src/document/RenderList.h:23-39` · **Pinned by:** `transformsAccumulateOutermostFirst`, `blursAccumulateOutermostFirst`, `renderListDrawsASharedSubgraphTwice`
+**Status:** Accepted · **Source:** `src/document/Node.h:1178-1192` and `:1236-1244`, `src/document/RenderList.h:23-39` · **Pinned by:** `transformsAccumulateOutermostFirst`, `blursAccumulateOutermostFirst`, `renderListDrawsASharedSubgraphTwice`
 
 ## Context
 

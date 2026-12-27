@@ -543,6 +543,11 @@ class SpectrumNode : public VisualNode
     /// lowest band at both outer edges (treble meeting in the middle), true
     /// flips it. Only meaningful with `mirrorSpectrum`.
     Q_PROPERTY(bool bassInner MEMBER m_bassInner NOTIFY changed)
+    /// The band in the centre is drawn once. Otherwise either half brings its own, and two bars
+    /// side by side that are always level look like one twice as wide. The same goes for where
+    /// a radial spectrum closes. Off, as it was before there was a choice: a bar less makes all
+    /// the others a little wider. Only meaningful with `mirrorSpectrum`.
+    Q_PROPERTY(bool singleCentreBar MEMBER m_singleCentreBar NOTIFY changed)
     /// Radial only: hole size as a fraction of the layer's smaller dimension.
     Q_PROPERTY(qreal innerRadius MEMBER m_innerRadius NOTIFY changed)
     /// Linear only: bends the base line into a circular arc subtending
@@ -609,6 +614,7 @@ private:
     int m_inactiveEdgeBars = 0;
     bool m_mirrorSpectrum = false;
     bool m_bassInner = false;
+    bool m_singleCentreBar = false;
     QString m_shape = QStringLiteral("bars");
     qreal m_barWidthRatio = 0.65;
     qreal m_melt = 0.35;

@@ -494,6 +494,8 @@ private Q_SLOTS:
     void aCurveStandsWhereTheBarsWould_data();
     void aCurveStandsWhereTheBarsWould();
     void fluidBarsAreRoundAndFlowOutOfTheGround();
+    void deadBarsAreLeftOutWhereverTheyLand_data();
+    void deadBarsAreLeftOutWhereverTheyLand();
     void roundBarsStandWhereSquareOnesDo_data();
     void roundBarsStandWhereSquareOnesDo();
     void roundCornersRoundTheTops();
@@ -1134,6 +1136,62 @@ void TestCanvas::fluidBarsAreRoundAndFlowOutOfTheGround()
     QVERIFY(heightAt(melted, 160) > valley + 30);
     QVERIFY2(qAbs(heightAt(melted, 140) - 99) <= 2,
              qPrintable(QString::number(heightAt(melted, 140))));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::deadBarsAreLeftOutWhereverTheyLand_data()
+{
+    QTest::addColumn<bool>("mirrored");
+    QTest::addColumn<bool>("single");
+    QTest::addColumn<bool>("bassInner");
+    QTest::addColumn<QString>("orientation");
+    for (const char *orientation : {"linear", "radial"}) {
+        QTest::addRow("%s, not mirrored", orientation)
+            << false << false << false << QString::fromLatin1(orientation);
+        for (const bool single : {false, true}) {
+            for (const bool bassInner : {false, true}) {
+                QTest::addRow("%s, %s, bass %s", orientation, single ? "single" : "double",
+                              bassInner ? "inner" : "outer")
+                    << true << single << bassInner << QString::fromLatin1(orientation);
+            }
+        }
+    }
+}
+
+void TestCanvas::deadBarsAreLeftOutWhereverTheyLand()
+{
+    QFETCH(bool, mirrored);
+    QFETCH(bool, single);
+    QFETCH(bool, bassInner);
+    QFETCH(QString, orientation);
+
+    NodeGraph graph;
+    graphOf(graph, "spectrum");
+    auto *spectrum = qobject_cast<SpectrumNode *>(graph.nodeById(3));
+    QVERIFY(spectrum->setProperty("mirrorSpectrum", mirrored));
+    QVERIFY(spectrum->setProperty("singleCentreBar", single));
+    QVERIFY(spectrum->setProperty("bassInner", bassInner));
+    QVERIFY(spectrum->setProperty("orientation", orientation));
+
+    // The two lowest bands are dead, so a bar's own level says whether it is.
+    SpectrumFrame frame;
+    frame.bands = {0.1f, 0.2f, 0.6f, 0.7f, 0.8f};
+    frame.activeFrom = 2;
+    spectrum->takeFrame(frame);
+
+    QQmlEngine engine;
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    QQuickItem *view = frameAt(canvas.get(), 0);
+    QVERIFY(view);
+    const QList<qreal> bars = spectrum->bands();
+    for (int i = 0; i < bars.size(); ++i) {
+        QVariant active;
+        QVERIFY(QMetaObject::invokeMethod(view, "barActive", Q_RETURN_ARG(QVariant, active),
+                                          Q_ARG(QVariant, i)));
+        QVERIFY2(active.toBool() == (bars.at(i) > 0.5),
+                 qPrintable(QStringLiteral("bar %1 of %2").arg(i).arg(bars.size())));
+    }
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 

@@ -116,6 +116,7 @@ private Q_SLOTS:
     void renderListFollowsTheVisualChain();
     void audioSourcesAreDiscovered();
     void mirrorSpectrumIsSymmetric();
+    void aSingleCentreBarIsNotDoubled();
     void nodeIdsAreStableAcrossSaveAndLoad();
     void graphPositionsRoundTrip();
     void connectionsRoundTripByPortName();
@@ -167,6 +168,7 @@ void TestProject::roundTripPreservesEveryProperty()
     bars->setProperty("mirrorBars", true);
     bars->setProperty("mirrorSpectrum", true);
     bars->setProperty("bassInner", true);
+    bars->setProperty("singleCentreBar", true);
     bars->setProperty("innerRadius", 0.51);
     bars->setProperty("arc", -0.37);
     bars->setProperty("barsMatchArc", true);
@@ -528,6 +530,40 @@ void TestProject::mirrorSpectrumIsSymmetric()
     bars->clearFrame();
     QCOMPARE(bars->barCount(), 0);
     QCOMPARE(bars->bass(), 0.0);
+}
+
+void TestProject::aSingleCentreBarIsNotDoubled()
+{
+    // Mirrored, the band at the seam is there twice, side by side and always level: one bar
+    // two wide. Quarters, which are exact in a float, so that the lists compare as they are.
+    SpectrumNode bars;
+    const auto barsFor = [&](const QList<float> &bands) {
+        SpectrumFrame frame;
+        frame.bands = bands;
+        bars.takeFrame(frame);
+        return bars.bands();
+    };
+    using Bars = QList<qreal>;
+    QVERIFY(bars.setProperty("singleCentreBar", true));
+    QCOMPARE(barsFor({0.25f, 0.5f, 0.75f}), (Bars{0.25, 0.5, 0.75})); // nothing to halve
+
+    bars.setProperty("mirrorSpectrum", true);
+    QCOMPARE(barsFor({0.25f, 0.5f, 0.75f}), (Bars{0.25, 0.5, 0.75, 0.5, 0.25}));
+    bars.setProperty("bassInner", true);
+    QCOMPARE(barsFor({0.25f, 0.5f, 0.75f}), (Bars{0.75, 0.5, 0.25, 0.5, 0.75}));
+
+    // A ring has a second seam, where its end meets its beginning.
+    bars.setProperty("orientation", QStringLiteral("radial"));
+    QCOMPARE(barsFor({0.25f, 0.5f, 0.75f}), (Bars{0.75, 0.5, 0.25, 0.5}));
+    bars.setProperty("bassInner", false);
+    QCOMPARE(barsFor({0.25f, 0.5f, 0.75f}), (Bars{0.25, 0.5, 0.75, 0.5}));
+
+    // One band is one bar, and none is none, either way.
+    for (const char *orientation : {"radial", "linear"}) {
+        bars.setProperty("orientation", QString::fromLatin1(orientation));
+        QCOMPARE(barsFor({0.5f}), (Bars{0.5}));
+        QCOMPARE(barsFor({}), Bars());
+    }
 }
 
 void TestProject::nodeIdsAreStableAcrossSaveAndLoad()

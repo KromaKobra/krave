@@ -72,11 +72,14 @@ LayerFrame {
         if (!layerData.mirrorSpectrum)
             return index >= dead
         // Mirrored: the dead bands follow the lowest bands, so they sit at both
-        // outer edges normally and bunch around the seam when bass is inner.
-        const half = barCount / 2
-        return layerData.bassInner
-            ? (index < half - dead || index >= half + dead)
-            : (index >= dead && index < barCount - dead)
+        // outer edges normally and bunch around the seam when bass is inner. Which
+        // band a bar shows is worked out as SpectrumNode::takeFrame does it: `last`
+        // is the bar that mirrors bar 0, and on a ring with single bars at its seams
+        // that is bar 0 again, once round.
+        const last = layerData.singleCentreBar && orientation === "radial"
+            ? barCount : barCount - 1
+        const fromEdge = Math.min(index, last - index)
+        return (layerData.bassInner ? Math.floor(last / 2) - fromEdge : fromEdge) >= dead
     }
 
     function mixColor(a, b, t) {

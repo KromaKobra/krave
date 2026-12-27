@@ -157,6 +157,17 @@ LayerInspector {
             info: qsTr("Which end of the mirrored spectrum meets in the middle. "
                        + "Off puts the lowest bands at both outer edges instead.")
         }
+        CheckRow {
+            visible: root.node?.mirrorSpectrum === true
+            node: root.node; name: "singleCentreBar"
+            label: qsTr("Single centre bar")
+            info: qsTr("Draws the band in the middle once, as wide as any other bar.")
+            details: qsTr("Off, each half brings its own. The two are always the same "
+                          + "height, so where bars touch they look like one bar twice as "
+                          + "wide.\n\n"
+                          + "On a radial node this goes for the top of the ring as well as "
+                          + "the bottom.")
+        }
     }
 
     Section {
