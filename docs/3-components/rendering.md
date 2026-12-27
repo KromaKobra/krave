@@ -71,6 +71,7 @@ The rule: **all node geometry is 0..1; multiply by `frame.width` / `frame.height
 | Layer box | `box.width = sizeW × frame.width`; `box.x = (posX - sizeW/2) × frame.width` — `posX`/`posY` are **centres**, hence the `- size/2` |
 | Wiggle | `wiggleX × frame.width × wiggle.x` is added to `box.x`; the same down and round → [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md) |
 | Text size | `fontScale × frame.height` — a fraction of canvas height, not of the layer box. A line of lyrics is laid out at 100 px and scaled, so that it breaks after the same word at every size |
+| A text's glitch and streak | the jumps, the colour split and the glow are fractions of the **font size**; the streak is one of the width of the written line |
 | Glow, shadow | sizes and distances are fractions of canvas **height**, both ways |
 | A line's slide | `inSlideX × frame.width`, `inSlideY × frame.height` |
 | Blur radii, chroma radius, separation | fractions of canvas **height**, converted to pixels in QML before reaching the shader |

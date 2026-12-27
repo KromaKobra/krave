@@ -1,6 +1,6 @@
 # ADR-0030 — A wiggle is a function of the time in the track
 
-**Status:** Accepted · **Source:** `src/document/Wiggle.h`, `src/document/Node.h` (`PlacedNode`), `src/engine/SpectrumEngine.cpp`, `gui/canvas/LayerFrame.qml` · **Pinned by:** `aWiggleDependsOnTheTimeAlone`, `aWiggleGoesByTheTrackNotTheClock`, `onlyThePictureCanBeDriven`
+**Status:** Accepted · **Source:** `src/document/Wiggle.h`, `src/document/Node.h` (`PlacedNode`), `src/engine/SpectrumEngine.cpp`, `gui/canvas/LayerFrame.qml`, `src/document/TextEffects.h` · **Pinned by:** `aWiggleDependsOnTheTimeAlone`, `aWiggleGoesByTheTrackNotTheClock`, `onlyThePictureCanBeDriven`, `aTearDependsOnTheTimeAlone`, `anExportShowsTheSameEffects`
 
 ## Context
 
@@ -33,6 +33,18 @@ creator picked, and jumped to on the timeline. A simulation gives each of them a
 A layer's own wiggle moves its box, *inside* its blurs: a blur's circle stays put on the canvas
 while the picture moves behind it. A Transform's is part of its matrix, outside them, and takes
 the circle along with the group.
+
+### A text's glitch and light sweep
+
+They follow the same rule (`tearAt`, `sweepAt`), told the time in the same place.
+
+- **When a streak sets out and how long it takes cannot be linked**, for the reason the speed cannot.
+- **A glitch goes by chance, in moments of half a second.** What a creator wants is "one hit in four",
+  or "the first of each bar". The first means counting hits, and a jump along the timeline has seen
+  none of them. The second needs the bars of the song, which Krave does not know. So each moment has a
+  number between 0 and 1, made from its place in the track, and a text glitches while that is below its
+  *How often*. The hit itself comes from a link to the amount.
+- **There is no seed.** Texts that glitch at one moment are torn alike, as if one thing had hit them.
 
 ### What was turned down
 

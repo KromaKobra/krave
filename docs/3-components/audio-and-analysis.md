@@ -149,7 +149,7 @@ sequenceDiagram
     SE->>N: applyResults → source->applyFrame(frame)
     SE->>N: fan out to each SpectrumNode via its audio input
     SE->>N: DriveRunner::advance → target->setLive(setting, value)
-    SE->>N: PlacedNode::wiggleTo(the frame's time in the track)<br/>LyricsNode::showAt(that time, the speed of that sound)
+    SE->>N: PlacedNode::wiggleTo(the frame's time in the track)<br/>TextNode::effectsTo(the same time)<br/>LyricsNode::showAt(that time, the speed of that sound)
     N->>Q: bandsChanged, live → bindings re-evaluate
 ```
 

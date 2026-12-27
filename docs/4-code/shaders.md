@@ -1,8 +1,8 @@
 # 4 · Shaders
 
-**Sources:** `gui/canvas/shaders/*.frag`, `gui/graph/shaders/*.frag`, `gui/stage/shaders/*.frag`, `gui/stage/ElementOutline.qml`, `gui/CMakeLists.txt`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/SpectrumCurve.qml`, `gui/canvas/LyricsLayerView.qml`, `gui/canvas/LyricsBlur.qml`, `gui/canvas/CMakeLists.txt`
+**Sources:** `gui/canvas/shaders/*.frag`, `gui/graph/shaders/*.frag`, `gui/stage/shaders/*.frag`, `gui/stage/ElementOutline.qml`, `gui/CMakeLists.txt`, `gui/canvas/LayerFrame.qml`, `gui/canvas/BlurPass.qml`, `gui/canvas/BlurChain.qml`, `gui/canvas/SpectrumCurve.qml`, `gui/canvas/LyricsLayerView.qml`, `gui/canvas/LyricsBlur.qml`, `gui/canvas/TextEffects.qml`, `gui/canvas/CMakeLists.txt`
 
-The picture has eight fragment shaders, and the editor
+The picture has nine fragment shaders, and the editor
 [three of its own](#the-editors-own). All are `#version 440`, all use the standard `ShaderEffect`
 contract (`qt_TexCoord0`, `qt_Matrix`, `qt_Opacity`, and, but for `spectrum_curve.frag`, `sampler2D source`), and all are
 compiled to `.qsb` by `qt_add_shaders` with the prefix of their QML module — so they sit beside the
@@ -16,8 +16,9 @@ QML that references them.
 | `chroma_split.frag` | `layer.effect` | `BlurChain`, once per blur node |
 | `spectrum_curve.frag` | a plain `ShaderEffect` | `SpectrumCurve`, for a spectrum drawn as a curve, as fluid bars, or as round bars on an arc |
 | `lyrics.frag` | a plain `ShaderEffect` | `LyricsLayerView`: the letters, the glow and the shadow at once |
-| `lyrics_blur.frag` | two plain `ShaderEffect`s | `LyricsBlur`, once for the glow and once for the shadow |
+| `lyrics_blur.frag` | two plain `ShaderEffect`s | `LyricsBlur`: for the glow and for the shadow of a line of lyrics, and for the light around a text |
 | `lyrics_focus.frag` | `layer.effect` | `LyricsLayerView`, for each piece of a line that is out of focus |
+| `text_effects.frag` | a plain `ShaderEffect` | `TextEffects`: a text that glitches or has light sweep over it |
 
 ---
 
@@ -290,6 +291,33 @@ often 16384 pixels.
 `tst_canvas` looks at all of this on real pixels, from
 `theGlowFadesWithItsLetter` to `everyWayOfComingOnMovesThePicture`.
 → [ADR-0032](../decisions/0032-a-line-of-lyrics-is-a-function-of-the-track.md)
+
+---
+
+## A text that glitches
+
+```
+the Text, hidden ─→ texture ─┬───────────────────────────→ text_effects.frag ─→ the canvas
+                             └─→ LyricsBlur (across, down) ─→ as the light around the letters
+```
+
+**The light first, then the tear.** `lit()` is the text with its streak of light, at any point. The
+shader asks it for the point that has jumped to here, three times a little apart, and takes red from
+one, green from the next and blue from the last. So a glitch tears the light along with the letters.
+
+**The texture starts on a whole pixel of the canvas**, wherever the box is. The text is then drawn into
+it exactly as it would be onto the canvas, and between two glitches nobody can tell that it takes this
+way. `anEffectAtRestChangesNothing` compares the two.
+
+**It is as large as the written line and what reaches out of it**, not as the box, in steps of 64
+pixels: a font size that follows the music would make a new texture every frame.
+
+**Neither changes how see-through the text is.** The streak mixes its colour into the letters and
+leaves their alpha alone.
+
+**The nine jumps come as two `vec4` and a `float`**, since a `ShaderEffect` cannot pass on an array.
+
+→ [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md)
 
 ---
 

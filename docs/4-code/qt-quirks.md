@@ -172,7 +172,7 @@ code should be too.
 
 ## Build gotcha
 
-**All 87 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
+**All 88 `.qml` files are listed explicitly, in `gui/CMakeLists.txt` and
 `gui/canvas/CMakeLists.txt`. There is no glob.** Adding a file without listing it is the single easiest way to
 break this build, and the error is not obvious.
 

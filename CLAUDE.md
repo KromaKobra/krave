@@ -67,6 +67,9 @@ broken. The ones that fail *silently* are marked.
 - **So is a line of lyrics**, and of the speed the track is heard at. `LyricsLayerView`
   may take no time of its own: no animation, no `Qt.callLater`. *Silent* until a seek or an export.
   → [ADR-0032](docs/decisions/0032-a-line-of-lyrics-is-a-function-of-the-track.md)
+- **And so are a text's glitch and light sweep** (`TextEffects.h`), so a glitch goes by chance in
+  moments of a fixed length and never by counting hits. *Silent* until a seek or an export.
+  → [ADR-0030](docs/decisions/0030-a-wiggle-is-a-function-of-the-track.md)
 - **`NodeTypeSpec::visual` must agree with the class hierarchy** — `isVisual()` reads the
   flag, but `flatten` branches on `qobject_cast<VisualNode*>`. Nothing enforces this.
   *Silent.*
@@ -87,7 +90,7 @@ broken. The ones that fail *silently* are marked.
 - **`.krv` must never contain an audio path.** It is a portable template; `session.json`
   holds machine state. → [ADR-0017](docs/decisions/0017-no-audio-path-in-project.md)
 - **Every new `.qml` must be listed in `gui/CMakeLists.txt`** (`gui/canvas/CMakeLists.txt`
-  for a layer view). All 87 are listed explicitly; there is no glob.
+  for a layer view). All 88 are listed explicitly; there is no glob.
 - **Do not write a control Quilt already has.** No colour, size or font literals outside
   `gui/theme/` either. → [ADR-0023](docs/decisions/0023-the-editor-is-built-on-quilt.md)
 - **To copy an element, take `VisualizerCanvas.layerItem(row)`**, never something inside it, and hide

@@ -61,7 +61,7 @@ no interface at all** and can only be set by editing the file.
 
 ## `Node` — base
 
-`src/document/Node.h:70-189`. Present on every node.
+`src/document/Node.h:71-190`. Present on every node.
 
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
@@ -73,11 +73,11 @@ no interface at all** and can only be set by editing the file.
 
 `graphX`/`graphY` are properties rather than plain members so the drag handler writes
 them directly *and* the meta-walk persists them — "the same bargain the rest of the
-property set already makes" (`Node.h:79-81`).
+property set already makes" (`Node.h:80-82`).
 
 **`live` is not in the table because nobody sets it.** It is a read-only map, never saved,
 holding what to draw this frame: one key per *drivable* setting, which is every decimal
-property a non-audio type adds to `Node` except `wiggleSpeed`. A key equals its setting until a drive moves it.
+property a non-audio type adds to `Node`, less the few that `canBeDriven` turns down. A key equals its setting until a drive moves it.
 **The canvas reads `node.live.x` and the inspector reads `node.x`.**
 → [ADR-0026](../decisions/0026-a-drive-moves-a-live-value.md)
 
@@ -85,7 +85,7 @@ property a non-audio type adds to `Node` except `wiggleSpeed`. A key equals its 
 
 ## `PlacedNode` — base for everything with a place on the canvas
 
-`src/document/Node.h:197-237`. The drawn types and `TransformNode`. It adds one thing, random
+`src/document/Node.h:198-238`. The drawn types and `TransformNode`. It adds one thing, random
 motion: the **Wiggle** section of the inspector.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -104,7 +104,7 @@ it by the amounts. → [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-th
 
 ## `VisualNode` — base for everything that draws
 
-`src/document/Node.h:242-273`. Placement and compositing live here rather than on `Node`,
+`src/document/Node.h:243-274`. Placement and compositing live here rather than on `Node`,
 "because a separator has no position and an output has no opacity — and when they did,
 the inspector showed seven dead controls for them".
 
@@ -130,7 +130,7 @@ All geometry is normalized 0..1 so a project renders identically at 1280×720 pr
 
 ## `AudioSourceNode` — base for things that run an FFT
 
-`src/document/Node.h:279-316`.
+`src/document/Node.h:280-317`.
 
 | Property | Type | Access | Notes |
 |---|---|---|---|
@@ -146,7 +146,7 @@ how `SpectrumEngine` knows to skip the source entirely.
 
 ## `AudioNode` — `"audio"`
 
-`src/document/Node.h:328-373`. **Essential** — exactly one exists, cannot be created or
+`src/document/Node.h:329-374`. **Essential** — exactly one exists, cannot be created or
 deleted. The track itself, as a one-band analysis over the full range.
 
 Its settings are the **remix**: what is done to the track before anything else hears it. A drag
@@ -180,7 +180,7 @@ centre frequency lands in exactly one of those three buckets and the other two r
 
 ## `SeparatorNode` — `"separator"`
 
-`src/document/Node.h:385-503`. **26 settable properties** — the largest surface in the
+`src/document/Node.h:386-504`. **26 settable properties** — the largest surface in the
 program, and the reason spectrum nodes carry only appearance. Draws nothing.
 
 One separator can feed any number of spectrum nodes, and the FFT runs **once per
@@ -197,7 +197,7 @@ separator** rather than once per thing drawing it.
 | `hzLinearFactor` | `qreal` | `0.0` | 0 … 1 | Linear ←→ log spacing | 0 = logarithmic band spacing (equal width per octave), 1 = linear (equal width per Hz). |
 | `averageCount` | `int` | `1` | 1 … 16 step 1 | Windows averaged | Welch averaging over half-overlapped windows. Costs one extra transform each. |
 
-> `Node.h:392-393` claims `windowMs` is "Rounded up to a power of two internally". **It is
+> `Node.h:393-394` claims `windowMs` is "Rounded up to a power of two internally". **It is
 > not** — the transform is zero-padded instead, precisely so resolution is continuously
 > adjustable. The comment is stale; `Node.cpp:308-312` and `SpectrumAnalyzer.h:72-77`
 > are correct. → [ADR-0014](../decisions/0014-zero-pad-the-analysis-window.md)
@@ -247,7 +247,7 @@ constants. They are never per-frame factors.
 
 ## `SpectrumNode` — `"spectrum"`
 
-`src/document/Node.h:509-633`. The primary visualizer. Inherits all eight `VisualNode`
+`src/document/Node.h:510-634`. The primary visualizer. Inherits all eight `VisualNode`
 properties; constructor overrides `sizeH → 0.5`, `posY → 0.75`.
 
 **It carries only how the bars look.** Everything about turning audio into numbers lives
@@ -278,7 +278,7 @@ on the separator wired to its `audio` input.
 | `roundCorners` | `bool` | `false` | — | Round corners | Round tops for bars that match the arc, and round inside corners where they touch, by `cornerRadius`. Drawn by `SpectrumCurve.qml`. Only meaningful with `barsMatchArc`; the panel shows it only then, and `cornerRadius` only with it. |
 | `growUpward` | `bool` | `true` | — | **none** | Growth direction. Read by `BarLayerView.qml:321,376` but **no interface exists** — file-only. |
 
-The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:530-542`:
+The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:531-543`:
 `mirrorBars` is vertical, `mirrorSpectrum` is the frequency axis.
 
 ### Colour
@@ -307,7 +307,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `BackgroundNode` — `"background"`
 
-`src/document/Node.h:636-648`. Flat colour behind everything else; a picture is an
+`src/document/Node.h:637-649`. Flat colour behind everything else; a picture is an
 `ImageNode`'s job.
 
 | Property | Type | Default | Panel label |
@@ -318,7 +318,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `TextNode` — `"text"`
 
-`src/document/Node.h:651-687`. Constructor overrides `posY → 0.25`.
+`src/document/Node.h:656-756`. Constructor overrides `posY → 0.25`.
 
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
@@ -329,6 +329,27 @@ audio input makes it draw **nothing**, with no fallback.
 | `fontScale` | `qreal` | `0.06` | 0.01 … 0.3 step 0.001 | Font size | Point size as a **fraction of canvas height**, so text scales with resolution. |
 | `color` | `QColor` | `#ffffff` | — | Colour | |
 | `alignment` | `QString` | `"center"` | enum | Alignment | `left` · `center` · `right`. |
+
+### Glitch and light sweep
+
+Off at first, and then the text is one plain `Text` item. Where both are at a moment comes from
+`src/document/TextEffects.h`. → [ADR-0030](../decisions/0030-a-wiggle-is-a-function-of-the-track.md),
+[shaders](shaders.md#a-text-that-glitches)
+
+| Property | Type | Default | Range | Panel label | Notes |
+|---|---|---|---|---|---|
+| `glitchEnabled` | `bool` | `false` | — | Glitch | |
+| `glitchAmount` | `qreal` | `0.5` | 0 … 1 step 0.01 | Glitch amount | At 1 a slice jumps up to half the font size. The one to link to a kick, itself at 0. |
+| `glitchOften` | `qreal` | `0.25` | 0 … 1 step 0.01 | How often | The share of half seconds that may glitch. |
+| `glitchSplit` | `qreal` | `0.06` | 0 … 0.5 step 0.01 | Colour split | Fraction of the font size. |
+| `sweepEnabled` | `bool` | `false` | — | Light sweep | |
+| `sweepEvery` | `qreal` | `4.0` | 0.5 … 30 step 0.1 | Every | Seconds of the video. Cannot be linked. |
+| `sweepTakes` | `qreal` | `1.0` | 0.1 … 10 step 0.1 | Takes | The same. More than `sweepEvery` counts as that. |
+| `sweepWidth` | `qreal` | `0.15` | 0.02 … 1 step 0.01 | Streak width | From its middle to its end, as a fraction of the written line and not of the box. |
+| `sweepColor` | `QColor` | `#ff5fa2` | — | Streak colour | |
+| `sweepGlow` | `qreal` | `0.6` | 0 … 1 step 0.01 | Streak glow | |
+
+`glitchChance`, `glitchSlices` and `streak` are what to draw this frame. Read-only and not saved.
 
 `bold` is what a project had before there were weights. It still reads and writes, as
 `fontWeight >= 600`, and is not saved.
@@ -341,7 +362,7 @@ it is on. The exporter needs nothing of it: a name is all the canvas asks for.
 
 ## `LyricsNode` — `"lyrics"`
 
-`src/document/Node.h:705-897`. The words of a song, each line at its time. Constructor overrides
+`src/document/Node.h:774-966`. The words of a song, each line at its time. Constructor overrides
 `posY → 0.043`, `sizeW → 0.9`, `sizeH → 0.087`: a strip along the top.
 
 The words are the text of an `.lrc` file, **in the project**, and are read by `readLyrics`
@@ -415,7 +436,7 @@ Read-only and never saved: `lineCount`, `untimedLines`, `firstTime`, `lastTime` 
 
 ## `ImageNode` — `"image"`
 
-`src/document/Node.h:904-946`. A still picture from disk. **Has no visual input** — stacking
+`src/document/Node.h:973-1015`. A still picture from disk. **Has no visual input** — stacking
 one thing over another is what Merge is for.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -431,7 +452,7 @@ one thing over another is what Merge is for.
 
 ## `MergeNode` — `"merge"`
 
-`src/document/Node.h:958-965`. **Zero properties, and no code on the class at all.**
+`src/document/Node.h:1027-1034`. **Zero properties, and no code on the class at all.**
 
 This is the node that makes the graph a graph rather than a chain — until it existed,
 every visual type had at most one visual input and the flatten could only produce a
@@ -448,7 +469,7 @@ It is deliberately not a `VisualNode` and its inspector has nothing but its name
 
 ## `TransformNode` — `"transform"`
 
-`src/document/Node.h:984-1017`. Moves, scales and rotates its **entire upstream subgraph** as
+`src/document/Node.h:1053-1086`. Moves, scales and rotates its **entire upstream subgraph** as
 one unit. Draws nothing, has no box of its own.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -472,7 +493,7 @@ has no group opacity and no group blend — those would *not* distribute.
 
 ## `BlurNode` — `"blur"`
 
-`src/document/Node.h:1046-1093`. Three independently switchable effects plus a circle mask.
+`src/document/Node.h:1115-1162`. Three independently switchable effects plus a circle mask.
 Draws nothing. **Every amount is a fraction of canvas height, never a pixel count**, so
 a 4K export matches the preview.
 
@@ -506,7 +527,7 @@ The selected blur node's mask circle is drawn as an editor guide on the canvas
 
 ## `OutputNode` — `"output"`
 
-`src/document/Node.h:1100-1107`. **Essential**, zero properties. Exactly one exists and it
+`src/document/Node.h:1169-1176`. **Essential**, zero properties. Exactly one exists and it
 cannot be deleted.
 
 Walking its visual input backwards produces the draw order — which is the whole reason

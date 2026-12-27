@@ -136,6 +136,9 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
   each line fades in as it is sung; the words keep to the music when the remix changes its speed. A
   line can also come on word by word or letter by letter, rise, fall, zoom, turn or come into focus;
   a row of styles sets the common ones in one click. `examples/lyric-strip.krv` is one to start from.
+- A text can **glitch**, torn into slices with its colours pulled apart, and have a **light sweep**
+  across its letters every few seconds. Link the glitch to a separator that hears the kick, and
+  *How often* keeps it to some of them. `examples/kaylec-vis6.krv` does both.
 - Text and lyrics can be in **any font on your computer**. Type in the list to search it. A project
   holds the name of the font, so another computer needs that font too.
 - A spectrum can be **drawn as** bars, one smooth curve, or fluid: round bars that flow up out of a

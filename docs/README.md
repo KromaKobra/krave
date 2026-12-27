@@ -123,7 +123,7 @@ rather than silently corrected, because fixing them is a code change:
   `.vscode/launch.json:63,137` still define launch configs passing `--render`; they
   silently open the editor instead. That removal also took the export pipeline's only
   regression harness (`--render --cancel-after N`) with it.
-- **`Node.h:392` claims `windowMs` is "rounded up to a power of two internally".** It is
+- **`Node.h:393` claims `windowMs` is "rounded up to a power of two internally".** It is
   not — `Node.cpp:308-312` and `SpectrumAnalyzer.h:72-77` both say the window is
   zero-padded rather than rounded, specifically so resolution is continuous. The header
   comment is stale. See [ADR-0014](decisions/0014-zero-pad-the-analysis-window.md).

@@ -46,7 +46,7 @@ Wherever the property is consumed:
   fallback — `frame.layerData ? frame.layerData.myThing : 0.5` — because the binding
   evaluates before the data is assigned.
 - **If it is a `qreal`, the view reads `frame.layerData.live.myThing` instead.** Any decimal
-  setting on a node that is not an audio source (bar `wiggleSpeed`) can be linked to the music, and `live` is
+  setting on a node that is not an audio source (bar what its `canBeDriven` turns down) can be linked to the music, and `live` is
   where the moving value is. Reading the setting itself looks right until somebody links it.
   `everyDrivableSettingIsReadLive` in `tst_canvas` fails, naming the property. Beside it,
   `everyDrivableSettingMovesThePicture` draws the new setting on a display; if something has to
