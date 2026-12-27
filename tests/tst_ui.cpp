@@ -320,6 +320,10 @@ private Q_SLOTS:
     void aPickedNodeIsBroughtIntoView();
     void allOfThisWorksInAWindowOfItsOwn();
     void draggingTheCanvasAtFullSizeStillScrolls();
+    void ctrlScrollZoomsTheCanvasAroundThePointer();
+    void theMiddleButtonMovesTheCanvas();
+    void aMagnifiedCanvasIsLaidOutNoLargerThanTheVideo();
+    void aClickOnAMagnifiedCanvasIsExact();
 
 private:
     void open();
@@ -4793,7 +4797,7 @@ void TestUi::draggingTheCanvasAtFullSizeStillScrolls()
     const int behind = fill(QColor(0, 60, 0), 0.5, 1, 1);
     showOnly({behind});
     QQuickItem *stage = item(QStringLiteral("CanvasStage"));
-    stage->setProperty("zoom", QStringLiteral("full"));
+    QMetaObject::invokeMethod(stage, "zoomToFull");
     waitForThePanels();
     const QPointF middle = stage->mapToScene(stage->boundingRect().center());
     const QPoint before = onPicture(0, 0);
@@ -4808,7 +4812,172 @@ void TestUi::draggingTheCanvasAtFullSizeStillScrolls()
         view = view->parentItem();
     QVERIFY(view);
     QTRY_VERIFY(!view->property("moving").toBool());
-    QCOMPARE(clickPicture(middle.toPoint()), behind);
+    // Up and to the left, where it was dragged to: it may have glided on until its corner is in
+    // the middle.
+    QCOMPARE(clickPicture((middle - QPointF(60, 60)).toPoint()), behind);
+}
+
+void TestUi::ctrlScrollZoomsTheCanvasAroundThePointer()
+{
+    waitForThePanels();
+    QQuickItem *stage = item(QStringLiteral("CanvasStage"));
+    const QQuickItem *canvas = picturedCanvas();
+    const Snapshot before = Snapshot::of(m_editor->nodeGraph);
+    const auto shown = [stage] { return stage->property("shown").toDouble(); };
+    const auto fitted = [stage] { return stage->property("fitted").toBool(); };
+    // Where in the picture a point of the window is, 0..1.
+    const auto under = [canvas](QPointF at) {
+        const QPointF there = canvas->mapFromScene(at);
+        return QPointF(there.x() / canvas->width(), there.y() / canvas->height());
+    };
+    const auto isUnder = [&](QPointF at, QPointF place) {
+        return QLineF(under(at), place).length() < 0.0005;
+    };
+    QVERIFY(fitted());
+    const double fit = shown();
+
+    // Without Ctrl there is nowhere to scroll to while all of it is in view.
+    const QPoint corner = onPicture(0.1, 0.15);
+    const QPointF place = under(corner);
+    wheel(corner, {0, 120});
+    QVERIFY(fitted());
+    QCOMPARE(shown(), fit);
+
+    // Near a corner, where the picture has to be let out of the middle of the panel for it.
+    for (int notch = 1; notch <= 12; ++notch) {
+        wheel(corner, {0, 120}, Qt::ControlModifier);
+        QVERIFY(!fitted());
+        QVERIFY2(qAbs(shown() / (fit * std::pow(1.2, notch)) - 1) < 0.001 || shown() == 8.0,
+                 qPrintable(QString::number(shown())));
+        QVERIFY2(isUnder(corner, place), qPrintable(QString::number(notch)));
+    }
+    // At either end it stops, and does not slide away instead.
+    for (const auto &[angle, end] : {std::pair(2400, 8.0), std::pair(-4800, 0.1)}) {
+        wheel(corner, {0, angle}, Qt::ControlModifier);
+        QCOMPARE(shown(), end);
+        const QPointF there = canvas->mapToScene({});
+        wheel(corner, {0, angle}, Qt::ControlModifier);
+        QCOMPARE(shown(), end);
+        QVERIFY(QLineF(canvas->mapToScene({}), there).length() < 0.01);
+    }
+
+    // The two buttons over it are the way back.
+    const QPointF middle = stage->mapToScene(stage->boundingRect().center());
+    QMetaObject::invokeMethod(stage, "zoomToFull");
+    QCOMPARE(shown(), 1.0);
+    QMetaObject::invokeMethod(stage, "fit");
+    QVERIFY(fitted());
+    QCOMPARE(shown(), fit);
+    QTRY_VERIFY(qAbs(under(middle).x() - 0.5) < 0.01);
+    QCOMPARE(onPicture(0.1, 0.15), corner);
+
+    // Where somebody is looking is not part of the project.
+    QVERIFY(Snapshot::of(m_editor->nodeGraph) == before);
+    QVERIFY(!m_editor->project.isModified());
+    QVERIFY(!history().canUndo());
+    NO_QML_WARNINGS();
+}
+
+void TestUi::theMiddleButtonMovesTheCanvas()
+{
+    waitForThePanels();
+    QQuickItem *stage = item(QStringLiteral("CanvasStage"));
+    const QQuickItem *canvas = picturedCanvas();
+    const auto shown = [stage] { return stage->property("shown").toDouble(); };
+    const auto pan = [&](QPoint from, QPoint by) {
+        const QPointF before = canvas->mapToScene({});
+        QTest::mousePress(m_window, Qt::MiddleButton, {}, from);
+        QTest::mouseMove(m_window, from + by / 3);
+        QTest::qWait(20);
+        QTest::mouseMove(m_window, from + by);
+        QTest::mouseRelease(m_window, Qt::MiddleButton, {}, from + by);
+        QTest::qWait(20);
+        return canvas->mapToScene({}) - before;
+    };
+    const auto near = [](QPointF moved, QPointF by) { return QLineF(moved, by).length() < 0.01; };
+    const QPoint middle = onPicture(0.5, 0.5);
+
+    // A press alone moves nothing, and leaves it fitted.
+    const double fit = shown();
+    QVERIFY(near(pan(middle, {}), {}));
+    QVERIFY(stage->property("fitted").toBool());
+    // Also when all of it is in view, and at the size it has.
+    QVERIFY(near(pan(middle, {60, -25}), {60, -25}));
+    QVERIFY(qAbs(shown() - fit) < 0.0001);
+
+    // Far in, and it does not go on gliding afterwards as after a flick.
+    wheel(middle, {0, 1200}, Qt::ControlModifier);
+    QVERIFY(near(pan(middle, {-90, 45}), {-90, 45}));
+    const QPointF there = canvas->mapToScene({});
+    QTest::qWait(200);
+    QCOMPARE(canvas->mapToScene({}), there);
+    QVERIFY(m_editor->nodeGraph.selectedIds().isEmpty());
+
+    // It cannot be lost: some of it is always in the middle or on its way there.
+    QMetaObject::invokeMethod(stage, "fit");
+    for (int again = 0; again < 8; ++again)
+        pan(middle, {300, 0});
+    QVERIFY(canvas->mapToScene({}).x() < stage->mapToScene(stage->boundingRect().center()).x() + 1);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aMagnifiedCanvasIsLaidOutNoLargerThanTheVideo()
+{
+    // Every blur and every copy of an element is a texture as large as the canvas item. At 800%
+    // of a 4K canvas each would be 30720 pixels wide, which no graphics card has.
+    waitForThePanels();
+    QQuickItem *stage = item(QStringLiteral("CanvasStage"));
+    const QQuickItem *canvas = picturedCanvas();
+    for (const QSize size : {QSize(1920, 1080), QSize(3840, 2160)}) {
+        m_editor->project.setProperty("canvasWidth", size.width());
+        m_editor->project.setProperty("canvasHeight", size.height());
+        for (const double zoom : {0.5, 1.0, 3.0, 8.0}) {
+            QMetaObject::invokeMethod(stage, "zoomAt", Q_ARG(QVariant, zoom), Q_ARG(QVariant, 10),
+                                      Q_ARG(QVariant, 10));
+            QVERIFY(qAbs(canvas->width() - size.width() * qMin(zoom, 1.0)) < 0.01);
+            const QRectF seen = canvas->mapRectToScene(canvas->boundingRect());
+            QVERIFY(qAbs(seen.width() - size.width() * zoom) < 0.01);
+            QVERIFY(qAbs(seen.height() - size.height() * zoom) < 0.01);
+        }
+    }
+    QTest::qWait(30);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aClickOnAMagnifiedCanvasIsExact()
+{
+    NEEDS_A_DISPLAY();
+    const int behind = fill(QColor(0, 60, 0), 0.5, 1, 1);
+    const int box = fill(Qt::red, 0.5, 0.4, 0.4);
+    showOnly({behind, box});
+    waitForThePanels();
+    QQuickItem *stage = item(QStringLiteral("CanvasStage"));
+    // The left edge of the box, which stays under the pointer.
+    wheel(onPicture(0.3, 0.5), {0, 1800}, Qt::ControlModifier);
+    QVERIFY(stage->property("shown").toDouble() > 4);
+    const QPoint edge = onPicture(0.3, 0.5);
+    // The slack is in pixels of the screen, however large the ones of the picture are.
+    QCOMPARE(clickPicture(edge - QPoint(12, 0)), behind);
+    QCOMPARE(clickPicture(edge - QPoint(3, 0)), box);
+    QCOMPARE(clickPicture(edge + QPoint(12, 0)), box);
+
+    // So is the line round it: dark, light and dark again, some six pixels in all.
+    const auto isPlain = [this](QPoint at, QColor colour) {
+        const QColor seen = pictureAt(0.3, 0.5, at);
+        return qAbs(seen.red() - colour.red()) < 6 && qAbs(seen.green() - colour.green()) < 6
+            && qAbs(seen.blue() - colour.blue()) < 6;
+    };
+    int light = 0;
+    QTRY_VERIFY([&] {
+        for (int across = -24; across <= 24; ++across)
+            light = qMax(light, pictureAt(0.3, 0.5, {across, 0}).blue());
+        return light > 150;
+    }());
+    int drawn = 0;
+    for (int across = -40; across <= 40; ++across)
+        drawn += !isPlain({across, 0}, QColor(0, 60, 0)) && !isPlain({across, 0}, Qt::red);
+    QVERIFY2(drawn > 2 && drawn <= 10, qPrintable(QString::number(drawn)));
+    NO_QML_WARNINGS();
 }
 
 int main(int argc, char *argv[])

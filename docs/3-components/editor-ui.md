@@ -323,9 +323,25 @@ when the sound changes or on resize.
 
 ## The canvas stage
 
-Letterboxes the project's aspect ratio and toggles between Fit and 100%. The selected blur
-node's mask circle is reproduced as an editor guide in QML, mirroring the shader's aspect
-correction.
+Letterboxes the project's aspect ratio. The selected blur node's mask circle is reproduced as an
+editor guide in QML, mirroring the shader's aspect correction.
+
+### Zooming in on it
+
+| Gesture | Function in `CanvasStage` |
+|---|---|
+| Ctrl+scroll | `zoomAt(to, x, y)`: what is under the pointer stays under it. 10% to 800% |
+| Middle-drag | `place(zoom, left, top)`, also from Fit, which it ends |
+| Scroll, left-drag | The `Flickable`'s own, unless it is fitted |
+| The Fit and 100% buttons | `fit()`, `zoomToFull()` |
+
+The view is `fitted`, `zoom` and the `Flickable`'s `contentX/Y`, and like the graph's it is never saved.
+
+**Past 100% the canvas item stays the size of the video and is scaled** (`pictureWidth`, `magnifier`).
+Every blur and every copy of an element is a texture as large as that item, and at 800% of a 4K canvas
+each would be 30720 px wide. So there are two kinds of pixels here: what lies in `magnifier` counts
+the canvas item's, and `magnified` says how many on screen one of them is. `ElementPicker` and
+the line of `ElementOutline` divide by it, to have the same slack and thickness at any zoom.
 
 ### Which node is which
 
@@ -348,7 +364,7 @@ and the gap between them does not bring the picture back.
 Audio, nor for a Merge that is selected along with all that comes into it.
 
 **A click takes what can be seen**: 9 × 9 pixels of every element are read back, and one with nothing
-within 4 px of the pointer was not hit. A drag is not a click, so at 100% it still scrolls.
+within 4 px of the pointer was not hit. A drag is not a click, so zoomed in it still scrolls.
 
 During an export the graph, properties and timeline panels are all **disabled**, on top of
 the export dialog being modal, and so are the commands that would change the document. The

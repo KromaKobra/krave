@@ -30,7 +30,7 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 | `tst_pictures` | `krave_engine` | `offscreen` | 18 |
 | `tst_playback` | `krave_engine` | `offscreen` | 16 |
 | `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 46 |
-| `tst_ui` | `krave_gui` | `offscreen` | 113 |
+| `tst_ui` | `krave_gui` | `offscreen` | 118 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
@@ -266,7 +266,7 @@ of the box; `particlesAreTheSameAtEverySize` compares a small preview with a lar
 `thereAreAsManyParticlesAsAskedFor` and `particlesTakeAnyValue`.
 → [ADR-0033](../decisions/0033-particles-are-a-function-of-the-track.md)
 
-### `tst_ui` — 113 cases
+### `tst_ui` — 118 cases
 
 | Test | Invariant |
 |---|---|
@@ -316,6 +316,8 @@ of the box; `particlesAreTheSameAtEverySize` compares a small preview with a lar
 | ⌧ **`anExportedFrameHasNoMarks`** | the same clip with and without a node selected and pointed at, frame by frame |
 | ⌧ `aClickReachesEachElementInTurn`, `aClickOnNothingSelectsNothing`, `seeThroughPartsAreNotHit` | clicking the canvas |
 | ⌧ `theCaptionListsWhatIsUnderTheClick`, `aPickedNodeIsBroughtIntoView`, `draggingTheCanvasAtFullSizeStillScrolls` | and what follows from it |
+| `ctrlScrollZoomsTheCanvasAroundThePointer`, `theMiddleButtonMovesTheCanvas` | the view of the canvas, and that the project hears nothing of it |
+| `aMagnifiedCanvasIsLaidOutNoLargerThanTheVideo`, ⌧ `aClickOnAMagnifiedCanvasIsExact` | past 100% it is scaled; the slack of a click and the outline are not |
 | ⌧ `allOfThisWorksInAWindowOfItsOwn` | clicks, marks and pictures with the canvas popped out |
 | ⌧ `undoIsOffDuringAnExport` | only its second half |
 | `closedPanelsCanBeBroughtBack` | the layout is remembered, and there is a way back from an empty one |

@@ -12,10 +12,13 @@ Item {
     id: root
 
     required property VisualizerCanvas picture
+    /// How many pixels on screen one of the canvas's is. The shape is magnified with the canvas,
+    /// the line that follows it is not.
+    property real magnified: 1
     /// Rows of the render list, back to front.
     required property var rows
 
-    /// How wide a gap is closed, in pixels on screen, to either side. Letters are further apart
+    /// How wide a gap is closed, in pixels of the canvas item, to either side. Letters are further apart
     /// than bars.
     readonly property real reach: root.rows.some(
         row => nodeGraph.renderList.revision >= 0
@@ -110,7 +113,10 @@ Item {
         readonly property color line: Appearance.colors.outline
         readonly property color shade: Appearance.colors.outlineShade
 
-        anchors.fill: parent
+        width: root.width * root.magnified
+        height: root.height * root.magnified
+        scale: 1 / root.magnified
+        transformOrigin: Item.TopLeft
         fragmentShader: "shaders/outline_edge.frag.qsb"
     }
 }

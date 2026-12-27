@@ -117,6 +117,12 @@ Pinned by `tst_canvas::everyWayOfComingOnMovesThePicture`.
 A binding that asks where a letter is has to name everything that moves one, or the answer is of the
 line before. `LyricsLayerView.parts` and `places` do, and return nothing while the text is not there yet.
 
+### 13 · `anchors.centerIn` goes to the nearest whole pixel
+
+Good for a button, and not for something that is being zoomed: what is under the pointer slips by up to
+half a pixel at every step. The canvas's frame in `CanvasStage` is placed by arithmetic for that.
+Pinned by `tst_ui::ctrlScrollZoomsTheCanvasAroundThePointer`.
+
 ---
 
 ## Two that are not Qt's fault but bite just as hard

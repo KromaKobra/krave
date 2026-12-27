@@ -15,6 +15,8 @@ Item {
 
     /// The preview's canvas.
     required property VisualizerCanvas picture
+    /// How many pixels on screen one of the canvas's is.
+    property real magnified: 1
 
     /// The nodes there, front to back, each of them once. None if there are none.
     signal picked(point at, var ids)
@@ -36,7 +38,8 @@ Item {
     // Out of sight, and still something to take a texture of.
     visible: false
 
-    /// What is at this point of the canvas?
+    /// What is at this point of the canvas? In pixels on screen from its corner, which is also
+    /// what picked() has.
     function pick(x, y) {
         picker.asked.push(Qt.point(x, y))
         if (picker.asked.length === 1)
@@ -45,11 +48,12 @@ Item {
 
     function look() {
         const at = picker.asked[0]
+        const scale = picker.magnified
         const rows = Array.from({ length: nodeGraph.renderList.rowCount() }, (_, row) => row)
             .filter(row => nodeGraph.renderList.nodeAt(row).layerVisible)
         // By their numbers: any of them may be gone by the time the answer is here.
         const ids = rows.map(row => nodeGraph.renderList.nodeAt(row).nodeId)
-        if (rows.length === 0 || !picker.picture.contains(at)) {
+        if (rows.length === 0 || !picker.picture.contains(Qt.point(at.x / scale, at.y / scale))) {
             picker.answer(at, [])
             return
         }
@@ -58,9 +62,9 @@ Item {
         for (let i = 0; i < rows.length; ++i) {
             const copy = copies.itemAt(i)
             copy.sourceItem = picker.picture.layerItem(rows[i])
-            copy.sourceRect = Qt.rect(Math.floor(at.x) - (picker.side - 1) / 2,
-                                      Math.floor(at.y) - (picker.side - 1) / 2,
-                                      picker.side, picker.side)
+            copy.sourceRect = Qt.rect((Math.floor(at.x) - (picker.side - 1) / 2) / scale,
+                                      (Math.floor(at.y) - (picker.side - 1) / 2) / scale,
+                                      picker.side / scale, picker.side / scale)
             copy.scheduleUpdate()
         }
         const asked = strip.grabToImage(result => {

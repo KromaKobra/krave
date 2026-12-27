@@ -15,6 +15,8 @@ Item {
 
     /// The preview's canvas, which this lies exactly over.
     required property VisualizerCanvas picture
+    /// How many pixels on screen one of the canvas's is.
+    property real magnified: 1
     /// The node whose element is to be seen on its own, or 0.
     property int pointedId: 0
     property var selectedIds: []
@@ -98,6 +100,7 @@ Item {
             required property string modelData
             anchors.fill: parent
             picture: marks.picture
+            magnified: marks.magnified
             rows: modelData.split(",").map(Number)
         }
     }
