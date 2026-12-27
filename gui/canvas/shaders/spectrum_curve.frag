@@ -184,8 +184,15 @@ float stepDistance(float x, float up, float hi, float lo, float r)
         return up - hi;
     if (x > a)
         return up - lo;
-    return x < 0.0 ? length(vec2(x + a, max(up - hi + r, 0.0))) - r
-                   : r - length(vec2(x - a, min(up - lo - r, 0.0)));
+    // Two discs, one filling the tall bar's corner and one keeping the short one's clear. Each
+    // side has its own, but for what lies past the middle of that: there the outline is the other
+    // disc's. Asked of its own, a step of nearly two corners would come out as close to the edge
+    // all the way up and down its side, which is a faint line in the sky and one in the bars.
+    float full = length(vec2(x + a, up - hi + r)) - r;
+    float clear = r - length(vec2(x - a, up - lo - r));
+    if (x < 0.0)
+        return up > hi - r ? full : clear;
+    return up < lo + r ? clear : full;
 }
 
 /// Whether round bars touch, and are one shape.

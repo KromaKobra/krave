@@ -228,6 +228,7 @@ private Q_SLOTS:
     void roundBarsStandWhereSquareOnesDo();
     void roundCornersRoundTheTops();
     void touchingBarsRoundInwardToo();
+    void aStepOfAnyHeightLeavesNoLine();
     void touchingBarsAreOneShape();
     void roundBarsTakeAnyValue();
     void aWiggleMovesLayersAndGroups();
@@ -852,6 +853,38 @@ void TestCanvas::touchingBarsRoundInwardToo()
     const QImage wide = bars.draw({0, 0, 0, 0.5f, 0, 0, 0, 0});
     QVERIFY2(heightAt(wide, 118) > 80, height(wide, 118));
     QVERIFY2(heightAt(wide, 113) > 21 && heightAt(wide, 113) < 40, height(wide, 113));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aStepOfAnyHeightLeavesNoLine()
+{
+    // A step is drawn one way when it is two corners high and another when it is lower. Right
+    // where the two meet, a distance that is only good near the outline comes near 0 all the way
+    // up and down the side as well: a faint line in the sky, and a dark one through the bars.
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("round bars are a shader, which needs a display");
+    RoundBars bars;
+    QVERIFY(bars.show(1.0));
+    for (int drop = 0; drop < 44; ++drop) {
+        // Eighths of a pixel around the 20 where it changes, and whole ones around those.
+        const double pixels = drop < 24 ? drop : 18.5 + (drop - 24) / 8.0;
+        const float high = 0.3f + float(pixels / 162.0);
+        const QImage step = bars.draw({0.3f, 0.3f, high, high, 0.3f, 0.3f, high, high});
+        for (int x = 10; x < 310; ++x) {
+            int low = 180;
+            int top = 0;
+            for (int near = x - 3; near <= x + 3; ++near) {
+                low = qMin(low, heightAt(step, near));
+                top = qMax(top, heightAt(step, near));
+            }
+            for (int up = 3; up < 178; ++up) {
+                const int seen = step.pixelColor(x, 179 - up).value();
+                QVERIFY2((up >= low - 3 || seen >= 250) && (up <= top + 3 || seen <= 5),
+                         qPrintable(QStringLiteral("%1 at %2, %3 up, with a step of %4")
+                                        .arg(seen).arg(x).arg(up).arg(pixels)));
+            }
+        }
+    }
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 
