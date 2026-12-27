@@ -103,6 +103,7 @@ QtObject {
         wiggleY: qsTr("Wiggle Y"),
         wiggleRotation: qsTr("Wiggle rotation"),
         barWidthRatio: qsTr("Bar width"),
+        melt: qsTr("Melt"),
         cornerRadius: qsTr("Corner radius"),
         minHeight: qsTr("Min height"),
         maxHeight: qsTr("Max height"),

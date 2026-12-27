@@ -25,10 +25,12 @@ LayerInspector {
         ChoiceRow {
             node: root.node; name: "shape"
             label: qsTr("Draw as")
-            info: qsTr("Separate bars, or one smooth outline through the tops of them.")
+            info: qsTr("Separate bars, one smooth outline through the tops of them, or "
+                       + "round bars that flow up out of the ground.")
             options: [
                 { text: qsTr("Bars"), value: "bars" },
-                { text: qsTr("Curve"), value: "curve" }
+                { text: qsTr("Curve"), value: "curve" },
+                { text: qsTr("Fluid"), value: "fluid" }
             ]
         }
         ChoiceRow {
@@ -79,7 +81,7 @@ LayerInspector {
         }
         CheckRow {
             visible: root.node?.orientation !== "radial" && root.node?.arc !== 0
-                     && root.node?.shape !== "curve"
+                     && root.node?.shape === "bars"
             node: root.node; name: "barsMatchArc"
             label: qsTr("Bars match arc")
             info: qsTr("Bars taper to fill their slot at every radius, closing the "
@@ -94,7 +96,15 @@ LayerInspector {
             from: 0.05; to: 1
         }
         NumberRow {
-            visible: root.node?.shape !== "curve"
+            visible: root.node?.shape === "fluid"
+            node: root.node; name: "melt"
+            label: qsTr("Melt")
+            info: qsTr("How far the ground rises with the bars, so they grow out of a "
+                       + "swell. 0 keeps it flat.")
+            from: 0; to: 1
+        }
+        NumberRow {
+            visible: root.node?.shape === "bars"
             node: root.node; name: "cornerRadius"
             label: qsTr("Corner radius")
             info: qsTr("Rounds the ends of every bar.")

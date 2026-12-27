@@ -273,7 +273,7 @@ What it does:
 
 | Test | Protects |
 |---|---|
-| `roundTripPreservesEveryProperty` | 26 properties pushed off default, compared back **via a meta-walk** so later additions are covered automatically |
+| `roundTripPreservesEveryProperty` | 33 properties pushed off default, compared back **via a meta-walk** so later additions are covered automatically |
 | `projectFileContainsNoAudioPath` | no track path, no audio extension, no absolute path, no `layers` key |
 | `blurNodesRoundTripEverySetting` | all 12 blur properties — pins that the meta-walk persists new properties for free |
 | `transformNodesRoundTripTheirPlacement` | all 8, likewise via meta-walk |

@@ -1,4 +1,5 @@
-// The spectrum as one filled outline instead of a row of bars.
+// The spectrum as one filled outline instead of a row of bars: a curve near their tops, or the
+// bars themselves, round and flowing out of the ground.
 //
 // The outline itself is worked out in shaders/spectrum_curve.frag, for each pixel. This file
 // tells it where the base line runs, and hands it the levels.
@@ -118,6 +119,10 @@ Item {
         property real colorKind: !curve.node || curve.node.colorMode === "solid" ? 0
                                : curve.node.colorMode === "spectrum" ? 2 : 1
         property real brighten: curve.node ? curve.node.live.reactiveBrightness : 0
+
+        property real fluid: curve.node && curve.node.shape === "fluid" ? 1 : 0
+        property real barWidth: curve.node ? curve.node.live.barWidthRatio : 1
+        property real melt: curve.node ? curve.node.live.melt : 0
 
         fragmentShader: "qrc:/qt/qml/krave/canvas/shaders/spectrum_curve.frag.qsb"
     }

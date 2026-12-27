@@ -225,7 +225,7 @@ constants. They are never per-frame factors.
 
 ## `SpectrumNode` — `"spectrum"`
 
-`src/document/Node.h:457-571`. The primary visualizer. Inherits all eight `VisualNode`
+`src/document/Node.h:457-576`. The primary visualizer. Inherits all eight `VisualNode`
 properties; constructor overrides `sizeH → 0.5`, `posY → 0.75`.
 
 **It carries only how the bars look.** Everything about turning audio into numbers lives
@@ -235,8 +235,9 @@ on the separator wired to its `audio` input.
 
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
-| `shape` | `QString` | `"bars"` | enum | Draw as | `bars` · `curve`: one filled outline running smoothly near the tops of the bars, drawn by `SpectrumCurve.qml`. A curve ignores `barWidthRatio`, `cornerRadius` and `barsMatchArc`. |
+| `shape` | `QString` | `"bars"` | enum | Draw as | `bars` · `curve`: one filled outline running smoothly near the tops of the bars, drawn by `SpectrumCurve.qml`. A curve ignores `barWidthRatio`, `cornerRadius` and `barsMatchArc`. `fluid`: bars with round tops and round valleys between them, from the same file; of those three it has only `barWidthRatio`. |
 | `barWidthRatio` | `qreal` | `0.65` | 0.05 … 1 | Bar width | Bar width as a fraction of its slot. Not to be confused with `sizeW` ("Width"), which scales the whole row. |
+| `melt` | `qreal` | `0.35` | 0 … 1 | Melt | Fluid only: how far the ground follows the bars up. 0 keeps it flat. |
 | `cornerRadius` | `qreal` | `2.0` | 0 … 24 step 0.5 | Corner radius | Pixels. |
 | `minHeight` | `qreal` | `0.005` | 0 … 0.5 step 0.001 | Min height | Fraction of the layer box. |
 | `maxHeight` | `qreal` | `0.8` | 0.05 … 1 | Max height | |
@@ -252,9 +253,9 @@ on the separator wired to its `audio` input.
 | `innerRadius` | `qreal` | `0.35` | 0.05 … 0.9 | Inner radius | Radial only: hole size as a fraction of the layer's smaller dimension. |
 | `arc` | `qreal` | `0.0` | -1 … 1 | Arc | Linear only: bows the base line into an arc subtending `abs(arc) × 180°`. Positive = dome, negative = bowl. |
 | `barsMatchArc` | `bool` | `false` | — | Bars match arc | Bars taper to fill their angular slot, so an arced spectrum has no wedge gaps. Only meaningful with `arc`. |
-| `growUpward` | `bool` | `true` | — | **none** | Growth direction. Read by `BarLayerView.qml:308,363` but **no interface exists** — file-only. |
+| `growUpward` | `bool` | `true` | — | **none** | Growth direction. Read by `BarLayerView.qml:310,365` but **no interface exists** — file-only. |
 
-The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:474-486`:
+The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:478-490`:
 `mirrorBars` is vertical, `mirrorSpectrum` is the frequency axis.
 
 ### Colour
@@ -283,7 +284,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `BackgroundNode` — `"background"`
 
-`src/document/Node.h:574-586`. Flat colour behind everything else; a picture is an
+`src/document/Node.h:579-591`. Flat colour behind everything else; a picture is an
 `ImageNode`'s job.
 
 | Property | Type | Default | Panel label |
@@ -294,7 +295,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `TextNode` — `"text"`
 
-`src/document/Node.h:589-613`. Constructor overrides `posY → 0.25`.
+`src/document/Node.h:594-618`. Constructor overrides `posY → 0.25`.
 
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
@@ -309,7 +310,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `ImageNode` — `"image"`
 
-`src/document/Node.h:620-662`. A still picture from disk. **Has no visual input** — stacking
+`src/document/Node.h:625-667`. A still picture from disk. **Has no visual input** — stacking
 one thing over another is what Merge is for.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -325,7 +326,7 @@ one thing over another is what Merge is for.
 
 ## `MergeNode` — `"merge"`
 
-`src/document/Node.h:674-681`. **Zero properties, and no code on the class at all.**
+`src/document/Node.h:679-686`. **Zero properties, and no code on the class at all.**
 
 This is the node that makes the graph a graph rather than a chain — until it existed,
 every visual type had at most one visual input and the flatten could only produce a
@@ -342,7 +343,7 @@ It is deliberately not a `VisualNode` and its inspector has nothing but its name
 
 ## `TransformNode` — `"transform"`
 
-`src/document/Node.h:700-733`. Moves, scales and rotates its **entire upstream subgraph** as
+`src/document/Node.h:705-738`. Moves, scales and rotates its **entire upstream subgraph** as
 one unit. Draws nothing, has no box of its own.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -366,7 +367,7 @@ has no group opacity and no group blend — those would *not* distribute.
 
 ## `BlurNode` — `"blur"`
 
-`src/document/Node.h:762-809`. Three independently switchable effects plus a circle mask.
+`src/document/Node.h:767-814`. Three independently switchable effects plus a circle mask.
 Draws nothing. **Every amount is a fraction of canvas height, never a pixel count**, so
 a 4K export matches the preview.
 
@@ -400,7 +401,7 @@ The selected blur node's mask circle is drawn as an editor guide on the canvas
 
 ## `OutputNode` — `"output"`
 
-`src/document/Node.h:816-823`. **Essential**, zero properties. Exactly one exists and it
+`src/document/Node.h:821-828`. **Essential**, zero properties. Exactly one exists and it
 cannot be deleted.
 
 Walking its visual input backwards produces the draw order — which is the whole reason
@@ -419,7 +420,7 @@ error, it silently selects the fallback.
 |---|---|---|---|
 | `blendMode` | `normal` · `add` · `screen` | treated as `normal` | `LayerFrame.qml:119-121` |
 | `orientation` | `linear` · `radial` | — | `BarLayerView.qml` | Orientation 
-| `shape` | `bars` · `curve` | treated as `bars` | `BarLayerView.qml` | Draw as 
+| `shape` | `bars` · `curve` · `fluid` | treated as `bars` | `BarLayerView.qml` | Draw as 
 | `colorMode` | `solid` · `gradient` · `spectrum` | — | `BarLayerView.qml` | Mode 
 | `alignment` | `left` · `center` · `right` | — | `TextLayerView.qml` | Alignment 
 | `fillMode` | `stretch` · `fit` · `crop` | — | `ImageLayerView.qml` | Fill mode 

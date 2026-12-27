@@ -14,7 +14,7 @@ QML that references them.
 | `blend_screen.frag` | `layer.effect` | `LayerFrame`, when `blendMode == "screen"` |
 | `blur_separable.frag` | `layer.effect` | `BlurPass`, run **twice** per blur node (V then H) |
 | `chroma_split.frag` | `layer.effect` | `BlurChain`, once per blur node |
-| `spectrum_curve.frag` | a plain `ShaderEffect` | `SpectrumCurve`, for a spectrum drawn as a curve |
+| `spectrum_curve.frag` | a plain `ShaderEffect` | `SpectrumCurve`, for a spectrum drawn as a curve or as fluid bars |
 
 ---
 
@@ -202,6 +202,19 @@ The one shader that is not an effect on something already drawn. It has no `sour
   premultiplied. Bars mix straight colours, and the two have to agree.
 
 It covers its whole item, so its cost follows the size of the layer and not the number of bars.
+
+### Fluid bars
+
+With `fluid` on, the same fragment asks how far it is from the nearest two bars and from the ground,
+and joins the two distances with a rounded corner (`joined`). Being a distance, it has a clean edge
+at any size, where rounding a `Rectangle` is in pixels and looks different in a small preview.
+
+- **The ground is the curve**, turned down by `melt`. So it swells where the bars are tall.
+- **The corner is half the gap**, which is what makes two neighbours meet in one round valley.
+- **Between two standing bars the ground is level.** On a slope the valley would be a slanted notch.
+  That makes a step from one valley to the next, always inside a bar.
+- **A bar at rest is sunk below the ground** (`tipOf`). Level with it, it would still round the
+  corner between them, and a silent spectrum would be a row of beads.
 
 ---
 

@@ -147,6 +147,7 @@ void TestProject::roundTripPreservesEveryProperty()
     bars->setProperty("name", QStringLiteral("Custom bars"));
     bars->setProperty("shape", QStringLiteral("curve"));
     bars->setProperty("barWidthRatio", 0.42);
+    bars->setProperty("melt", 0.8);
     bars->setProperty("cornerRadius", 7.5);
     bars->setProperty("minHeight", 0.02);
     bars->setProperty("maxHeight", 0.66);

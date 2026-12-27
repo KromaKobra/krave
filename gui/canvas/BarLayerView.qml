@@ -13,8 +13,8 @@
 // where a bar has to taper and therefore cannot be a Rectangle; that path uses
 // a small Shape per bar and is off by default.
 //
-// Or none of the three: a spectrum drawn as a curve is SpectrumCurve.qml, and then there are
-// no bars.
+// Or none of the three: a spectrum drawn as a curve or as fluid bars is SpectrumCurve.qml, and
+// then there are no bars here.
 import QtQuick
 import QtQuick.Shapes
 
@@ -36,7 +36,9 @@ LayerFrame {
     readonly property string orientation: layerData ? layerData.orientation : "linear"
     readonly property bool mirrorBars: layerData ? layerData.mirrorBars : false
     readonly property real arc: layerData ? layerData.live.arc : 0
-    readonly property bool asCurve: layerData ? layerData.shape === "curve" : false
+    /// One outline from a shader, and no bars of our own.
+    readonly property bool asCurve: layerData
+        ? layerData.shape === "curve" || layerData.shape === "fluid" : false
     /// Below this the radius of curvature runs away to infinity and the fan is
     /// indistinguishable from a straight line, so draw the straight one.
     readonly property bool curved: orientation !== "radial" && Math.abs(arc) >= 0.005

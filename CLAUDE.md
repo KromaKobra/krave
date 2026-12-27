@@ -107,7 +107,7 @@ broken. The ones that fail *silently* are marked.
 |---|---|
 | `src/document/Node.h` | `docs/4-code/node-reference.md` |
 | `src/core/SpectrumAnalyzer.*` | `docs/4-code/dsp-pipeline.md` |
-| `gui/canvas/BarLayerView.qml` geometry | `gui/canvas/SpectrumCurve.qml`, which places a curve where the bars would be |
+| `gui/canvas/BarLayerView.qml` geometry | `gui/canvas/SpectrumCurve.qml`, which places a curve and fluid bars where the bars would be |
 | `src/document/NodePorts.cpp` | `docs/4-code/graph-rules.md` (the port grid) |
 | `src/document/Drive*` | `docs/4-code/graph-rules.md` (§ Drives) |
 | `src/document/Snapshot.*`, `src/document/History.*` | `docs/4-code/graph-rules.md` (§ Undo) |

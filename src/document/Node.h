@@ -461,8 +461,12 @@ class SpectrumNode : public VisualNode
     // --- Shape -------------------------------------------------------------
     /// "bars", or "curve": one filled outline running smoothly through where the tops of
     /// the bars would be. A curve has no use for barWidthRatio, cornerRadius or barsMatchArc.
+    /// Or "fluid": bars with round tops, joined by round valleys to a ground that swells
+    /// with them. The rounding follows from the width, so of those three it has only that.
     Q_PROPERTY(QString shape MEMBER m_shape NOTIFY changed)
     Q_PROPERTY(qreal barWidthRatio MEMBER m_barWidthRatio NOTIFY changed)
+    /// Fluid only: how far the ground follows the bars up, 0..1. At 0 it is flat.
+    Q_PROPERTY(qreal melt MEMBER m_melt NOTIFY changed)
     Q_PROPERTY(qreal cornerRadius MEMBER m_cornerRadius NOTIFY changed)
     Q_PROPERTY(qreal minHeight MEMBER m_minHeight NOTIFY changed)
     Q_PROPERTY(qreal maxHeight MEMBER m_maxHeight NOTIFY changed)
@@ -548,6 +552,7 @@ private:
     bool m_bassInner = false;
     QString m_shape = QStringLiteral("bars");
     qreal m_barWidthRatio = 0.65;
+    qreal m_melt = 0.35;
     qreal m_cornerRadius = 2.0;
     qreal m_minHeight = 0.005;
     qreal m_maxHeight = 0.8;

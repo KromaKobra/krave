@@ -136,6 +136,7 @@ private Q_SLOTS:
     void aLiveValueMovesThePicture();
     void aCurveStandsWhereTheBarsWould_data();
     void aCurveStandsWhereTheBarsWould();
+    void fluidBarsAreRoundAndFlowOutOfTheGround();
     void aWiggleMovesLayersAndGroups();
     void aDrivenImageDecodesOnce();
     void aHiddenLayerCanStillBeCopied();
@@ -336,6 +337,8 @@ void TestCanvas::everyDrivableSettingMovesThePicture()
     if (auto *placed = qobject_cast<PlacedNode *>(node))
         placed->wiggleTo(1.0); // an amount of no motion is no motion
     if (auto *spectrum = qobject_cast<SpectrumNode *>(node)) {
+        if (setting == QLatin1String("melt"))
+            spectrum->setProperty("shape", QStringLiteral("fluid"));
         spectrum->setProperty("orientation", setting == QLatin1String("innerRadius")
                                                  ? QStringLiteral("radial")
                                                  : QStringLiteral("linear"));
@@ -494,6 +497,76 @@ void TestCanvas::aCurveStandsWhereTheBarsWould()
     QImage background = empty;
     background.fill(empty.pixelColor(0, 0));
     QCOMPARE(empty, background);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::fluidBarsAreRoundAndFlowOutOfTheGround()
+{
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("fluid bars are a shader, which needs a display");
+
+    // Eight bars over 320 px, each half of its 40 px slot, 18 px of ground and 180 to the top.
+    NodeGraph graph;
+    graphOf(graph, "spectrum");
+    auto *spectrum = qobject_cast<SpectrumNode *>(graph.nodeById(3));
+    for (const auto &[name, value] : std::initializer_list<std::pair<const char *, QVariant>>{
+             {"shape", QStringLiteral("fluid")}, {"minHeight", 0.1}, {"maxHeight", 1.0},
+             {"barWidthRatio", 0.5}, {"melt", 0.0}, {"colorMode", QStringLiteral("solid")},
+             {"colorA", QColor(Qt::white)}, {"posX", 0.5}, {"posY", 0.5}, {"sizeW", 1.0},
+             {"sizeH", 1.0}}) {
+        QVERIFY2(spectrum->setProperty(name, value), name);
+    }
+
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.setColor(Qt::black);
+    window.resize(320, 180);
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    canvas->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    const auto draw = [&](const QList<float> &bands) {
+        SpectrumFrame frame;
+        frame.bands = bands;
+        spectrum->takeFrame(frame);
+        return window.grabWindow().scaled(320, 180);
+    };
+    /// How high the shape stands over the bottom at `x`, in pixels.
+    const auto heightAt = [](const QImage &image, int x) {
+        int y = 0;
+        while (y < image.height() && image.pixelColor(x, y).value() < 128)
+            ++y;
+        return image.height() - y;
+    };
+
+    // Silence is a flat line, with nothing of the bars in it.
+    const QImage silent = draw({0, 0, 0, 0, 0, 0, 0, 0});
+    for (int x = 2; x < 318; ++x)
+        QVERIFY2(qAbs(heightAt(silent, x) - 18) <= 1, qPrintable(QString::number(x)));
+
+    // Bars 3 and 4 at half: 18 + 81 px, in the middle of slots that begin at 120 and 160.
+    const QImage two = draw({0, 0, 0, 0.5f, 0.5f, 0, 0, 0});
+    for (const int middle : {140, 180}) {
+        QVERIFY2(qAbs(heightAt(two, middle) - 99) <= 2,
+                 qPrintable(QString::number(heightAt(two, middle))));
+        // A half circle of 10 px: near its edge it is most of that lower.
+        for (const int side : {middle - 9, middle + 8})
+            QVERIFY(heightAt(two, side) < 95 && heightAt(two, side) > 85);
+    }
+    // The valley between is down on the ground in the middle and climbs to either side of it.
+    const int valley = heightAt(two, 160);
+    QVERIFY2(qAbs(valley - 18) <= 2, qPrintable(QString::number(valley)));
+    QVERIFY(heightAt(two, 152) > valley + 2 && heightAt(two, 167) > valley + 2);
+    QVERIFY(qAbs(heightAt(two, 60) - 18) <= 1);
+
+    // With melt the ground comes up between them, and the bars are where they were.
+    spectrum->setProperty("melt", 0.6);
+    const QImage melted = draw({0, 0, 0, 0.5f, 0.5f, 0, 0, 0});
+    QVERIFY(heightAt(melted, 160) > valley + 30);
+    QVERIFY2(qAbs(heightAt(melted, 140) - 99) <= 2,
+             qPrintable(QString::number(heightAt(melted, 140))));
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 

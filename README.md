@@ -126,8 +126,10 @@ Full build notes, VS Code / VSCodium setup, Windows, Nix and the preset table:
 - **Wiggle**, on anything drawn and on a Transform, is smooth random motion: a still picture that
   drifts like a hand-held camera. It goes by the time in the track, so the export moves as the
   preview did. Link its amount to a separator to be thrown about by the hits.
-  `examples/kaylec-vis.krv` does, along with smeared chromatic separation and bars with **Peak
-  focus**, which keeps notes standing as separate towers when the bass would swell into one block.
+  `examples/kaylec-vis3.krv` does, along with smeared chromatic separation.
+- A spectrum can be **drawn as** bars, one smooth curve, or fluid: round bars that flow up out of a
+  ground which swells with them. **Peak focus**, on a separator, keeps notes standing as separate
+  towers when the bass would lift everything into one block.
 - **Panels** can be dragged to a new place, stacked as tabs, closed, or popped out into a
   window of their own — the canvas onto a second screen, say. The layout is remembered.
   **View → Reset the panel layout** puts it back.

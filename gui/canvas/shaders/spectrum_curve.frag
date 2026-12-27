@@ -1,4 +1,4 @@
-// A spectrum as one filled outline.
+// A spectrum as one filled outline: a curve, or bars that flow out of the ground.
 //
 // Each fragment works out where along the base line it is and how far from it, reads how
 // long the bars are there, and is inside or not. There is no geometry. A filled Shape was
@@ -10,6 +10,10 @@
 // bar's top, it runs smoothly near them all, and that is the point: a curve made to hit
 // every one bulges past the tall bars and dips below the short ones, and those bulges move
 // on their own. Being an average of the four bars around, it never leaves their range.
+//
+// FLUID BARS are a distance field: how far a fragment is from the nearest bar and from the
+// ground, joined with a rounded corner. The ground is the curve above, turned down by `melt`,
+// so it swells where the bars are tall and they grow out of a slope and not off a flat edge.
 //
 // Lengths are in the item's own units throughout, which are canvas pixels.
 #version 440
@@ -45,6 +49,11 @@ layout(std140, binding = 0) uniform buf {
     // 0 solid, 1 gradient, 2 a sweep of hue.
     float colorKind;
     float brighten;
+    // 0 the curve, 1 fluid bars. The rest is for those: how much of its slot a bar fills, and
+    // how far the ground follows them, 0..1.
+    float fluid;
+    float barWidth;
+    float melt;
 };
 
 /// One texel per bar, its level in two bytes: eight bits of height are steps on a tall bar.
@@ -71,6 +80,64 @@ vec3 lighter(vec3 c, float factor)
     v *= factor;
     s = max(0.0, s - max(0.0, v - 1.0));
     return min(v, 1.0) * mix(vec3(1.0), hue, s);
+}
+
+/// Where `a` and `b` meet, a rounded corner of radius `r`. Both are distances, below 0 inside.
+float joined(float a, float b, float r)
+{
+    return max(r, min(a, b)) - length(max(vec2(r - a, r - b), 0.0));
+}
+
+/// Where a bar's tip is drawn, for one standing on ground `ground` high. One no taller than the
+/// ground would still round the corner between them, and leave a row of beads along a silent
+/// spectrum. So it starts from `sunk` below, half a slot, and has caught up one slot above it.
+float tipOf(float level, float ground, float sunk)
+{
+    float tip = restLength + (fullLength - restLength) * level;
+    float behind = 1.0 - clamp(0.5 * (tip - ground) / sunk, 0.0, 1.0);
+    return tip - sunk * behind * behind;
+}
+
+/// How far outside the fluid shape a fragment is, `up` from the base line and `f` of the way
+/// from bar `i` to the next. `l` has the levels of the two and of one more on either side. The
+/// ground is the curve, `ground` high here and climbing by `slope`.
+float fluidDistance(float i, float f, float up, float slot, vec4 l, float ground, float slope)
+{
+    float halfBar = 0.5 * slot * clamp(barWidth, 0.05, 1.0);
+    // Half the gap, so that the corners of two neighbours meet in one round valley.
+    float corner = max(0.5 * slot - halfBar, 0.25);
+    float sunk = halfBar + corner;
+
+    // The ground at either bar and half way between: the same spline, where it is simple.
+    float swell = (fullLength - restLength) * melt;
+    float under0 = restLength + swell * dot(l, vec4(1.0, 4.0, 1.0, 0.0)) / 6.0;
+    float under1 = restLength + swell * dot(l, vec4(0.0, 1.0, 4.0, 1.0)) / 6.0;
+    float between = restLength + swell * dot(l, vec4(1.0, 23.0, 23.0, 1.0)) / 48.0;
+    float tip0 = tipOf(l.y, under0, sunk);
+    float tip1 = tipOf(l.z, under1, sunk);
+
+    bool has0 = form > 1.5 || i >= 0.0;
+    bool has1 = form > 1.5 || i + 1.0 <= barCount - 1.0;
+    float bars = 1e6;
+    if (has0) {
+        vec2 q = vec2(f * slot, up - (tip0 - halfBar));
+        bars = min(bars, (q.y > 0.0 ? length(q) : abs(q.x)) - halfBar);
+    }
+    if (has1) {
+        vec2 q = vec2((1.0 - f) * slot, up - (tip1 - halfBar));
+        bars = min(bars, (q.y > 0.0 ? length(q) : abs(q.x)) - halfBar);
+    }
+
+    // Between two bars that both stand clear of it the ground is level, or the valley there
+    // would be a slanted notch. The step that makes from one valley to the next is inside a bar.
+    float level = 0.0;
+    if (has0 && has1) {
+        float clear = min(tip0 - max(under0, between), tip1 - max(under1, between));
+        level = smoothstep(0.0, 1.0, clear / sunk);
+    }
+    float climb = slope * (1.0 - level);
+    float d = (up - mix(ground, between, level)) / sqrt(1.0 + climb * climb);
+    return joined(d, bars, corner);
 }
 
 void main()
@@ -119,6 +186,12 @@ void main()
     // slope is what keeps the edge one pixel soft there and not a staircase.
     float slope = reach * rise * barCount / stretch;
     float inside = (len - (mirrored > 0.5 ? abs(away) : away)) / sqrt(1.0 + slope * slope);
+
+    if (fluid > 0.5) {
+        float ground = max(1.0, restLength + reach * level * melt);
+        inside = -fluidDistance(i, f, mirrored > 0.5 ? abs(away) : away, stretch / barCount,
+                                vec4(a, b, c, d), ground, slope * melt);
+    }
 
     float cover = clamp(inside / px + 0.5, 0.0, 1.0);
     if (mirrored < 0.5)

@@ -203,7 +203,7 @@ the same decay per unit of *time*.
   spectrum into one bar filling the layer — "a worse answer than the old silent fallback".
 - **`inactiveEdgeBars` must be honoured** in both the linear and radial paths, or the
   unresolvable low bands merge into one wide slab at each edge. `SpectrumCurve`, which draws a
-  spectrum as one outline, puts them at rest: an outline has to end somewhere.
+  spectrum as one outline or as fluid bars, puts them at rest: an outline has to end somewhere.
 - **`SpectrumCurve` places things exactly as the bars are placed.** Its geometry is written out
   again rather than shared, so a change to one is a change to both.
   `aCurveStandsWhereTheBarsWould` draws both, on a display, and compares the pictures.

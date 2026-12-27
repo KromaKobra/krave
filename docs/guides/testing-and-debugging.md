@@ -173,7 +173,7 @@ The pictures on the graph's cards, from a sheet of copies on.
   second compares two times on the same machine, so it does not depend on how fast that is.
 - `whatIsUnderThePointerFrontToBack`: a click on the canvas.
 
-### `tst_canvas` — 12 cases
+### `tst_canvas` — 13 cases
 
 `drawsEveryVisualNodeByItself` loads the canvas in a program with **no Quilt and no editor in
 it**. That is the test: a file in `gui/canvas/` that imports either cannot load there, though
@@ -193,6 +193,7 @@ loads itself, and must know when to stop), `aHiddenLayerCanStillBeCopied` and
 `aCurveStandsWhereTheBarsWould` holds the smooth outline of a spectrum to the place its bars would
 have: straight, hanging, both ways, arced either way, and as a ring. It draws the same levels as bars
 and as a curve and compares the pictures, so it skips without a display too.
+`fluidBarsAreRoundAndFlowOutOfTheGround` looks at the tips, the valleys and the silence between.
 `aWiggleMovesLayersAndGroups` checks where a wiggle is added.
 
 ### `tst_ui` — 89 cases
