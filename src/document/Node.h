@@ -742,7 +742,7 @@ private:
     bool m_glitchEnabled = false;
     qreal m_glitchAmount = 0.5;
     qreal m_glitchOften = 0.25;
-    qreal m_glitchSplit = 0.09;
+    qreal m_glitchSplit = 0.06;
 
     bool m_sweepEnabled = false;
     qreal m_sweepEvery = 4.0;

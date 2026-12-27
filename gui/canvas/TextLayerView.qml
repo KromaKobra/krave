@@ -4,6 +4,8 @@ LayerFrame {
     id: frame
 
     Text {
+        id: line
+
         anchors.fill: parent
         text: frame.layerData ? frame.layerData.text : ""
         color: frame.layerData ? frame.layerData.color : "white"
@@ -29,5 +31,18 @@ LayerFrame {
             }
         }
         elide: Text.ElideRight
+    }
+
+    // Draws the text above in place of itself. Not there at all without either effect, which
+    // is what keeps such a text exactly as it was before there were any.
+    Loader {
+        anchors.fill: parent
+        active: frame.layerData !== null
+                && (frame.layerData.glitchEnabled || frame.layerData.sweepEnabled)
+        sourceComponent: TextEffects {
+            words: line
+            node: frame.layerData
+            place: Qt.point(frame.box.x, frame.box.y)
+        }
     }
 }

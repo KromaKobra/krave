@@ -14,7 +14,7 @@
 
 - What is on screen depends on the time in the track and the settings. Nothing is kept from the frame before, nothing is a QML animation.
 - Both switches are off by default, and then a text is drawn by the same single `Text` item as today.
-- New `TextNode` properties and defaults: `glitchEnabled` false, `glitchAmount` 0.5, `glitchOften` 0.25, `glitchSplit` 0.09; `sweepEnabled` false, `sweepEvery` 4 s, `sweepTakes` 1 s, `sweepWidth` 0.15, `sweepColor` `#ff5fa2`, `sweepGlow` 0.6.
+- New `TextNode` properties and defaults: `glitchEnabled` false, `glitchAmount` 0.5, `glitchOften` 0.25, `glitchSplit` 0.06; `sweepEnabled` false, `sweepEvery` 4 s, `sweepTakes` 1 s, `sweepWidth` 0.15, `sweepColor` `#ff5fa2`, `sweepGlow` 0.6.
 - Can be linked: `glitchAmount`, `glitchOften`, `glitchSplit`, `sweepWidth`, `sweepGlow`. Cannot: `sweepEvery`, `sweepTakes`. The canvas reads `live.x` for the first five.
 - Nine slices, a new tear 20 times a second, moments of half a second. All texts share the pattern. Randomness is written out, not the library's.
 - `gui/canvas/` imports QtQuick only. Sizes are fractions of the font size or of the written line. `Project::kFormatVersion` stays 4.

@@ -234,6 +234,57 @@ struct LyricsPicture
     bool ready = false;
 };
 
+/// A window with nothing on the canvas but a text, white on black, and what glitches and shines.
+struct TextPicture
+{
+    /// In a moment that glitches a text one time in four, and in one that does not. A streak is
+    /// half way across in the first and not there in the second.
+    static constexpr double torn = 0.45;
+    static constexpr double whole = 1.2;
+    /// The most a pixel may differ, of 255, in two pictures that are the same. Where in Qt's
+    /// texture of letters each one is comes out differently every run, and with it the rounding at
+    /// the edges, by up to 6.
+    static constexpr int asGoodAsNothing = 8;
+
+    explicit TextPicture(const QString &text, QSize size = QSize(640, 360))
+    {
+        graphOf(graph, "text");
+        node = qobject_cast<TextNode *>(graph.nodeById(3));
+        for (const auto &[name, value] : std::initializer_list<std::pair<const char *, QVariant>>{
+                 {"text", text}, {"posX", 0.5}, {"posY", 0.5}, {"fontScale", 0.12},
+                 {"sweepTakes", 0.9}})
+            node->setProperty(name, value);
+        canvas = makeCanvas(engine, graph);
+        if (!canvas)
+            return;
+        canvas->setSize(size);
+        canvas->setProperty("canvasColor", QColor(Qt::black));
+        window.setColor(Qt::black);
+        window.resize(size);
+        canvas->setParentItem(window.contentItem());
+        window.show();
+        ready = QTest::qWaitForWindowExposed(&window);
+    }
+
+    QImage at(double seconds)
+    {
+        node->effectsTo(seconds);
+        return window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    }
+    void turn(bool glitch, bool sweep)
+    {
+        node->setProperty("glitchEnabled", glitch);
+        node->setProperty("sweepEnabled", sweep);
+    }
+
+    NodeGraph graph;
+    TextNode *node = nullptr;
+    QQmlEngine engine;
+    QQuickWindow window;
+    std::unique_ptr<QQuickItem> canvas;
+    bool ready = false;
+};
+
 /// The smallest rectangle with everything in it that is brighter than `least`.
 QRect extentOf(const QImage &image, int least = 60)
 {
@@ -328,6 +379,19 @@ private Q_SLOTS:
     void aThinGapIsAsDarkAsItIsWide();
     void aWiggleMovesLayersAndGroups();
     void aDrivenImageDecodesOnce();
+
+    // ---- what a text does
+    void effectsThatAreOffCostNothing();
+    void anEffectAtRestChangesNothing_data();
+    void anEffectAtRestChangesNothing();
+    void aGlitchTearsTheLine();
+    void aTornLineIsNotCutOff();
+    void aStreakLightsWhereItIs_data();
+    void aStreakLightsWhereItIs();
+    void aStreakKeepsTheTextAsSeeThrough();
+    void effectsTakeAnyValue_data();
+    void effectsTakeAnyValue();
+    void aSizeThatFollowsTheMusicKeepsItsTexture();
 
     // ---- lyrics
     void aLineIsSetLikeText_data();
@@ -551,6 +615,13 @@ void TestCanvas::everyDrivableSettingMovesThePicture()
         node->setProperty("rotation", 30.0); // a pivot is nothing without a turn to make
     if (auto *placed = qobject_cast<PlacedNode *>(node))
         placed->wiggleTo(1.0); // an amount of no motion is no motion
+    if (auto *text = qobject_cast<TextNode *>(node)) {
+        text->setProperty("glitchEnabled", true);
+        text->setProperty("sweepEnabled", true);
+        // A moment with a streak, which glitches at 0.6 and not at the 0.3 that How often goes to.
+        text->setProperty("glitchOften", 0.6);
+        text->effectsTo(8.45);
+    }
     if (auto *lyrics = qobject_cast<LyricsNode *>(node)) {
         lyrics->setProperty("lyrics", QStringLiteral("[00:00.00]Word\n[00:00.00]Wort"));
         lyrics->setProperty("alignment", QStringLiteral("left"));
@@ -1235,6 +1306,269 @@ void TestCanvas::aWiggleMovesLayersAndGroups()
     layer->wiggleTo(3.0);
     QVERIFY(std::abs(box->x() - 0.1 * 320 * layer->wiggle().x()) < 0.01);
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::effectsThatAreOffCostNothing()
+{
+    // A text without either is drawn as it always was, and not by way of a texture.
+    TextPicture picture(QStringLiteral("TITLE"));
+    QVERIFY(picture.canvas);
+    QQuickItem *frame = frameAt(picture.canvas.get(), 0);
+    QVERIFY(frame);
+    QVERIFY(!itemOf(frame, "TextEffects"));
+    picture.turn(true, false);
+    QVERIFY(itemOf(frame, "TextEffects"));
+    QVERIFY(!itemOf(frame, "LyricsBlur")); // only the light glows
+    picture.turn(false, true);
+    QVERIFY(itemOf(frame, "TextEffects"));
+    QVERIFY(itemOf(frame, "LyricsBlur"));
+    picture.turn(false, false);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::anEffectAtRestChangesNothing_data()
+{
+    using Settings = QList<std::pair<QByteArray, QVariant>>;
+    QTest::addColumn<Settings>("settings");
+    QTest::newRow("as it comes") << Settings{};
+    QTest::newRow("see-through") << Settings{{"color", QColor(255, 255, 255, 0xd0)}};
+    QTest::newRow("a colour") << Settings{{"color", QColor(20, 60, 250)}};
+    QTest::newRow("between two pixels") << Settings{{"posX", 0.50037}, {"posY", 0.49911}};
+    QTest::newRow("right") << Settings{{"alignment", QStringLiteral("right")}, {"sizeW", 0.7}};
+    QTest::newRow("left, two rows")
+        << Settings{{"alignment", QStringLiteral("left")}, {"text", QStringLiteral("ONE\nTWO MORE")}};
+    QTest::newRow("a low box") << Settings{{"sizeH", 0.02}};
+    QTest::newRow("too long") << Settings{{"sizeW", 0.2}, {"text", QStringLiteral("DON'T LEAVE ME")}};
+}
+
+void TestCanvas::anEffectAtRestChangesNothing()
+{
+    // Most of the time neither is there to be seen. A text that got softer, or moved by half a
+    // pixel, when its switch was turned on would show in all of that time.
+    NEEDS_A_DISPLAY();
+    using Settings = QList<std::pair<QByteArray, QVariant>>;
+    QFETCH(Settings, settings);
+    TextPicture picture(QStringLiteral("DON'T LEAVE"));
+    QVERIFY(picture.ready);
+    for (const auto &[name, value] : std::as_const(settings))
+        QVERIFY(picture.node->setProperty(name.constData(), value));
+    const QImage off = picture.at(TextPicture::whole);
+    QVERIFY(!extentOf(off, 20).isEmpty());
+    picture.turn(true, true);
+    const int apart = largestDifference(picture.at(TextPicture::whole), off);
+    QVERIFY2(apart <= TextPicture::asGoodAsNothing, qPrintable(QString::number(apart)));
+    picture.turn(false, false);
+    QTest::qWait(0);
+    QCOMPARE(picture.at(TextPicture::whole), off); // and all of it can be had back
+
+    // What it would look like if it had moved.
+    picture.node->setProperty("posX", picture.node->property("posX").toDouble() + 0.5 / 640.0);
+    QVERIFY(largestDifference(picture.at(TextPicture::whole), off) > 5 * TextPicture::asGoodAsNothing);
+}
+
+void TestCanvas::aGlitchTearsTheLine()
+{
+    NEEDS_A_DISPLAY();
+    TextPicture picture(QStringLiteral("DON'T LEAVE"));
+    QVERIFY(picture.ready);
+    picture.node->setProperty("color", QColor(200, 200, 200));
+    const QImage off = picture.at(TextPicture::torn);
+    picture.turn(true, false);
+    const QImage torn = picture.at(TextPicture::torn);
+    QVERIFY(pixelsApart(torn, off) > 500);
+
+    // Its colours come apart, and it never flashes.
+    int coloured = 0;
+    int brightest = 0;
+    for (int y = 0; y < torn.height(); ++y) {
+        for (int x = 0; x < torn.width(); ++x) {
+            const QRgb p = torn.pixel(x, y);
+            coloured += std::abs(qRed(p) - qBlue(p)) > 60;
+            brightest = std::max({brightest, qRed(p), qGreen(p), qBlue(p)});
+        }
+    }
+    QVERIFY(coloured > 100);
+    QVERIFY2(brightest <= 203, qPrintable(QString::number(brightest)));
+
+    picture.node->setProperty("glitchSplit", 0.0);
+    const QImage plain = picture.at(TextPicture::torn);
+    QVERIFY(pixelsApart(plain, off) > 500); // torn all the same
+    for (int y = 0; y < plain.height(); ++y) {
+        for (int x = 0; x < plain.width(); ++x)
+            QVERIFY(qRed(plain.pixel(x, y)) == qBlue(plain.pixel(x, y)));
+    }
+
+    // Quiet, or not its turn.
+    for (const char *setting : {"glitchAmount", "glitchOften"}) {
+        const QVariant was = picture.node->property(setting);
+        picture.node->setProperty(setting, 0.0);
+        QVERIFY(largestDifference(picture.at(TextPicture::torn), off) <= TextPicture::asGoodAsNothing);
+        picture.node->setProperty(setting, was);
+    }
+    // And a link that has the amount at 0 brings it on.
+    picture.node->setProperty("glitchAmount", 0.0);
+    picture.node->setDriven(QStringLiteral("glitchAmount"), 1.0);
+    picture.node->setLive(QStringLiteral("glitchAmount"), 1.0);
+    QVERIFY(pixelsApart(picture.at(TextPicture::torn), off) > 500);
+}
+
+void TestCanvas::aTornLineIsNotCutOff()
+{
+    // As violent as it gets, with the box no wider than the text. Every slice only moves, so
+    // whatever was lit still is: a row of pixels has as much light in it as before.
+    NEEDS_A_DISPLAY();
+    TextPicture picture(QStringLiteral("HHHHHH"));
+    QVERIFY(picture.ready);
+    const auto light = [](const QImage &image) {
+        QList<int> rows;
+        for (int y = 0; y < image.height(); ++y) {
+            int sum = 0;
+            for (int x = 0; x < image.width(); ++x)
+                sum += qGreen(image.pixel(x, y));
+            rows << sum;
+        }
+        return rows;
+    };
+    const QImage off = picture.at(TextPicture::torn);
+    picture.node->setProperty("sizeW", (extentOf(off).width() + 6) / 640.0);
+    picture.node->setProperty("sizeH", 0.05);
+    const QList<int> before = light(picture.at(TextPicture::torn));
+    picture.turn(true, false);
+    picture.node->setProperty("glitchAmount", 1.0);
+    picture.node->setProperty("glitchOften", 1.0);
+    for (int i = 0; i < 20; ++i) {
+        const QList<int> now = light(picture.at(i / 20.0 + 0.01));
+        for (int y = 0; y < now.size(); ++y)
+            QVERIFY2(qAbs(now.at(y) - before.at(y)) <= 0.02 * before.at(y) + 20,
+                     qPrintable(QStringLiteral("row %1: %2, was %3").arg(y).arg(now.at(y)).arg(before.at(y))));
+    }
+}
+
+void TestCanvas::aStreakLightsWhereItIs_data()
+{
+    QTest::addColumn<QString>("alignment");
+    for (const char *name : {"left", "center", "right"})
+        QTest::newRow(name) << QString::fromLatin1(name);
+}
+
+void TestCanvas::aStreakLightsWhereItIs()
+{
+    // The box is as wide as the canvas and the text is not. The streak belongs to the text.
+    NEEDS_A_DISPLAY();
+    QFETCH(QString, alignment);
+    TextPicture picture(QStringLiteral("HHHHHHHHHH"));
+    QVERIFY(picture.ready);
+    picture.node->setProperty("alignment", alignment);
+    picture.node->setProperty("sweepColor", QColor(Qt::red));
+    picture.node->setProperty("sweepGlow", 0.0);
+    const QRect line = extentOf(picture.at(TextPicture::torn));
+    picture.turn(false, true);
+
+    // Where it is redder than it is anything else, from the left of the text to the right.
+    const auto redAt = [&](double seconds) {
+        const QImage image = picture.at(seconds);
+        double sum = 0.0;
+        double weight = 0.0;
+        for (int y = line.top(); y <= line.bottom(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                const double red = qRed(image.pixel(x, y)) - qBlue(image.pixel(x, y));
+                sum += red * x;
+                weight += red;
+            }
+        }
+        return weight > 500 ? (sum / weight - line.left()) / line.width() : -1.0;
+    };
+    const double early = redAt(0.25);
+    const double middle = redAt(0.45);
+    const double late = redAt(0.65);
+    QVERIFY2(std::abs(middle - 0.5) < 0.05, qPrintable(QString::number(middle)));
+    QVERIFY(early > 0.0 && early < middle - 0.15);
+    QVERIFY(late < 1.0 && late > middle + 0.15);
+    QCOMPARE(redAt(TextPicture::whole), -1.0);
+
+    // Both ends of the line are as white as ever while it is in the middle.
+    const QImage image = picture.at(0.45);
+    for (const int x : {line.left() + 3, line.right() - 3})
+        QVERIFY(qBlue(image.pixel(x, line.center().y())) > 250);
+
+    // Light spills over the letters when it glows, and only there.
+    picture.node->setProperty("sweepGlow", 1.0);
+    const QImage glowing = picture.at(0.45);
+    const QRect lit = extentOf(glowing, 8);
+    QVERIFY(lit.top() < line.top() - 3 && lit.bottom() > line.bottom() + 3);
+    QVERIFY(qAbs(lit.left() - line.left()) <= 2 && qAbs(lit.right() - line.right()) <= 2);
+}
+
+void TestCanvas::aStreakKeepsTheTextAsSeeThrough()
+{
+    // The streak in the colour of the text itself: then there is nothing to see of it. If it made
+    // the letters more solid, the green behind them would show less.
+    NEEDS_A_DISPLAY();
+    TextPicture picture(QStringLiteral("HHHHHH"));
+    QVERIFY(picture.ready);
+    picture.canvas->setProperty("canvasColor", QColor(0, 160, 0));
+    picture.node->setProperty("color", QColor(255, 0, 0, 0x80));
+    picture.node->setProperty("sweepColor", QColor(255, 0, 0));
+    picture.node->setProperty("sweepGlow", 0.0);
+    const QImage off = picture.at(0.45);
+    picture.turn(false, true);
+    QVERIFY(largestDifference(picture.at(0.45), off) <= TextPicture::asGoodAsNothing);
+}
+
+void TestCanvas::effectsTakeAnyValue_data()
+{
+    using Settings = QList<std::pair<QByteArray, QVariant>>;
+    QTest::addColumn<Settings>("settings");
+    QTest::addColumn<bool>("writes");
+    QTest::newRow("below") << Settings{{"glitchAmount", -1.0}, {"glitchOften", -1.0},
+                                       {"glitchSplit", -1.0}, {"sweepWidth", -1.0}, {"sweepGlow", -1.0}}
+                           << true;
+    QTest::newRow("nothing") << Settings{{"glitchSplit", 0.0}, {"sweepWidth", 0.0},
+                                         {"sweepEvery", 0.0}, {"sweepTakes", 0.0}}
+                             << true;
+    QTest::newRow("far above") << Settings{{"glitchAmount", 9.0}, {"glitchOften", 9.0},
+                                           {"glitchSplit", 5.0}, {"sweepWidth", 50.0}, {"sweepGlow", 9.0}}
+                               << true;
+    QTest::newRow("no text") << Settings{{"text", QString()}} << false;
+    QTest::newRow("tiny") << Settings{{"fontScale", 0.0}} << false;
+    QTest::newRow("huge") << Settings{{"fontScale", 3.0}, {"text", QStringLiteral("H")}} << true;
+}
+
+void TestCanvas::effectsTakeAnyValue()
+{
+    // Typed, driven there by a link, or read from a file.
+    NEEDS_A_DISPLAY();
+    using Settings = QList<std::pair<QByteArray, QVariant>>;
+    QFETCH(Settings, settings);
+    QFETCH(bool, writes);
+    TextPicture picture(QStringLiteral("HHHH"));
+    QVERIFY(picture.ready);
+    picture.turn(true, true);
+    for (const auto &[name, value] : std::as_const(settings))
+        QVERIFY(picture.node->setProperty(name.constData(), value));
+    for (const double seconds : {0.05, TextPicture::torn, TextPicture::whole}) {
+        const QImage image = picture.at(seconds);
+        if (writes)
+            QVERIFY(extentOf(image).width() > 20);
+    }
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aSizeThatFollowsTheMusicKeepsItsTexture()
+{
+    // A texture of another size is another texture, and there would be a new one every frame.
+    TextPicture picture(QStringLiteral("DON'T LEAVE"));
+    QVERIFY(picture.canvas);
+    picture.turn(true, true);
+    const QQuickItem *effects = itemOf(frameAt(picture.canvas.get(), 0), "TextEffects");
+    QVERIFY(effects);
+    QSet<std::pair<int, int>> sizes;
+    for (int i = 0; i <= 60; ++i) {
+        picture.node->setLive(QStringLiteral("fontScale"), 0.12 + 0.012 * i / 60.0);
+        const QRectF room = effects->property("room").toRectF();
+        sizes.insert({int(room.width()), int(room.height())});
+    }
+    QVERIFY2(sizes.size() <= 3, qPrintable(QString::number(sizes.size())));
 }
 
 void TestCanvas::aHiddenLayerCanStillBeCopied()

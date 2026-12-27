@@ -21,7 +21,7 @@ Two new sections in the Text inspector, after Type. Both are off at first.
 ▾ Glitch         [on]
    Amount         [ 0.5   ]   can be linked to the music
    How often      [ 0.25  ]
-   Colour split   [ 0.09  ]
+   Colour split   [ 0.06  ]
 ▾ Light sweep    [on]
    Every          [ 4 s   ]
    Takes          [ 1 s   ]
