@@ -14,7 +14,7 @@ QML that references them.
 | `blend_screen.frag` | `layer.effect` | `LayerFrame`, when `blendMode == "screen"` |
 | `blur_separable.frag` | `layer.effect` | `BlurPass`, run **twice** per blur node (V then H) |
 | `chroma_split.frag` | `layer.effect` | `BlurChain`, once per blur node |
-| `spectrum_curve.frag` | a plain `ShaderEffect` | `SpectrumCurve`, for a spectrum drawn as a curve or as fluid bars |
+| `spectrum_curve.frag` | a plain `ShaderEffect` | `SpectrumCurve`, for a spectrum drawn as a curve, as fluid bars, or as round bars on an arc |
 
 ---
 
@@ -195,7 +195,7 @@ The one shader that is not an effect on something already drawn. It has no `sour
   points left pinholes between the triangles, single pixels of the layer behind, sparkling as the
   bars moved. About 17 a frame at 1080p, and invisible in a small preview.
 - **The levels travel in two bytes**, whole 255ths in red and the rest in green. In one byte, a
-  tall curve moves in steps of several pixels at 4K.
+  tall curve moves in steps of several pixels at 4K. Blue is whether the bar is drawn at all.
 - **The base line is one of three forms**: straight, bent, a ring. All become the same two numbers,
   how far along (`u`) and how far out (`away`), and everything after that is shared.
 - **The colours are straight rgba in a `vec4`**, not a QML `color`, which would arrive
@@ -215,6 +215,20 @@ at any size, where rounding a `Rectangle` is in pixels and looks different in a 
   That makes a step from one valley to the next, always inside a bar.
 - **A bar at rest is sunk below the ground** (`tipOf`). Level with it, it would still round the
   corner between them, and a silent spectrum would be a row of beads.
+
+### Round bars
+
+With `rounded` on, the outline is the distance to a row of boxes with round tops: bars that match the
+arc, with `roundCorners` ticked. `FanWedge` in `BarLayerView` draws the same bars with square ones.
+
+- **They taper by themselves.** A bar's width is a share of its slot, and a slot is as long as the arc
+  is at that distance from its centre.
+- **There is no ground**, and the row is not cut off at its ends: a bar wider than its slot reaches
+  past them, as the square ones do. Only the bottoms are cut, and stay square.
+- **A bar left out is left out**, which blue says. At rest it would be a stub with round corners.
+- **A corner is never rounder than fits**: half the bar, or all of its height.
+
+`roundBarsStandWhereSquareOnesDo` draws both with no radius and compares the pictures.
 
 ---
 

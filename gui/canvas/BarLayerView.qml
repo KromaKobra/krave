@@ -13,8 +13,8 @@
 // where a bar has to taper and therefore cannot be a Rectangle; that path uses
 // a small Shape per bar and is off by default.
 //
-// Or none of the three: a spectrum drawn as a curve or as fluid bars is SpectrumCurve.qml, and
-// then there are no bars here.
+// Or none of the three: a spectrum drawn as a curve, as fluid bars or as round bars that match
+// an arc is SpectrumCurve.qml, and then there are no bars here.
 import QtQuick
 import QtQuick.Shapes
 
@@ -42,9 +42,14 @@ LayerFrame {
     /// the same share of a small preview as of the video.
     readonly property real cornerRadius: layerData
         ? Math.max(0, layerData.live.cornerRadius * pixelScale) : 0
+    /// Bars that taper and have round corners, which neither a Rectangle nor a Shape does well:
+    /// one cannot taper, and many of the other leave seams where the bars touch.
+    readonly property bool roundBars: layerData
+        ? layerData.shape === "bars" && curved && layerData.barsMatchArc
+          && layerData.roundCorners : false
     /// One outline from a shader, and no bars of our own.
     readonly property bool asCurve: layerData
-        ? layerData.shape === "curve" || layerData.shape === "fluid" : false
+        ? layerData.shape === "curve" || layerData.shape === "fluid" || roundBars : false
     /// Below this the radius of curvature runs away to infinity and the fan is
     /// indistinguishable from a straight line, so draw the straight one.
     readonly property bool curved: orientation !== "radial" && Math.abs(arc) >= 0.005

@@ -159,6 +159,7 @@ void TestProject::roundTripPreservesEveryProperty()
     bars->setProperty("innerRadius", 0.51);
     bars->setProperty("arc", -0.37);
     bars->setProperty("barsMatchArc", true);
+    bars->setProperty("roundCorners", true);
     bars->setProperty("growUpward", false);
     bars->setProperty("colorMode", QStringLiteral("spectrum"));
     bars->setProperty("colorA", QColor(QStringLiteral("#ff8800")));

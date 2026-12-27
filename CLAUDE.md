@@ -115,7 +115,7 @@ broken. The ones that fail *silently* are marked.
 | `src/core/Remixer.*` and its stages, `src/engine/RemixRenderer.*` | `docs/4-code/remix-pipeline.md` |
 | `src/core/RemixSettings.h` limits | `gui/inspectors/AudioInspector.qml`, which has them as `minimum` and `maximum` |
 | `third_party/signalsmith/` | its `README.md`, and `packaging/linux/THIRD-PARTY.md` if a license changes |
-| `gui/canvas/BarLayerView.qml` geometry | `gui/canvas/SpectrumCurve.qml`, which places a curve and fluid bars where the bars would be |
+| `gui/canvas/BarLayerView.qml` geometry | `gui/canvas/SpectrumCurve.qml`, which places a curve, fluid bars and round bars where the bars would be |
 | `src/document/NodePorts.cpp` | `docs/4-code/graph-rules.md` (the port grid) |
 | `src/document/Drive*` | `docs/4-code/graph-rules.md` (§ Drives) |
 | `src/document/Snapshot.*`, `src/document/History.*` | `docs/4-code/graph-rules.md` (§ Undo) |

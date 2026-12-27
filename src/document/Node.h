@@ -539,6 +539,10 @@ class SpectrumNode : public VisualNode
     /// constant-width, so an arced spectrum has no wedge gaps. Only meaningful
     /// with `arc`.
     Q_PROPERTY(bool barsMatchArc MEMBER m_barsMatchArc NOTIFY changed)
+    /// Bars that match the arc have square corners, whatever `cornerRadius` says, unless this
+    /// is on. Then their tops are round, and where a bar touches a shorter one the inside
+    /// corner is too. Only meaningful with `barsMatchArc`.
+    Q_PROPERTY(bool roundCorners MEMBER m_roundCorners NOTIFY changed)
     Q_PROPERTY(bool growUpward MEMBER m_growUpward NOTIFY changed)
 
     // --- Colour ------------------------------------------------------------
@@ -603,6 +607,7 @@ private:
     qreal m_innerRadius = 0.35;
     qreal m_arc = 0.0;
     bool m_barsMatchArc = false;
+    bool m_roundCorners = false;
     bool m_growUpward = true;
 
     QString m_colorMode = QStringLiteral("gradient");

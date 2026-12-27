@@ -202,11 +202,13 @@ the same decay per unit of *time*.
   `hasBands` decides whether anything is drawn. Clamping alone turned an unconnected
   spectrum into one bar filling the layer — "a worse answer than the old silent fallback".
 - **`inactiveEdgeBars` must be honoured** in both the linear and radial paths, or the
-  unresolvable low bands merge into one wide slab at each edge. `SpectrumCurve`, which draws a
-  spectrum as one outline or as fluid bars, puts them at rest: an outline has to end somewhere.
+  unresolvable low bands merge into one wide slab at each edge. `SpectrumCurve` puts
+  them at rest in a curve and among fluid bars: an outline has to end somewhere. Its round bars
+  are bars, and leave them out.
 - **`SpectrumCurve` places things exactly as the bars are placed.** Its geometry is written out
   again rather than shared, so a change to one is a change to both.
-  `aCurveStandsWhereTheBarsWould` draws both, on a display, and compares the pictures.
+  `aCurveStandsWhereTheBarsWould` and `roundBarsStandWhereSquareOnesDo` draw both, on a display,
+  and compare the pictures.
   → [ADR-0016](../decisions/0016-unresolvable-bands-are-flagged.md)
 - **Do not reach for a theme, or for Quilt, in a layer view.** `gui/canvas/` is deliberately
   import-free so the exporter can instantiate it standalone.

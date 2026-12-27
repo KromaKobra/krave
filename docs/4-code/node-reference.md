@@ -271,7 +271,8 @@ on the separator wired to its `audio` input.
 | `bassInner` | `bool` | `false` | — | Bass in the centre | Which end meets in the centre. `false` puts the lowest band at both outer edges. Only meaningful with `mirrorSpectrum`. |
 | `innerRadius` | `qreal` | `0.35` | 0.05 … 0.9 | Inner radius | Radial only: hole size as a fraction of the layer's smaller dimension. |
 | `arc` | `qreal` | `0.0` | -1 … 1 | Arc | Linear only: bows the base line into an arc subtending `abs(arc) × 180°`. Positive = dome, negative = bowl. |
-| `barsMatchArc` | `bool` | `false` | — | Bars match arc | Bars taper to fill their angular slot, so an arced spectrum has no wedge gaps. Only meaningful with `arc`. |
+| `barsMatchArc` | `bool` | `false` | — | Bars match arc | Bars taper to fill their angular slot, so an arced spectrum has no wedge gaps. Only meaningful with `arc`. Square corners, unless `roundCorners` is on. |
+| `roundCorners` | `bool` | `false` | — | Round corners | Round tops for bars that match the arc, by `cornerRadius`. Drawn by `SpectrumCurve.qml`. Only meaningful with `barsMatchArc`; the panel shows it only then, and `cornerRadius` only with it. |
 | `growUpward` | `bool` | `true` | — | **none** | Growth direction. Read by `BarLayerView.qml:310,365` but **no interface exists** — file-only. |
 
 The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:519-531`:

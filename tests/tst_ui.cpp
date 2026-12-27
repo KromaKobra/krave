@@ -183,6 +183,7 @@ private Q_SLOTS:
 
     void everyPropertyHasARow_data();
     void everyPropertyHasARow();
+    void roundCornersIsOfferedWhereItWorks();
     void anEditReachesTheNodeAndResetUndoesIt_data();
     void anEditReachesTheNodeAndResetUndoesIt();
     void anInspectorFollowsTheSelection();
@@ -688,6 +689,37 @@ void TestUi::everyPropertyHasARow()
     QVERIFY2(missing.isEmpty(), qPrintable(QStringList(missing.values()).join(QLatin1Char(' '))));
     const QSet<QString> invented = shown - editable;
     QVERIFY2(invented.isEmpty(), qPrintable(QStringList(invented.values()).join(QLatin1Char(' '))));
+}
+
+void TestUi::roundCornersIsOfferedWhereItWorks()
+{
+    const int id = nodeOfType(QStringLiteral("spectrum"));
+    QQuickItem *inspector = inspectorFor(id);
+    QVERIFY(inspector);
+    Node *node = m_editor->nodeGraph.nodeById(id);
+    const QQuickItem *box = rowFor(inspector, QStringLiteral("roundCorners"));
+    const QQuickItem *radius = rowFor(inspector, QStringLiteral("cornerRadius"));
+    QVERIFY(box && radius);
+    // The radius goes where it would do nothing: a bar that tapers has square corners
+    // unless it is told to round them.
+    const auto shown = [&] {
+        return QStringList{box->isVisible() ? QStringLiteral("box") : QString(),
+                           radius->isVisible() ? QStringLiteral("radius") : QString()}
+            .join(QLatin1Char(' ')).trimmed();
+    };
+    QCOMPARE(shown(), QStringLiteral("radius"));
+    node->setProperty("arc", 0.3);
+    QCOMPARE(shown(), QStringLiteral("radius"));
+    node->setProperty("barsMatchArc", true);
+    QCOMPARE(shown(), QStringLiteral("box"));
+    node->setProperty("roundCorners", true);
+    QCOMPARE(shown(), QStringLiteral("box radius"));
+    node->setProperty("shape", QStringLiteral("curve"));
+    QCOMPARE(shown(), QString());
+    node->setProperty("shape", QStringLiteral("bars"));
+    node->setProperty("orientation", QStringLiteral("radial"));
+    QCOMPARE(shown(), QStringLiteral("radius"));
+    NO_QML_WARNINGS();
 }
 
 void TestUi::anEditReachesTheNodeAndResetUndoesIt_data()

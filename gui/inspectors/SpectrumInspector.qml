@@ -12,6 +12,11 @@ LayerInspector {
         return edges.length > 0 && root.node !== null && root.node.sourceId("audio") !== 0
     }
 
+    readonly property bool canTaper: root.node?.orientation !== "radial" && root.node?.arc !== 0
+                                     && root.node?.shape === "bars"
+    /// The bars match the arc, and there is one.
+    readonly property bool tapered: root.canTaper && root.node?.barsMatchArc === true
+
     Section {
         title: qsTr("Shape")
         key: "spectrum.shape"
@@ -80,12 +85,18 @@ LayerInspector {
             from: -1; to: 1
         }
         CheckRow {
-            visible: root.node?.orientation !== "radial" && root.node?.arc !== 0
-                     && root.node?.shape === "bars"
+            visible: root.canTaper
             node: root.node; name: "barsMatchArc"
             label: qsTr("Bars match arc")
             info: qsTr("Bars taper to fill their slot at every radius, closing the "
-                       + "wedge gaps. Corner radius is ignored.")
+                       + "wedge gaps.")
+        }
+        CheckRow {
+            visible: root.tapered
+            node: root.node; name: "roundCorners"
+            label: qsTr("Round corners")
+            info: qsTr("Rounds the tops of the bars, and the inside corners where a bar "
+                       + "touches a shorter one. Corner radius sets how much.")
         }
         NumberRow {
             visible: root.node?.shape !== "curve"
@@ -104,7 +115,9 @@ LayerInspector {
             from: 0; to: 1
         }
         NumberRow {
+            // Without Round corners a bar that matches the arc has none, and this does nothing.
             visible: root.node?.shape === "bars"
+                     && (!root.tapered || root.node?.roundCorners === true)
             node: root.node; name: "cornerRadius"
             label: qsTr("Corner radius")
             info: qsTr("Rounds the ends of every bar.")

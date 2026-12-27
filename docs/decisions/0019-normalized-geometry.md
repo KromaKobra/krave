@@ -70,5 +70,6 @@ answer is "pixels", it is wrong.
 
 **There is no test of the fractions**, only of `cornerRadius`. One would render a project at
 two resolutions and compare the resulting layer boxes as fractions. Like
-[ADR-0011](0011-fixed-step-animation-driver.md) and [ADR-0012](0012-blend-via-premultiplied-alpha.md), it needs an offscreen render
-harness that does not currently exist.
+[ADR-0011](0011-fixed-step-animation-driver.md) and
+[ADR-0012](0012-blend-via-premultiplied-alpha.md), it needs an offscreen render harness that
+does not currently exist.

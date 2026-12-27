@@ -1,4 +1,5 @@
-// A spectrum as one filled outline: a curve, or bars that flow out of the ground.
+// A spectrum as one filled outline: a curve, bars that flow out of the ground, or bars with
+// round corners.
 //
 // Each fragment works out where along the base line it is and how far from it, reads how
 // long the bars are there, and is inside or not. There is no geometry. A filled Shape was
@@ -14,6 +15,9 @@
 // FLUID BARS are a distance field: how far a fragment is from the nearest bar and from the
 // ground, joined with a rounded corner. The ground is the curve above, turned down by `melt`,
 // so it swells where the bars are tall and they grow out of a slope and not off a flat edge.
+//
+// ROUND BARS are a distance too, to the nearest of a row that has no ground. Their width is a
+// share of the slot, and a slot is as long as the arc is this far out, so they taper.
 //
 // Lengths are in the item's own units throughout, which are canvas pixels.
 #version 440
@@ -54,9 +58,13 @@ layout(std140, binding = 0) uniform buf {
     float fluid;
     float barWidth;
     float melt;
+    // 1 for round bars, and the radius of their corners. `barWidth` is for these as well.
+    float rounded;
+    float corner;
 };
 
-/// One texel per bar, its level in two bytes: eight bits of height are steps on a tall bar.
+/// One texel per bar, its level in two bytes: eight bits of height are steps on a tall bar. The
+/// third is 0 for a bar that is not drawn.
 layout(binding = 1) uniform sampler2D levels;
 
 const float kTau = 6.28318530718;
@@ -67,6 +75,15 @@ float levelOf(float bar)
     float i = form > 1.5 ? mod(bar, barCount) : clamp(bar, 0.0, barCount - 1.0);
     vec2 bytes = texture(levels, vec2((i + 0.5) / barCount, 0.5)).rg;
     return bytes.r + bytes.g / 255.0;
+}
+
+/// How high bar `bar` stands at `level`, or -1 where there is none: left out, or past an end.
+float drawnTip(float bar, float level)
+{
+    if (bar < 0.0 || bar > barCount - 1.0
+        || texture(levels, vec2((bar + 0.5) / barCount, 0.5)).b < 0.5)
+        return -1.0;
+    return max(1.0, restLength + (fullLength - restLength) * level);
 }
 
 /// Qt.lighter(), which bars use: more value, and once that is full, less saturation.
@@ -140,6 +157,30 @@ float fluidDistance(float i, float f, float up, float slot, vec4 l, float ground
     return joined(d, bars, corner);
 }
 
+/// How far outside a bar `tip` high a fragment is, `x` from its middle and `up` from the base
+/// line. It has no bottom: `main` cuts it off there, and leaves it square.
+float barDistance(float x, float up, float tip, float halfBar)
+{
+    float r = min(corner, min(halfBar, tip));
+    vec2 q = vec2(abs(x) - halfBar + r, up - tip + r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+/// The same for the row, `f` of the way from one bar to the next. `tips` has how high the two
+/// stand, below 0 for one that is not drawn.
+float roundedDistance(float f, float up, float slot, vec2 tips)
+{
+    // Never under a pixel wide, as in BarLayerView. Past two slots a bar would reach over the
+    // middle of the next, and there only the nearest two are asked.
+    float halfBar = max(0.5 * slot * clamp(barWidth, 0.05, 2.0), 0.5);
+    float d = 1e6;
+    if (tips.x >= 0.0)
+        d = min(d, barDistance(f * slot, up, tips.x, halfBar));
+    if (tips.y >= 0.0)
+        d = min(d, barDistance((1.0 - f) * slot, up, tips.y, halfBar));
+    return d;
+}
+
 void main()
 {
     vec2 p = qt_TexCoord0 * areaSize - margin;
@@ -193,13 +234,23 @@ void main()
                                 vec4(a, b, c, d), ground, slope * melt);
     }
 
+    float t = barCount > 1.0 ? clamp(s / (barCount - 1.0), 0.0, 1.0) : 0.0;
+    if (rounded > 0.5) {
+        vec2 tips = vec2(drawnTip(i, b), drawnTip(i + 1.0, c));
+        inside = -roundedDistance(f, mirrored > 0.5 ? abs(away) : away, stretch / barCount, tips);
+        // A bar is one colour all over: its own, up to where the next one's begins.
+        float next = tips.x < 0.0 ? 1.0 : tips.y < 0.0 ? 0.0 : step(0.5, f);
+        level = mix(b, c, next);
+        t = barCount > 1.0 ? (i + next) / (barCount - 1.0) : 0.0;
+    }
+
     float cover = clamp(inside / px + 0.5, 0.0, 1.0);
     if (mirrored < 0.5)
         cover *= clamp(away / px + 0.5, 0.0, 1.0);
-    if (form < 1.5)
+    // Not round bars, which have sides of their own and may reach past the end of the row.
+    if (form < 1.5 && rounded < 0.5)
         cover *= clamp(min(u, 1.0 - u) * stretch / px + 0.5, 0.0, 1.0);
 
-    float t = barCount > 1.0 ? clamp(s / (barCount - 1.0), 0.0, 1.0) : 0.0;
     vec4 color = colorA;
     if (colorKind > 1.5) {
         vec3 hue = clamp(abs(fract(t + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0,

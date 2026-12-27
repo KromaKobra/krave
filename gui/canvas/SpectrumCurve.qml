@@ -1,13 +1,13 @@
 // The spectrum as one filled outline instead of a row of bars: a curve near their tops, or the
-// bars themselves, round and flowing out of the ground.
+// bars themselves, round and flowing out of the ground, or with round corners along an arc.
 //
 // The outline itself is worked out in shaders/spectrum_curve.frag, for each pixel. This file
 // tells it where the base line runs, and hands it the levels.
 //
 // Everything about where a bar would stand is the same as in BarLayerView, so switching
 // between the two moves nothing: same base line, same lengths, same mirroring. A bar left
-// out at the edge (see barActive) is at rest here instead, because an outline has to end
-// somewhere.
+// out at the edge (see barActive) is at rest in a curve and among fluid bars, because an
+// outline has to end somewhere. Round bars leave it out like any others.
 import QtQuick
 
 Item {
@@ -38,6 +38,11 @@ Item {
         ? (mirrored ? Math.min(minSide * 0.5 - inner, inner) : minSide * 0.5 - inner)
         : height * (mirrored ? 0.5 : 1)
 
+    /// How far a round bar wider than its slot reaches past the end of the row, at its widest.
+    readonly property real overhang: view && view.roundBars
+        ? Math.max(0, Math.min(node.live.barWidthRatio, 2) - 1) / 2 * theta / count
+          * (arcRadius + extent) : 0
+
     // One pixel a bar, read by the shader and never seen.
     ShaderEffectSource {
         id: levelTexture
@@ -58,14 +63,16 @@ Item {
             Rectangle {
                 required property int index
 
-                readonly property real level: curve.view && curve.view.barActive(index)
+                readonly property bool active: curve.view ? curve.view.barActive(index) : false
+                readonly property real level: active
                     ? Math.max(0, Math.min(1, curve.view.levelAt(index))) : 0
                 /// The level in 255ths, and what is left over in 255ths of one of those.
                 readonly property int whole: Math.floor(level * 255)
 
                 width: 1
                 height: 1
-                color: Qt.rgba(whole / 255, level * 255 - whole, 0, 1)
+                // Blue is whether there is a bar at all, which only round bars ask.
+                color: Qt.rgba(whole / 255, level * 255 - whole, active ? 1 : 0, 1)
             }
         }
     }
@@ -74,8 +81,10 @@ Item {
         // Past the box, as far as a bent base line and the bars leaning out from its ends can
         // go. Bars are not clipped to it either.
         readonly property real marginX: curve.bent
-                                        ? curve.extent * Math.sin(curve.theta / 2) + 2 : 0
-        readonly property real marginY: curve.bent ? curve.sagitta + curve.extent + 2 : 0
+                                        ? curve.extent * Math.sin(curve.theta / 2)
+                                          + curve.overhang + 2 : 0
+        readonly property real marginY: curve.bent
+                                        ? curve.sagitta + curve.extent + curve.overhang + 2 : 0
 
         x: -marginX
         y: -marginY
@@ -123,6 +132,9 @@ Item {
         property real fluid: curve.node && curve.node.shape === "fluid" ? 1 : 0
         property real barWidth: curve.node ? curve.node.live.barWidthRatio : 1
         property real melt: curve.node ? curve.node.live.melt : 0
+
+        property real rounded: curve.view && curve.view.roundBars ? 1 : 0
+        property real corner: curve.view ? curve.view.cornerRadius : 0
 
         fragmentShader: "qrc:/qt/qml/krave/canvas/shaders/spectrum_curve.frag.qsb"
     }

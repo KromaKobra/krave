@@ -97,6 +97,48 @@ QImage copyOf(QQuickItem *canvas, int row)
     return ready.wait() ? grab->image() : QImage();
 }
 
+bool lit(const QImage &image, int x, int y)
+{
+    return image.valid(x, y) && image.pixelColor(x, y).value() > 90;
+}
+
+/// How two pictures of the same spectrum differ. Whatever is lit in one should have something
+/// lit within two pixels in the other, both ways round. Not spot for spot: a ring's bars are
+/// rectangles and stand apart at the rim, and no two ways of drawing share their soft edges.
+struct Difference
+{
+    int covered = 0; ///< spots lit in `drawn`
+    int extra = 0;   ///< of those, with nothing near them in `expected`
+    int lost = 0;    ///< and the other way round
+};
+
+Difference differenceOf(const QImage &drawn, const QImage &expected)
+{
+    Difference found;
+    for (int y = 0; y < drawn.height(); ++y) {
+        for (int x = 0; x < drawn.width(); ++x) {
+            const bool inDrawn = lit(drawn, x, y);
+            found.covered += inDrawn;
+            if (inDrawn == lit(expected, x, y))
+                continue;
+            bool near = false;
+            for (int i = 0; i < 25 && !near; ++i)
+                near = lit(inDrawn ? expected : drawn, x + i % 5 - 2, y + i / 5 - 2);
+            (inDrawn ? found.extra : found.lost) += !near;
+        }
+    }
+    return found;
+}
+
+/// How high a shape on the bottom edge stands at `x`, in pixels.
+int heightAt(const QImage &image, int x)
+{
+    int y = 0;
+    while (y < image.height() && image.pixelColor(x, y).value() < 128)
+        ++y;
+    return image.height() - y;
+}
+
 /// An 8 x 8 red square on disk, as the url an image node takes.
 QUrl writePicture(const QTemporaryDir &dir)
 {
@@ -138,6 +180,9 @@ private Q_SLOTS:
     void aCurveStandsWhereTheBarsWould_data();
     void aCurveStandsWhereTheBarsWould();
     void fluidBarsAreRoundAndFlowOutOfTheGround();
+    void roundBarsStandWhereSquareOnesDo_data();
+    void roundBarsStandWhereSquareOnesDo();
+    void roundCornersRoundTheTops();
     void aWiggleMovesLayersAndGroups();
     void aDrivenImageDecodesOnce();
     void aHiddenLayerCanStillBeCopied();
@@ -486,33 +531,16 @@ void TestCanvas::aCurveStandsWhereTheBarsWould()
     const QImage curve = drawnAs("curve");
     QCOMPARE(curve.size(), bars.size());
 
-    // Whatever is drawn in one has something drawn within two pixels in the other, both ways
-    // round. Not spot for spot: a ring's bars are rectangles, and stand apart at the rim.
-    const auto lit = [](const QImage &image, int x, int y) {
-        return image.valid(x, y) && image.pixelColor(x, y).value() > 90;
-    };
     // Which end of the row a spot belongs to. A rim that is half background keeps this.
     const auto redness = [](const QColor &c) { return double(c.red() - c.blue()) / c.value(); };
-    int covered = 0;
-    int extra = 0;
-    int lost = 0;
     int miscoloured = 0;
     for (int y = 0; y < curve.height(); ++y) {
         for (int x = 0; x < curve.width(); ++x) {
-            const bool inCurve = lit(curve, x, y);
-            const bool inBars = lit(bars, x, y);
-            covered += inCurve;
-            if (inCurve && inBars) {
-                miscoloured += qAbs(redness(curve.pixelColor(x, y))
-                                    - redness(bars.pixelColor(x, y))) > 0.2;
-            } else if (inCurve || inBars) {
-                bool near = false;
-                for (int i = 0; i < 25 && !near; ++i)
-                    near = lit(inCurve ? bars : curve, x + i % 5 - 2, y + i / 5 - 2);
-                (inCurve ? extra : lost) += !near;
-            }
+            miscoloured += lit(curve, x, y) && lit(bars, x, y)
+                && qAbs(redness(curve.pixelColor(x, y)) - redness(bars.pixelColor(x, y))) > 0.2;
         }
     }
+    const auto [covered, extra, lost] = differenceOf(curve, bars);
     QVERIFY(covered > 1000);
     // In a ring the quietest bar is next to the loudest, and a curve rounds that step off.
     const int allowed = covered * (orientation == QLatin1String("radial") ? 0.02 : 0.002);
@@ -578,13 +606,6 @@ void TestCanvas::fluidBarsAreRoundAndFlowOutOfTheGround()
         spectrum->takeFrame(frame);
         return window.grabWindow().scaled(320, 180);
     };
-    /// How high the shape stands over the bottom at `x`, in pixels.
-    const auto heightAt = [](const QImage &image, int x) {
-        int y = 0;
-        while (y < image.height() && image.pixelColor(x, y).value() < 128)
-            ++y;
-        return image.height() - y;
-    };
 
     // Silence is a flat line, with nothing of the bars in it.
     const QImage silent = draw({0, 0, 0, 0, 0, 0, 0, 0});
@@ -612,6 +633,166 @@ void TestCanvas::fluidBarsAreRoundAndFlowOutOfTheGround()
     QVERIFY(heightAt(melted, 160) > valley + 30);
     QVERIFY2(qAbs(heightAt(melted, 140) - 99) <= 2,
              qPrintable(QString::number(heightAt(melted, 140))));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::roundBarsStandWhereSquareOnesDo_data()
+{
+    QTest::addColumn<double>("arc");
+    QTest::addColumn<bool>("mirrored");
+    QTest::addColumn<bool>("up");
+    QTest::addColumn<double>("width");
+    for (const double arc : {0.6, -0.6}) {
+        for (const char *way : {"up", "hanging", "both ways"}) {
+            for (const double width : {0.7, 1.0, 1.2}) {
+                QTest::addRow("%s, %s, width %g", arc > 0 ? "dome" : "bowl", way, width)
+                    << arc << (qstrcmp(way, "both ways") == 0) << (qstrcmp(way, "hanging") != 0)
+                    << width;
+            }
+        }
+    }
+}
+
+void TestCanvas::roundBarsStandWhereSquareOnesDo()
+{
+    // The same bars out of a shader, with no radius to round them by: ticking the box must
+    // move nothing.
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("round bars are a shader, which needs a display");
+
+    QFETCH(double, arc);
+    QFETCH(bool, mirrored);
+    QFETCH(bool, up);
+    QFETCH(double, width);
+
+    NodeGraph graph;
+    graphOf(graph, "spectrum");
+    auto *spectrum = qobject_cast<SpectrumNode *>(graph.nodeById(3));
+    for (const auto &[name, value] : std::initializer_list<std::pair<const char *, QVariant>>{
+             {"arc", arc}, {"mirrorBars", mirrored}, {"growUpward", up}, {"minHeight", 0.0},
+             {"maxHeight", 1.0}, {"barWidthRatio", width}, {"cornerRadius", 0.0},
+             {"barsMatchArc", true}, {"colorMode", QStringLiteral("gradient")},
+             {"colorA", QColor(200, 50, 50)}, {"colorB", QColor(50, 50, 200)},
+             {"reactiveBrightness", 0.5}, {"posX", 0.5}, {"posY", 0.5}, {"sizeW", 0.6},
+             {"sizeH", 0.3}}) {
+        QVERIFY2(spectrum->setProperty(name, value), name);
+    }
+    // No two neighbours alike, and two at the edge that are left out.
+    SpectrumFrame frame;
+    frame.bands = {0.9f, 0.9f, 0.3f, 0.8f, 0.5f, 0.95f, 0.2f, 0.6f,
+                   0.4f, 1.0f, 0.7f, 0.25f, 0.55f, 0.85f, 0.35f, 0.65f};
+    frame.activeFrom = 2;
+    spectrum->takeFrame(frame);
+
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.setColor(Qt::black);
+    window.resize(320, 180);
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    canvas->setProperty("canvasColor", QColor(Qt::black));
+    canvas->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    const auto drawn = [&](bool round) {
+        spectrum->setProperty("roundCorners", round);
+        return window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    };
+    const QImage square = drawn(false);
+    const QImage round = drawn(true);
+    QVERIFY(itemOf(frameAt(canvas.get(), 0), "QQuickShaderEffect"));
+    const auto [covered, extra, lost] = differenceOf(round, square);
+    QVERIFY2(covered > 1000 && extra <= covered * 0.002 && lost <= covered * 0.002,
+             qPrintable(QStringLiteral("%1 extra, %2 lost, of %3").arg(extra).arg(lost).arg(covered)));
+
+    // The colours too, away from the edges. Not where the bars touch: those are one shape.
+    if (width < 1.0) {
+        int compared = 0;
+        for (int y = 2; y < round.height() - 2; ++y) {
+            for (int x = 2; x < round.width() - 2; ++x) {
+                // Of the square ones the brightest close by: growing both ways, each is two
+                // shapes, with a dark line where their soft edges meet.
+                bool within = true;
+                QColor b(Qt::black);
+                for (int i = 0; i < 25 && within; ++i) {
+                    const QPoint at(x + i % 5 - 2, y + i / 5 - 2);
+                    within = lit(round, at.x(), at.y()) && lit(square, at.x(), at.y());
+                    if (within && square.pixelColor(at).value() > b.value())
+                        b = square.pixelColor(at);
+                }
+                if (!within)
+                    continue;
+                ++compared;
+                const QColor a = round.pixelColor(x, y);
+                QVERIFY2(qAbs(a.red() - b.red()) <= 12 && qAbs(a.green() - b.green()) <= 12
+                             && qAbs(a.blue() - b.blue()) <= 12,
+                         qPrintable(QStringLiteral("%1, %2: %3 and not %4")
+                                        .arg(x).arg(y).arg(a.name(), b.name())));
+            }
+        }
+        QVERIFY2(compared > 300, qPrintable(QString::number(compared)));
+    }
+
+    // And nothing at all when nothing is plugged in.
+    spectrum->clearFrame();
+    const QImage empty = drawn(true);
+    QImage background = empty;
+    background.fill(Qt::black);
+    QCOMPARE(empty, background);
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::roundCornersRoundTheTops()
+{
+    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
+        QSKIP("round bars are a shader, which needs a display");
+
+    // Eight bars over 320 px, each half of its 40 px slot, 18 px high at rest and 180 at most.
+    // On an arc, but one that strays under two pixels from a straight line.
+    NodeGraph graph;
+    graphOf(graph, "spectrum");
+    auto *spectrum = qobject_cast<SpectrumNode *>(graph.nodeById(3));
+    for (const auto &[name, value] : std::initializer_list<std::pair<const char *, QVariant>>{
+             {"arc", 0.01}, {"barsMatchArc", true}, {"roundCorners", true}, {"minHeight", 0.1},
+             {"maxHeight", 1.0}, {"barWidthRatio", 0.5}, {"cornerRadius", 10.0},
+             {"colorMode", QStringLiteral("solid")}, {"colorA", QColor(Qt::white)},
+             {"posX", 0.5}, {"posY", 0.5}, {"sizeW", 1.0}, {"sizeH", 1.0}}) {
+        QVERIFY2(spectrum->setProperty(name, value), name);
+    }
+
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.setColor(Qt::black);
+    window.resize(320, 180);
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    canvas->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto draw = [&](const QList<float> &bands) {
+        SpectrumFrame frame;
+        frame.bands = bands;
+        spectrum->takeFrame(frame);
+        return window.grabWindow().scaled(320, 180);
+    };
+
+    // Bars 3 and 4 at half: 18 + 81 px, from 130 to 150 and from 170 to 190.
+    const QImage two = draw({0, 0, 0, 0.5f, 0.5f, 0, 0, 0});
+    QVERIFY2(qAbs(heightAt(two, 140) - 99) <= 3, qPrintable(QString::number(heightAt(two, 140))));
+    for (const int side : {131, 148}) {
+        QVERIFY2(heightAt(two, side) < 97 && heightAt(two, side) > 88,
+                 qPrintable(QString::number(heightAt(two, side))));
+    }
+    QCOMPARE(heightAt(two, 160), 0);                 // a gap, down to the base line
+    QVERIFY(two.pixelColor(132, 174).value() > 200); // and square at the bottom
+
+    // A spectrum with no Separator before it is one bar, with no neighbours to ask about.
+    const QImage one = draw({0.5f});
+    QVERIFY2(qAbs(heightAt(one, 160) - 99) <= 3, qPrintable(QString::number(heightAt(one, 160))));
+    QVERIFY2(heightAt(one, 82) <= heightAt(one, 160) - 2 && heightAt(one, 82) > 80,
+             qPrintable(QString::number(heightAt(one, 82))));
+    QCOMPARE(heightAt(one, 70), 0);
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 
