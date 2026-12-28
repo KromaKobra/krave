@@ -866,6 +866,9 @@ void TestProject::blurNodesRoundTripEverySetting()
     blur->setProperty("chromaSplitEnabled", true);
     blur->setProperty("chromaSplitAmount", 0.023);
     blur->setProperty("chromaSplitSmear", 0.65);
+    blur->setProperty("chromaSplitKeep", 0.35);
+    blur->setProperty("chromaSplitStrength", 0.45);
+    blur->setProperty("chromaSplitDirection", QStringLiteral("sideways"));
     blur->setProperty("maskEnabled", true);
     blur->setProperty("maskX", 0.3);
     blur->setProperty("maskY", 0.7);

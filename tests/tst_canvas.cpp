@@ -486,6 +486,8 @@ private Q_SLOTS:
     void aMaskStandsStillWhileThePictureMoves();
     void aMaskIsDrawnAsAnyPictureIs();
     void aMaskedLayerStillBlends();
+    void aSeparationCanKeepTheColour();
+    void aSidewaysSeparationLeavesTheTopsAlone();
     void everyDrivableSettingIsReadLive();
     void everyDrivableSettingMovesThePicture_data();
     void everyDrivableSettingMovesThePicture();
@@ -753,6 +755,117 @@ void TestCanvas::aMaskIsDrawnAsAnyPictureIs()
     QVERIFY(graph.link(7, second, QStringLiteral("mask")));
     QVERIFY(graph.link(second, 6, QStringLiteral("mask")));
     QCOMPARE(picture.reds(), (QList<int>{0, 0, 0, 0, 255, 0, 0, 0}));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aSeparationCanKeepTheColour()
+{
+    // A purple line eight pixels wide, to the right of the centre, with its colours pulled twelve
+    // to either side: wider than the line, as it is for the rim of a spectrum in a loud moment.
+    NEEDS_A_DISPLAY();
+    NodeGraph graph;
+    graph.resetNodes({NodeGraph::createNode(QStringLiteral("output"), 1),
+                      NodeGraph::createNode(QStringLiteral("background"), 2),
+                      NodeGraph::createNode(QStringLiteral("blur"), 3)},
+                     {{2, 3, QStringLiteral("visual")}, {3, 1, QStringLiteral("visual")}});
+    Node *line = graph.nodeById(2);
+    line->setProperty("color", QColor(211, 63, 255));
+    line->setProperty("posX", 0.75);
+    line->setProperty("sizeW", 8.0 / 320.0);
+    Node *blur = graph.nodeById(3);
+    blur->setProperty("chromaSplitEnabled", true);
+    blur->setProperty("chromaSplitAmount", 12.0 / 180.0);
+
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.setColor(Qt::black);
+    window.resize(320, 180);
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    canvas->setProperty("canvasColor", QColor(Qt::black)); // seen through what is half solid
+    canvas->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    // The red copy is towards the centre, and the blue one away from it.
+    const auto looksLike = [&](double keep, QColor red, QColor middle, QColor blue) {
+        blur->setProperty("chromaSplitKeep", keep);
+        const QImage shot = window.grabWindow();
+        const double scale = shot.width() / 320.0;
+        const auto near = [&](int x, QColor want) {
+            const QColor is = shot.pixelColor(qRound((x + 0.5) * scale), qRound(90.5 * scale));
+            const bool same = qAbs(is.red() - want.red()) <= 2 && qAbs(is.green() - want.green()) <= 2
+                           && qAbs(is.blue() - want.blue()) <= 2;
+            if (!same)
+                qInfo() << "keep" << keep << "at" << x << "is" << is.name() << "and not" << want.name();
+            return same;
+        };
+        const bool first = near(227, red);
+        const bool second = near(239, middle);
+        return near(251, blue) && first && second;
+    };
+    // Without it nothing of the purple is left, not even where the line is.
+    QVERIFY(looksLike(0.0, QColor(211, 0, 0), QColor(0, 63, 0), QColor(0, 0, 255)));
+    // Halfway the line is three quarters itself, and the copies are still a red and a blue.
+    QVERIFY(looksLike(0.5, QColor(211, 24, 96), QColor(158, 63, 191), QColor(79, 24, 255)));
+    QVERIFY(looksLike(1.0, QColor(211, 63, 255), QColor(211, 63, 255), QColor(211, 63, 255)));
+    // At half strength the copies are half as solid, and half the line is still in its place.
+    blur->setProperty("chromaSplitStrength", 0.5);
+    QVERIFY(looksLike(0.0, QColor(106, 0, 0), QColor(106, 63, 128), QColor(0, 0, 128)));
+    blur->setProperty("chromaSplitStrength", 0.0);
+    QVERIFY(looksLike(0.0, Qt::black, QColor(211, 63, 255), Qt::black));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
+}
+
+void TestCanvas::aSidewaysSeparationLeavesTheTopsAlone()
+{
+    // A block straight below the centre, where the radius is up and down, and one on either side
+    // of it, which have to be each other's mirror image.
+    NEEDS_A_DISPLAY();
+    NodeGraph graph;
+    graph.resetNodes({NodeGraph::createNode(QStringLiteral("output"), 1),
+                      NodeGraph::createNode(QStringLiteral("background"), 2),
+                      NodeGraph::createNode(QStringLiteral("blur"), 3)},
+                     {{2, 3, QStringLiteral("visual")}, {3, 1, QStringLiteral("visual")}});
+    Node *block = graph.nodeById(2);
+    block->setProperty("color", QColor(211, 63, 255));
+    block->setProperty("posY", 0.8); // its top is at 126 of 180
+    block->setProperty("sizeH", 0.2);
+    block->setProperty("sizeW", 0.25);
+    Node *blur = graph.nodeById(3);
+    blur->setProperty("chromaSplitEnabled", true);
+    blur->setProperty("chromaSplitAmount", 12.0 / 180.0);
+
+    QQmlEngine engine;
+    QQuickWindow window;
+    window.setColor(Qt::black);
+    window.resize(320, 180);
+    const auto canvas = makeCanvas(engine, graph);
+    QVERIFY(canvas);
+    canvas->setProperty("canvasColor", QColor(Qt::black)); // seen through what is half solid
+    canvas->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto at = [&](int x, int y) {
+        const QImage shot = window.grabWindow();
+        const double scale = shot.width() / 320.0;
+        return shot.pixelColor(qRound((x + 0.5) * scale), qRound((y + 0.5) * scale));
+    };
+
+    const QColor own(211, 63, 255);
+    QCOMPARE(at(160, 120), QColor(211, 0, 0)); // outward, there is red above the block
+    blur->setProperty("chromaSplitDirection", QStringLiteral("sideways"));
+    QCOMPARE(at(160, 120), QColor(Qt::black));
+    QCOMPARE(at(160, 128), own);
+
+    // Blue on the side that is away from the centre and red on the other, left and right.
+    block->setProperty("posX", 0.75); // from 200 to 280
+    QCOMPARE(at(194, 144), QColor(211, 0, 0));
+    QCOMPARE(at(286, 144), QColor(0, 0, 255));
+    QCOMPARE(at(240, 128), own);
+    block->setProperty("posX", 0.25); // from 40 to 120
+    QCOMPARE(at(125, 144), QColor(211, 0, 0));
+    QCOMPARE(at(33, 144), QColor(0, 0, 255));
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join(QLatin1Char('\n'))));
 }
 

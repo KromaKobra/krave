@@ -1289,6 +1289,14 @@ class BlurNode : public Node
     /// 0 is three sharp copies, one per colour. Above it each colour is also blurred along
     /// the radius, by this share of the separation: at 1 they run into each other.
     Q_PROPERTY(qreal chromaSplitSmear MEMBER m_chromaSplitSmear NOTIFY changed)
+    /// How much of the layer's own colour stays where it was. At 0 a layer thinner than the
+    /// separation has none left: it becomes a red copy and a blue one. At 1 only its own is left.
+    Q_PROPERTY(qreal chromaSplitKeep MEMBER m_chromaSplitKeep NOTIFY changed)
+    /// How solid the separated copies are, 0 being the layer without a separation.
+    Q_PROPERTY(qreal chromaSplitStrength MEMBER m_chromaSplitStrength NOTIFY changed)
+    /// "outward", along the radius, or "sideways", along the width only: for the sides of bars
+    /// and not their tops.
+    Q_PROPERTY(QString chromaSplitDirection MEMBER m_chromaSplitDirection NOTIFY changed)
 
     /// The circle that scales how much effect each pixel gets. Centre and radius
     /// are fractions of the canvas; softness is a fraction of the radius.
@@ -1312,6 +1320,9 @@ private:
     bool m_chromaSplitEnabled = false;
     qreal m_chromaSplitAmount = 0.01;
     qreal m_chromaSplitSmear = 0.0;
+    qreal m_chromaSplitKeep = 0.0;
+    qreal m_chromaSplitStrength = 1.0;
+    QString m_chromaSplitDirection = QStringLiteral("outward");
 
     bool m_maskEnabled = false;
     qreal m_maskX = 0.5;

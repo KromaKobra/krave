@@ -551,7 +551,7 @@ has no group opacity and no group blend — those would *not* distribute.
 
 ## `BlurNode` — `"blur"`
 
-`src/document/Node.h:1275-1322`. Three independently switchable effects plus a circle mask.
+`src/document/Node.h:1275-1333`. Three independently switchable effects plus a circle mask.
 Draws nothing. **Every amount is a fraction of canvas height, never a pixel count**, so
 a 4K export matches the preview.
 
@@ -564,6 +564,9 @@ a 4K export matches the preview.
 | `chromaSplitEnabled` | `bool` | `false` | — | Chromatic separation | Radial RGB separation (chromatic aberration). |
 | `chromaSplitAmount` | `qreal` | `0.01` | 0 … 0.05 step 0.001 | Separation | |
 | `chromaSplitSmear` | `qreal` | `0.0` | 0 … 1 | Smear | Blurs each colour along the radius, as a share of `chromaSplitAmount`. 0 is three sharp copies. |
+| `chromaSplitKeep` | `qreal` | `0.0` | 0 … 1 | Keep colour | How much of the layer's own colour stays in place. For anything thinner than `chromaSplitAmount`, which otherwise becomes only red and blue. |
+| `chromaSplitStrength` | `qreal` | `1.0` | 0 … 1 | Strength | How solid the separated copies are. 0 is the layer without a separation. |
+| `chromaSplitDirection` | `QString` | `outward` | `outward`, `sideways` | Direction | Along the radius, or along the width only: red and blue at the sides of bars and not along their tops. |
 | `maskEnabled` | `bool` | `false` | — | Limit to circle | Circle that scales how much effect each pixel gets. |
 | `maskX` | `qreal` | `0.5` | 0 … 1 | Centre X | Centre, fraction of canvas. |
 | `maskY` | `qreal` | `0.5` | 0 … 1 | Centre Y | |
@@ -585,7 +588,7 @@ The selected blur node's mask circle is drawn as an editor guide on the canvas
 
 ## `MaskNode` — `"mask"`
 
-`src/document/Node.h:1324-1364`. Shows what comes into `visual` only where the picture on its `mask` port is.
+`src/document/Node.h:1335-1375`. Shows what comes into `visual` only where the picture on its `mask` port is.
 That picture is not seen itself. Draws nothing.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -608,7 +611,7 @@ That picture is not seen itself. Draws nothing.
 
 ## `OutputNode` — `"output"`
 
-`src/document/Node.h:1371-1378`. **Essential**, zero properties. Exactly one exists and it
+`src/document/Node.h:1382-1389`. **Essential**, zero properties. Exactly one exists and it
 cannot be deleted.
 
 Walking its visual input backwards produces the draw order — which is the whole reason

@@ -155,7 +155,8 @@ Radial RGB separation — chromatic aberration.
 
 ### Uniforms
 
-`splitPx`, `texSize`, `maskCentre`, `maskRadius`, `maskSoft`, `maskInvert`, `maskOn`, `smear`.
+`splitPx`, `texSize`, `maskCentre`, `maskRadius`, `maskSoft`, `maskInvert`, `maskOn`, `smear`, `keep`,
+`strength`, `sideways`.
 
 `maskAmount` is **byte-identical** to the blur's, deliberately, so the two passes agree on
 the mask edge to the last fragment.
@@ -190,6 +191,37 @@ streaks of neighbouring colours meet, and an edge becomes a rainbow and not thre
 
 It is one pass and one buffer, like the plain split, at 75 texture reads in place of 3. Below half
 a pixel of streak it takes the plain path, so a project from before `smear` draws as it did.
+
+### Keep
+
+The separation makes its fringe out of the layer's own light. On a photograph every pixel has
+neighbours to take from, but the rim of a spectrum is a few pixels wide: once `splitPx` is more than
+that, the red and the blue have both left and none of the rim's colour remains. The bars are then
+drawn over one side of it, which is why such a rim looked **red** along the top and blue only on the
+outward sides.
+
+`keep` draws the layer over the separated copies, by its own alpha, and gives the copies that share of
+their other two channels:
+
+```glsl
+fringe = max(outer * (1, keep, keep), inner * (keep, keep, 1));
+result = mix(split, own + fringe * (1 - own.a), keep * (2 - keep));
+```
+
+The layer comes back faster than the fringe loses its red and blue, so the middle of the range is the
+layer's colour with a fringe beside it. At 1 an opaque picture is itself again. At 0 the branch is not
+taken. Pinned by `TestCanvas::aSeparationCanKeepTheColour`.
+
+`strength` is how solid the copies are: it mixes the plain separation with the untouched layer, and
+multiplies `fringe` above. At 1, the default, neither changes anything.
+
+### Sideways
+
+A spectrum is at the bottom of the picture, so the radius there is mostly vertical and the red lands
+on the **tops** of the bars. With `sideways` the direction is `(±1, 0)`: a flat top slides along
+itself, so only the sides of the bars get a fringe. The sign changes at the centre, over a twentieth
+of the height, so that a mirrored spectrum stays mirrored and there is no seam in the middle.
+Pinned by `TestCanvas::aSidewaysSeparationLeavesTheTopsAlone`.
 
 ---
 

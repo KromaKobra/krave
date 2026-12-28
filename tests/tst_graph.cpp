@@ -1294,7 +1294,9 @@ void TestGraph::onlyThePictureCanBeDriven()
                                              "rotation", "pivotX", "pivotY", "wiggleX",
                                              "wiggleY", "wiggleRotation"}));
     QCOMPARE(of("blur"), (QSet<QString>{"gaussianAmount", "chromaBlurAmount", "chromaSplitAmount",
-                                        "chromaSplitSmear", "maskX", "maskY", "maskRadius", "maskSoftness"}));
+                                        "chromaSplitSmear", "chromaSplitKeep", "chromaSplitStrength",
+                                        "maskX", "maskY",
+                                        "maskRadius", "maskSoftness"}));
     // Not when a streak comes, nor how long it takes: see TextNode::canBeDriven().
     QCOMPARE(of("text"), of("background") + (QSet<QString>{"fontScale", "glitchAmount", "glitchOften",
                                                             "glitchSplit", "sweepWidth", "sweepGlow"}));

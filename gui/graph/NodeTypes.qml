@@ -170,6 +170,8 @@ QtObject {
         chromaBlurAmount: qsTr("Chroma radius"),
         chromaSplitAmount: qsTr("Separation"),
         chromaSplitSmear: qsTr("Smear"),
+        chromaSplitKeep: qsTr("Keep colour"),
+        chromaSplitStrength: qsTr("Strength"),
         maskX: qsTr("Centre X"),
         maskY: qsTr("Centre Y"),
         maskRadius: qsTr("Radius"),

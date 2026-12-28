@@ -75,6 +75,28 @@ NodeInspector {
                           + "distance from that point rather than sitting evenly "
                           + "across the picture.")
         }
+        ChoiceRow {
+            visible: root.node?.chromaSplitEnabled === true
+            node: root.node; name: "chromaSplitDirection"
+            label: qsTr("Direction")
+            info: qsTr("Outward from the centre in every direction, or only to the "
+                       + "sides.")
+            details: qsTr("Sideways is for the bars of a spectrum: red and blue show "
+                          + "at the sides of each bar, and the tops keep their own "
+                          + "colour.")
+            options: [
+                { text: qsTr("Outward"), value: "outward" },
+                { text: qsTr("Sideways"), value: "sideways" }
+            ]
+        }
+        NumberRow {
+            visible: root.node?.chromaSplitEnabled === true
+            node: root.node; name: "chromaSplitStrength"
+            label: qsTr("Strength")
+            info: qsTr("How solid the red and blue are. Lower is fainter, like a "
+                       + "ghost of the picture; 0 is no separation at all.")
+            from: 0; to: 1
+        }
         NumberRow {
             visible: root.node?.chromaSplitEnabled === true
             node: root.node; name: "chromaSplitAmount"
@@ -92,6 +114,20 @@ NodeInspector {
             details: qsTr("A share of Separation rather than a distance of its own, so "
                           + "linking Separation to the kick makes the picture streak "
                           + "outward on every hit and settle sharp again after it.")
+            from: 0; to: 1
+        }
+        NumberRow {
+            visible: root.node?.chromaSplitEnabled === true
+            node: root.node; name: "chromaSplitKeep"
+            label: qsTr("Keep colour")
+            info: qsTr("How much of the layer's own colour stays in place. 0 is the "
+                       + "plain separation; higher keeps the colour, with red and "
+                       + "blue only at its edges.")
+            details: qsTr("For anything thin, like the rim of a spectrum. Once "
+                          + "Separation is wider than the rim, red and blue are all "
+                          + "that is left of it, and this puts its own colour back. "
+                          + "The fringe takes on the same colour, and at 1 there is "
+                          + "no red or blue left.")
             from: 0; to: 1
         }
     }
