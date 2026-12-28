@@ -1,6 +1,6 @@
 # ADR-0016 — Bands that collapse onto one bin are flagged, not drawn
 
-**Status:** Accepted · **Source:** commit `0ab8710`, `src/core/SpectrumAnalyzer.h:192-199` · **Pinned by:** `unresolvableLowBandsAreFlagged`, `deadBarsAreLeftOutWhereverTheyLand`
+**Status:** Accepted · **Source:** commit `0ab8710`, `src/core/SpectrumAnalyzer.h:204-211` · **Pinned by:** `unresolvableLowBandsAreFlagged`, `deadBarsAreLeftOutWhereverTheyLand`
 
 ## Context
 

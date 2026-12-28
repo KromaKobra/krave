@@ -183,6 +183,18 @@ struct SpectrumParams
 
     /// Minimum drawn level, so idle bars stay visible instead of vanishing.
     double floorLevel = 0.0;
+
+    /// How tall the bands get from another range while there is nothing in their own, 0..1 of
+    /// full height. 0 leaves them empty.
+    ///
+    /// Bars that listen to the bass are at their best in a drop and dead in a verse without
+    /// one. Whatever such a passage does have, a voice or a piano, then moves them instead.
+    ///
+    /// No gain can do this. In a passage without bass there is nothing there to turn up, and
+    /// a wider range is another picture where there is a bass.
+    double standIn = 0.0;
+    double standInMinHz = 150.0;
+    double standInMaxHz = 2000.0;
 };
 
 struct SpectrumFrame
@@ -206,7 +218,7 @@ struct SpectrumFrame
 /// Turns (audio buffer, timestamp) into normalized frequency bands.
 ///
 /// The transform itself is a pure function of the inputs; the only state carried
-/// between calls is the smoothing envelope. Each consumer (live preview, export)
+/// between calls is the smoothing envelope and the auto-gain's reference. Each consumer (live preview, export)
 /// owns its own analyzer, so their envelopes evolve independently and neither can
 /// perturb the other.
 class SpectrumAnalyzer
@@ -230,6 +242,19 @@ private:
     void layoutBands(int sampleRate);
     /// Weighted smoothing: moves band `b` on toward `target` by `dt` seconds.
     void swing(int b, float target, double dt);
+    /// From the normalized decibels, or in linear mode the magnitude after its gain, to 0..1.
+    double shaped(double value) const;
+
+    /// How loud a short stretch of the track is, in the bands' own range and in the other.
+    struct Moment
+    {
+        float own = -1.0f;   ///< energy. Below 0: not measured yet
+        float other = 0.0f;  ///< energy
+        float peak = 0.0f;   ///< the loudest frequency of the other range, tilted
+    };
+    const Moment &momentAt(const AudioBuffer &buffer, int index);
+    /// Puts the other range over m_raw, as far as there is nothing in the bands' own.
+    void standIn(const AudioBuffer &buffer, double timeSeconds, float norm);
 
     SpectrumParams m_params;
     std::unique_ptr<Fft> m_fft;
@@ -254,6 +279,13 @@ private:
     QVector<float> m_smoothed;
     QVector<float> m_velocity;  ///< of m_smoothed, a second. Weighted mode only
     QVector<float> m_bandRefDb; ///< per-band reference peak for auto-gain
+
+    /// What has been measured of the track so far, one for every kMomentEvery seconds, and
+    /// the samples it was measured in. Holding on to those is what makes comparing them safe:
+    /// a new track can never be at the address of the old one.
+    QVector<Moment> m_moments;
+    QVector<float> m_momentsOf;
+    std::unique_ptr<Fft> m_momentFft;
 
     int m_activeFrom = 0;   ///< bands below this share one bin and are duplicates
     int m_builtForRate = 0;

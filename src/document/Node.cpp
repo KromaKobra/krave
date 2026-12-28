@@ -351,6 +351,9 @@ SpectrumParams SeparatorNode::analysisParams() const
     p.spatialSmoothing = m_spatialSmoothing;
     p.peakFocus = m_peakFocus;
     p.floorLevel = m_floorLevel;
+    p.standIn = m_standInHeight;
+    p.standInMinHz = m_standInMinHz;
+    p.standInMaxHz = m_standInMaxHz;
     return p;
 }
 

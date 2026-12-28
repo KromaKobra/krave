@@ -183,7 +183,7 @@ centre frequency lands in exactly one of those three buckets and the other two r
 
 ## `SeparatorNode` — `"separator"`
 
-`src/document/Node.h:388-506`. **26 settable properties** — the largest surface in the
+`src/document/Node.h:388-517`. **29 settable properties** — the largest surface in the
 program, and the reason spectrum nodes carry only appearance. Draws nothing.
 
 One separator can feed any number of spectrum nodes, and the FFT runs **once per
@@ -242,6 +242,14 @@ All three time values are authored in **milliseconds** and converted to seconds 
 constants. They are never per-frame factors.
 → [ADR-0010](../decisions/0010-smoothing-is-a-time-constant.md)
 
+### While the range is empty
+
+| Property | Type | Default | Range | Panel label | Notes |
+|---|---|---|---|---|---|
+| `standInHeight` | `qreal` | `0.0` | 0 … 1 | Stand-in height | How tall the bands get from another range where there is nothing in their own, such as a verse without bass. 0 is off. Links from this node follow along. → [dsp-pipeline § 5c](dsp-pipeline.md#5c--stand-in-standin-344-428) |
+| `standInMinHz` | `qreal` | `150.0` | 50 … 1000 step 10 | Stand-in from | Shown only when the height is above 0. |
+| `standInMaxHz` | `qreal` | `2000.0` | 500 … 12000 step 100 | Stand-in to | Shown only when the height is above 0. |
+
 ### Live data (read-only, not serialized)
 
 `bands` (inherited), `bass`, `mid`, `treble`.
@@ -250,7 +258,7 @@ constants. They are never per-frame factors.
 
 ## `SpectrumNode` — `"spectrum"`
 
-`src/document/Node.h:512-642`. The primary visualizer. Inherits all eight `VisualNode`
+`src/document/Node.h:523-653`. The primary visualizer. Inherits all eight `VisualNode`
 properties; constructor overrides `sizeH → 0.5`, `posY → 0.75`.
 
 **It carries only how the bars look.** Everything about turning audio into numbers lives
@@ -282,7 +290,7 @@ on the separator wired to its `audio` input.
 | `roundCorners` | `bool` | `false` | — | Round corners | Round tops for bars that match the arc, and round inside corners where they touch, by `cornerRadius`. Drawn by `SpectrumCurve.qml`. Only meaningful with `barsMatchArc`; the panel shows it only then, and `cornerRadius` only with it. |
 | `growUpward` | `bool` | `true` | — | **none** | Growth direction. Read by `BarLayerView.qml:324,379` but **no interface exists** — file-only. |
 
-The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:532-541`:
+The two mirrors are easy to confuse and are explicitly disambiguated at `Node.h:543-552`:
 `mirrorBars` is vertical, `mirrorSpectrum` is the frequency axis.
 
 ### Colour
@@ -311,7 +319,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `BackgroundNode` — `"background"`
 
-`src/document/Node.h:645-657`. Flat colour behind everything else; a picture is an
+`src/document/Node.h:656-668`. Flat colour behind everything else; a picture is an
 `ImageNode`'s job.
 
 | Property | Type | Default | Panel label |
@@ -322,7 +330,7 @@ audio input makes it draw **nothing**, with no fallback.
 
 ## `TextNode` — `"text"`
 
-`src/document/Node.h:664-764`. Constructor overrides `posY → 0.25`.
+`src/document/Node.h:675-775`. Constructor overrides `posY → 0.25`.
 
 | Property | Type | Default | Range | Panel label | Notes |
 |---|---|---|---|---|---|
@@ -366,7 +374,7 @@ it is on. The exporter needs nothing of it: a name is all the canvas asks for.
 
 ## `LyricsNode` — `"lyrics"`
 
-`src/document/Node.h:782-974`. The words of a song, each line at its time. Constructor overrides
+`src/document/Node.h:793-985`. The words of a song, each line at its time. Constructor overrides
 `posY → 0.043`, `sizeW → 0.9`, `sizeH → 0.087`: a strip along the top.
 
 The words are the text of an `.lrc` file, **in the project**, and are read by `readLyrics`
@@ -440,7 +448,7 @@ Read-only and never saved: `lineCount`, `untimedLines`, `firstTime`, `lastTime` 
 
 ## `ParticlesNode` — `"particles"`
 
-`src/document/Node.h:991-1106`. What floats in the air: dust, snow, petals, lights. Constructor overrides
+`src/document/Node.h:1002-1117`. What floats in the air: dust, snow, petals, lights. Constructor overrides
 `blendMode → "add"`.
 
 Where each particle is, is a function of its number, the pattern and the time in the track, worked out
@@ -483,7 +491,7 @@ link does to it.
 
 ## `ImageNode` — `"image"`
 
-`src/document/Node.h:1113-1155`. A still picture from disk. **Has no visual input** — stacking
+`src/document/Node.h:1124-1166`. A still picture from disk. **Has no visual input** — stacking
 one thing over another is what Merge is for.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -499,7 +507,7 @@ one thing over another is what Merge is for.
 
 ## `MergeNode` — `"merge"`
 
-`src/document/Node.h:1167-1174`. **Zero properties, and no code on the class at all.**
+`src/document/Node.h:1178-1185`. **Zero properties, and no code on the class at all.**
 
 This is the node that makes the graph a graph rather than a chain — until it existed,
 every visual type had at most one visual input and the flatten could only produce a
@@ -516,7 +524,7 @@ It is deliberately not a `VisualNode` and its inspector has nothing but its name
 
 ## `TransformNode` — `"transform"`
 
-`src/document/Node.h:1193-1226`. Moves, scales and rotates its **entire upstream subgraph** as
+`src/document/Node.h:1204-1237`. Moves, scales and rotates its **entire upstream subgraph** as
 one unit. Draws nothing, has no box of its own.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -540,7 +548,7 @@ has no group opacity and no group blend — those would *not* distribute.
 
 ## `BlurNode` — `"blur"`
 
-`src/document/Node.h:1255-1302`. Three independently switchable effects plus a circle mask.
+`src/document/Node.h:1266-1313`. Three independently switchable effects plus a circle mask.
 Draws nothing. **Every amount is a fraction of canvas height, never a pixel count**, so
 a 4K export matches the preview.
 
@@ -574,7 +582,7 @@ The selected blur node's mask circle is drawn as an editor guide on the canvas
 
 ## `MaskNode` — `"mask"`
 
-`src/document/Node.h:1304-1344`. Shows what comes into `visual` only where the picture on its `mask` port is.
+`src/document/Node.h:1315-1355`. Shows what comes into `visual` only where the picture on its `mask` port is.
 That picture is not seen itself. Draws nothing.
 
 | Property | Type | Default | Range | Panel label | Notes |
@@ -597,7 +605,7 @@ That picture is not seen itself. Draws nothing.
 
 ## `OutputNode` — `"output"`
 
-`src/document/Node.h:1351-1358`. **Essential**, zero properties. Exactly one exists and it
+`src/document/Node.h:1362-1369`. **Essential**, zero properties. Exactly one exists and it
 cannot be deleted.
 
 Walking its visual input backwards produces the draw order — which is the whole reason

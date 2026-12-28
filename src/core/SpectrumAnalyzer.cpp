@@ -16,6 +16,44 @@ int nextPowerOfTwo(int n)
     return p;
 }
 
+// ---- Standing in for a range with nothing in it. See SpectrumAnalyzer::standIn().
+
+constexpr double kMomentEvery = 0.1;  ///< seconds from one measured moment to the next
+constexpr int kMomentSamples = 8192;  ///< and how much of the track each is measured in
+
+/// Music loses about twice this much an octave. Without any of it a voice's lowest note is all
+/// there is to see of it, and with all of it the overtones stand taller than the tune.
+constexpr double kStandInTilt = 1.5;
+
+/// A range counts as there for this long before and after a sound in it, so that the gap from
+/// one kick to the next is not a passage without bass. After that it fades.
+constexpr double kStaysFor = 0.5;
+constexpr double kFadeDbPerSecond = 40.0;
+
+/// Against the other range: gone at the first, there in full at the second. It is the two
+/// against each other and never a loudness, or a quiet song would have no bass anywhere.
+constexpr double kGoneDb = -10.0;
+constexpr double kThereDb = 0.0;
+
+constexpr double kOtherReach = 1.5; ///< seconds either way the other range is averaged over
+constexpr double kPeakReach = 3.0;  ///< and looked through for its loudest note
+
+/// Under this it is noise, and stays down: 60 dB below full scale.
+constexpr double kNothing = 1e-3;
+
+double standInTilt(double hz, double minHz)
+{
+    return std::pow(10.0, kStandInTilt * std::log2(hz / minHz) / 20.0);
+}
+
+/// 1 at no distance, and gradually to 0 at `reach`. Whatever is weighed by it comes into view
+/// without a step.
+double nearness(double distance, double reach)
+{
+    const double d = distance / reach;
+    return std::max(0.0, 1.0 - d * d);
+}
+
 } // namespace
 
 float blendFactor(double tau, double dt)
@@ -47,6 +85,9 @@ void SpectrumAnalyzer::setParams(const SpectrumParams &params)
     p.peakFocus = std::clamp(p.peakFocus, 0.0, 1.0);
     p.floorLevel = std::clamp(p.floorLevel, 0.0, 1.0);
     p.bandNormalization = std::clamp(p.bandNormalization, 0.0, 1.0);
+    p.standIn = std::clamp(p.standIn, 0.0, 1.0);
+    p.standInMinHz = std::clamp(p.standInMinHz, 20.0, 20000.0);
+    p.standInMaxHz = std::max(p.standInMinHz + 1.0, p.standInMaxHz);
 
     // Callers hand the parameters over on EVERY frame, so this must distinguish
     // "the buffers need rebuilding" from "a value changed". Rebuilding
@@ -60,6 +101,11 @@ void SpectrumAnalyzer::setParams(const SpectrumParams &params)
                        || p.minHz != m_params.minHz
                        || p.maxHz != m_params.maxHz
                        || p.tiltDbPerOctave != m_params.tiltDbPerOctave;
+
+    if (p.minHz != m_params.minHz || p.maxHz != m_params.maxHz
+        || p.standInMinHz != m_params.standInMinHz || p.standInMaxHz != m_params.standInMaxHz) {
+        m_moments.clear();
+    }
 
     m_params = p;
 
@@ -214,6 +260,173 @@ void SpectrumAnalyzer::swing(int b, float target, double dt)
     m_velocity[b] = float(velocity);
 }
 
+double SpectrumAnalyzer::shaped(double value) const
+{
+    double v = value;
+    double gate = 1.0;
+    if (m_params.amplitude == AmplitudeMode::Linear) {
+        // Straight magnitude. No floor/ceiling window and no gate: quiet
+        // content simply stays near zero, which is what leaves a flat floor
+        // with sharp peaks standing on it.
+        //
+        // Black level: drop the residual noise that otherwise holds every
+        // band above the baseline, then rescale so the remaining range
+        // still reaches 1.0.
+        if (m_params.linearFloor > 0.0) {
+            const double f = std::min(m_params.linearFloor, 0.99);
+            v = (v - f) / (1.0 - f);
+        }
+        v = std::clamp(v, 0.0, 1.0);
+    } else {
+        const double span = m_params.ceilingDb - m_params.floorDb;
+        const double over = value - m_params.floorDb;
+        // Soft gate: fade out across `gateDb` above the floor instead of
+        // clipping, so quiet passages settle to nothing without popping.
+        if (m_params.gateDb > 0.0) {
+            gate = std::clamp(over / m_params.gateDb, 0.0, 1.0);
+            gate *= gate;
+        }
+        v = std::clamp(over * (span > 0.0 ? 1.0 / span : 0.0), 0.0, 1.0) * gate;
+    }
+
+    switch (m_params.curve) {
+    case ScalingCurve::Linear:
+        break;
+    case ScalingCurve::Logarithmic:
+        v = std::log10(1.0 + 9.0 * v);
+        break;
+    case ScalingCurve::Power:
+        v = std::pow(v, std::max(0.01, m_params.gamma));
+        break;
+    }
+    return v;
+}
+
+const SpectrumAnalyzer::Moment &SpectrumAnalyzer::momentAt(const AudioBuffer &buffer, int index)
+{
+    Moment &moment = m_moments[index];
+    if (moment.own >= 0.0f)
+        return moment;
+
+    if (!m_momentFft)
+        m_momentFft = std::make_unique<Fft>(kMomentSamples);
+
+    static thread_local QVector<float> samples, re, im, magnitudes;
+    samples.resize(kMomentSamples);
+    re.resize(kMomentSamples);
+    im.resize(kMomentSamples);
+    magnitudes.resize(kMomentSamples / 2);
+
+    buffer.readMono(buffer.frameForTime(index * kMomentEvery) - kMomentSamples / 2,
+                    samples.data(), kMomentSamples);
+    for (int i = 0; i < kMomentSamples; ++i)
+        samples[i] *= float(0.5 * (1.0 - std::cos(2.0 * kPi * i / (kMomentSamples - 1))));
+    m_momentFft->magnitudes(samples.constData(), magnitudes.data(), re.data(), im.data());
+
+    const float norm = 4.0f / kMomentSamples;
+    const double hzPerBin = double(buffer.sampleRate()) / kMomentSamples;
+    const double lowest = std::max(20.0, m_params.minHz);
+    moment = {0.0f, 0.0f, 0.0f};
+    for (int i = 1; i < magnitudes.size(); ++i) {
+        const double hz = i * hzPerBin;
+        const float amplitude = magnitudes[i] * norm;
+        if (hz >= lowest && hz <= m_params.maxHz)
+            moment.own += amplitude * amplitude;
+        if (hz >= m_params.standInMinHz && hz <= m_params.standInMaxHz) {
+            moment.other += amplitude * amplitude;
+            moment.peak = std::max(moment.peak,
+                                   float(amplitude * standInTilt(hz, m_params.standInMinHz)));
+        }
+    }
+    return moment;
+}
+
+void SpectrumAnalyzer::standIn(const AudioBuffer &buffer, double timeSeconds, float norm)
+{
+    // Whether the range is empty is asked of the track on both sides of this moment, and not
+    // of an envelope pushed along with the frames. A seek and an export then find the same
+    // answer, and the bars are already back with the bass when it comes in, instead of
+    // finding out from the first hit.
+    if (m_momentsOf.constData() != buffer.samples().constData()
+        || m_momentsOf.size() != buffer.samples().size()) {
+        m_momentsOf = buffer.samples();
+        m_moments.clear();
+    }
+    if (m_moments.isEmpty())
+        m_moments.resize(int(buffer.duration() / kMomentEvery) + 1);
+
+    const int first = std::max(0, int(std::ceil((timeSeconds - kPeakReach) / kMomentEvery)));
+    const int last = std::min(int(m_moments.size()) - 1,
+                              int(std::floor((timeSeconds + kPeakReach) / kMomentEvery)));
+    double own = 0.0, other = 0.0, weight = 0.0, peak = 0.0;
+    for (int i = first; i <= last; ++i) {
+        const Moment &moment = momentAt(buffer, i);
+        const double distance = std::abs(i * kMomentEvery - timeSeconds);
+        const double fadedDb = kFadeDbPerSecond * std::max(0.0, distance - kStaysFor);
+        own = std::max(own, moment.own * std::pow(10.0, -fadedDb / 10.0));
+        const double w = nearness(distance, kOtherReach);
+        other += w * moment.other;
+        weight += w;
+        peak = std::max(peak, moment.peak * nearness(distance, kPeakReach));
+    }
+    if (weight > 0.0)
+        other /= weight;
+
+    constexpr double nothing = kNothing * kNothing;
+    const double db = 10.0 * std::log10((own + nothing) / (other + nothing));
+    double there = std::clamp((db - kGoneDb) / (kThereDb - kGoneDb), 0.0, 1.0);
+    there = there * there * (3.0 - 2.0 * there);
+    if (there >= 1.0)
+        return;
+
+    // The other range over all the bands there are, an octave as wide as the next. Turned up
+    // until its loudest note nearby would just fill a bar, for no gain that was set for the
+    // bass is right for it, and then shaped like everything else here.
+    const int bins = m_magnitudes.size();
+    const double binsPerHz = double(m_fftSize) / double(m_builtForRate);
+    const int count = m_params.bandCount - m_activeFrom;
+    const double range = m_params.standInMaxHz / m_params.standInMinHz;
+    const double gain = norm / std::max(peak, kNothing);
+    static thread_local QVector<float> notes;
+    notes.resize(count);
+    for (int b = 0; b < count; ++b) {
+        const double f0 = m_params.standInMinHz * std::pow(range, double(b) / count);
+        const double f1 = m_params.standInMinHz * std::pow(range, double(b + 1) / count);
+        const double lo = std::clamp(f0 * binsPerHz, 1.0, double(bins - 2));
+        const double hi = std::clamp(f1 * binsPerHz, lo, double(bins - 2));
+
+        const auto between = [this](double at) {
+            const int i = int(at);
+            return m_magnitudes[i] + (m_magnitudes[i + 1] - m_magnitudes[i]) * (at - i);
+        };
+        // The loudest and not the average: that is what the gain was measured by, and a band
+        // up here is wide enough for an average to lose a single note in.
+        double amplitude = std::max(between(lo), between(hi));
+        for (int i = int(lo) + 1; i <= int(hi); ++i)
+            amplitude = std::max(amplitude, double(m_magnitudes[i]));
+        amplitude *= gain * standInTilt(std::sqrt(f0 * f1), m_params.standInMinHz);
+
+        notes[b] = float(m_params.amplitude == AmplitudeMode::Linear
+            ? shaped(amplitude)
+            : shaped(m_params.ceilingDb + 20.0 * std::log10(amplitude + 1e-12)));
+    }
+
+    // Every note gets sloping sides, a ninth of the row either way. A few hertz apart, as in
+    // the bass, that is how far the window smears one by itself. Up here a note is one band
+    // wide, and next to those hills it draws as a stick.
+    const double reach = count / 9.0;
+    for (int b = 0; b < count; ++b) {
+        float level = notes[b];
+        for (int d = 1; d < reach; ++d) {
+            const float slope = float(nearness(d, reach));
+            level = std::max({level, b - d >= 0 ? notes[b - d] * slope : 0.0f,
+                              b + d < count ? notes[b + d] * slope : 0.0f});
+        }
+        float &raw = m_raw[m_activeFrom + b];
+        raw = float(there * raw + (1.0 - there) * level * m_params.standIn);
+    }
+}
+
 SpectrumFrame SpectrumAnalyzer::analyze(const AudioBuffer &buffer, double timeSeconds, double dt)
 {
     const int sampleRate = buffer.sampleRate() > 0 ? buffer.sampleRate() : 48000;
@@ -278,7 +491,6 @@ SpectrumFrame SpectrumAnalyzer::analyze(const AudioBuffer &buffer, double timeSe
     // scale does not shift when the padding factor changes.
     const float norm = 2.0f / (float(m_windowLen) * 0.5f);
     const double span = m_params.ceilingDb - m_params.floorDb;
-    const double invSpan = span > 0.0 ? 1.0 / span : 0.0;
 
     const int binCount = m_magnitudes.size();
     for (int b = 0; b < count; ++b) {
@@ -317,32 +529,9 @@ SpectrumFrame SpectrumAnalyzer::analyze(const AudioBuffer &buffer, double timeSe
         }
 
         if (m_params.amplitude == AmplitudeMode::Linear) {
-            // Straight magnitude. No floor/ceiling window and no gate: quiet
-            // content simply stays near zero, which is what leaves a flat floor
-            // with sharp peaks standing on it.
             double v = double(amplitude) * norm * m_params.linearGain;
             v *= std::pow(10.0, m_bandGainDb[b] / 20.0); // tilt, as a gain
-
-            // Black level: drop the residual noise that otherwise holds every
-            // band above the baseline, then rescale so the remaining range
-            // still reaches 1.0.
-            if (m_params.linearFloor > 0.0) {
-                const double f = std::min(m_params.linearFloor, 0.99);
-                v = (v - f) / (1.0 - f);
-            }
-            v = std::clamp(v, 0.0, 1.0);
-
-            switch (m_params.curve) {
-            case ScalingCurve::Linear:
-                break;
-            case ScalingCurve::Logarithmic:
-                v = std::log10(1.0 + 9.0 * v);
-                break;
-            case ScalingCurve::Power:
-                v = std::pow(v, std::max(0.01, m_params.gamma));
-                break;
-            }
-            m_raw[b] = float(v);
+            m_raw[b] = float(shaped(v));
             continue;
         }
 
@@ -363,30 +552,13 @@ SpectrumFrame SpectrumAnalyzer::analyze(const AudioBuffer &buffer, double timeSe
             db += (normalized - db) * m_params.bandNormalization;
         }
 
-        // Soft gate: fade out across `gateDb` above the floor instead of
-        // clipping, so quiet passages settle to nothing without popping.
-        double gate = 1.0;
-        if (m_params.gateDb > 0.0) {
-            const double over = db - m_params.floorDb;
-            gate = std::clamp(over / m_params.gateDb, 0.0, 1.0);
-            gate *= gate;
-        }
-
-        double v = std::clamp((db - m_params.floorDb) * invSpan, 0.0, 1.0) * gate;
-
-        switch (m_params.curve) {
-        case ScalingCurve::Linear:
-            break;
-        case ScalingCurve::Logarithmic:
-            v = std::log10(1.0 + 9.0 * v);
-            break;
-        case ScalingCurve::Power:
-            v = std::pow(v, std::max(0.01, m_params.gamma));
-            break;
-        }
-
-        m_raw[b] = float(v);
+        m_raw[b] = float(shaped(db));
     }
+
+    // Before anything that moves the bands: the other range is smoothed by the same settings,
+    // and the change from one to the other is too.
+    if (m_params.standIn > 0.0)
+        standIn(buffer, timeSeconds, norm);
 
     // Blur across neighbours. Without this each band is an independent estimate
     // and the row of bars reads as noise rather than as one moving contour.

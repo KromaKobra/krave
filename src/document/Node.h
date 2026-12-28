@@ -453,6 +453,13 @@ class SeparatorNode : public AudioSourceNode
     /// Minimum drawn level, so idle bars stay visible.
     Q_PROPERTY(qreal floorLevel MEMBER m_floorLevel NOTIFY changed)
 
+    // --- While there is nothing in the range --------------------------------
+    /// How tall the bands get from another part of the music while their own is empty, 0..1
+    /// of full height. Whatever is wired or linked to this one gets it too. 0 is off.
+    Q_PROPERTY(qreal standInHeight MEMBER m_standInHeight NOTIFY changed)
+    Q_PROPERTY(qreal standInMinHz MEMBER m_standInMinHz NOTIFY changed)
+    Q_PROPERTY(qreal standInMaxHz MEMBER m_standInMaxHz NOTIFY changed)
+
     // --- Live data ---------------------------------------------------------
     Q_PROPERTY(qreal bass READ bass NOTIFY bandsChanged)
     Q_PROPERTY(qreal mid READ mid NOTIFY bandsChanged)
@@ -499,6 +506,10 @@ private:
     qreal m_spatialSmoothing = 0.15;
     qreal m_peakFocus = 0.0;
     qreal m_floorLevel = 0.0;
+
+    qreal m_standInHeight = 0.0;
+    qreal m_standInMinHz = 150.0;
+    qreal m_standInMaxHz = 2000.0;
 
     qreal m_bass = 0.0;
     qreal m_mid = 0.0;

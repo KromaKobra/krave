@@ -347,4 +347,39 @@ NodeInspector {
             from: 0; to: 0.3; step: 0.001
         }
     }
+
+    Section {
+        title: qsTr("While the range is empty")
+        key: "separator.standIn"
+
+        NumberRow {
+            node: root.node; name: "standInHeight"
+            label: qsTr("Stand-in height")
+            info: qsTr("When this range has nothing in it, such as a verse without bass, "
+                       + "the bars follow the melody instead, up to this height. 0 is off.")
+            details: qsTr("Bars that listen to the bass are dead wherever a song has none. "
+                          + "With this they go over to whatever is playing there, a voice "
+                          + "or a piano, and come back just before the bass does. Where "
+                          + "there is a bass, nothing changes.\n\n"
+                          + "The loudest note nearby reaches the height set here, however "
+                          + "quiet the passage is. Around 0.4 is calmer than the drop and "
+                          + "leaves it room to hit; 1 is as tall as the bars go.\n\n"
+                          + "Settings linked to this node follow along.")
+            from: 0; to: 1
+        }
+        NumberRow {
+            visible: root.node?.standInHeight > 0
+            node: root.node; name: "standInMinHz"
+            label: qsTr("Stand-in from")
+            info: qsTr("The lowest frequency the bars follow while their own range is empty.")
+            from: 50; to: 1000; step: 10; unit: "Hz"
+        }
+        NumberRow {
+            visible: root.node?.standInHeight > 0
+            node: root.node; name: "standInMaxHz"
+            label: qsTr("Stand-in to")
+            info: qsTr("The highest frequency the bars follow while their own range is empty.")
+            from: 500; to: 12000; step: 100; unit: "Hz"
+        }
+    }
 }

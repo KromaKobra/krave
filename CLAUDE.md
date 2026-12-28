@@ -21,7 +21,7 @@ Do not read the whole tree. Enter at the scope matching your change:
 | Change the save format | [`docs/4-code/project-format.md`](docs/4-code/project-format.md) |
 | Understand draw order | [`docs/4-code/render-list.md`](docs/4-code/render-list.md) |
 | Make a release, or change what is in one | [`docs/guides/release.md`](docs/guides/release.md) |
-| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 34 ADRs |
+| Know why something is so | [`docs/decisions/`](docs/decisions/README.md) — 35 ADRs |
 
 ## Where things are
 
@@ -84,6 +84,9 @@ broken. The ones that fail *silently* are marked.
   original is there for making the next remix only. → [ADR-0031](docs/decisions/0031-a-remix-is-a-new-track.md)
 - **A remix is made in pieces of a fixed length**, never one that depends on the number of cores, or
   two computers export two different sounds. *Silent.*
+- **Whether a separator's range is empty is asked of the track around the moment**, never of something
+  that follows the frames, or a seek and an export disagree and the bars miss the first hit of a drop.
+  *Silent.* → [ADR-0035](docs/decisions/0035-a-stand-in-asks-the-track.md)
 - **What is on a `mask` port is never `stacked`**, and is drawn from a list of its own (`MaskNode::matte`).
   Hide it with `hideSource`, not `visible: false`, or its blurs are missing.
   → [ADR-0034](docs/decisions/0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)

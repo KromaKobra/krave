@@ -68,6 +68,7 @@ those of a line of lyrics and of particles in `tst_canvas`, leave these three al
 | [0015](0015-linear-amplitude-and-expansion.md) | Linear amplitude, a black level, and expansion rather than compression | `bandNormalizationFlattensWithoutCrushingDynamics` |
 | [0016](0016-unresolvable-bands-are-flagged.md) | Bands that collapse onto one bin are flagged, not drawn | `unresolvableLowBandsAreFlagged` |
 | [0031](0031-a-remix-is-a-new-track.md) | A remix is a new track, made whole and swapped in | `aRemixKeepsThePlaceInTheSong`, `theSameOnOneCoreAndOnMany`, `anExportCarriesTheRemix` |
+| [0035](0035-a-stand-in-asks-the-track.md) | Whether a range is empty is asked of the track, not of an envelope | `theStandInIsAFunctionOfTheTrack`, `aGapBetweenKicksIsNotMissingBass` |
 
 ## Persistence and structure
 

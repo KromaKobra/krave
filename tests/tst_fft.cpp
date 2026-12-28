@@ -67,6 +67,9 @@ private Q_SLOTS:
     void unresolvableLowBandsAreFlagged();
     void bandNormalizationFlattensWithoutCrushingDynamics();
     void peakFocusClearsTheSpaceAroundATower();
+    void theMelodyStandsInForMissingBass();
+    void aGapBetweenKicksIsNotMissingBass();
+    void theStandInIsAFunctionOfTheTrack();
 };
 
 void TestFft::impulseGivesFlatSpectrum()
@@ -612,6 +615,118 @@ void TestFft::peakFocusClearsTheSpaceAroundATower()
     // Nothing is ever lifted, and half of it does less than all of it.
     for (int b = 0; b < off.size(); ++b)
         QVERIFY(on[b] <= half[b] + 1e-6f && half[b] <= off[b] + 1e-6f);
+}
+
+namespace {
+
+/// A melody all the way through, two notes a second, and a bass under the second half of it.
+/// `kickEvery` makes that bass a short hit every so many seconds instead of a held note.
+AudioBuffer bassFromTheMiddle(double melody, double kickEvery = 0.0)
+{
+    const int sampleRate = 48000;
+    const int frames = sampleRate * 16;
+    QVector<float> samples(frames * 2);
+    for (int i = 0; i < frames; ++i) {
+        const double t = double(i) / sampleRate;
+        const double pitch = int(t * 2.0) % 2 ? 660.0 : 440.0;
+        double v = melody * std::exp(-4.0 * std::fmod(t, 0.5)) * std::sin(2.0 * kPi * pitch * t);
+        if (t >= 8.0) {
+            const double hit = kickEvery > 0.0 ? std::exp(-12.0 * std::fmod(t, kickEvery)) : 1.0;
+            v += 0.6 * hit * std::sin(2.0 * kPi * 60.0 * t);
+        }
+        samples[i * 2] = samples[i * 2 + 1] = float(v);
+    }
+    return AudioBuffer(std::move(samples), sampleRate, 2);
+}
+
+SpectrumParams bassOnly(double standIn)
+{
+    SpectrumParams p;
+    p.bandCount = 24;
+    p.windowSamples = 6336;
+    p.minHz = 20.0;
+    p.maxHz = 150.0;
+    p.hzLinearFactor = 1.0;
+    p.amplitude = AmplitudeMode::Linear;
+    p.linearGain = 1.0;
+    p.curve = ScalingCurve::Linear;
+    p.spatialSmoothing = 0.0;
+    p.standIn = standIn;
+    return p;
+}
+
+/// The tallest band of every frame from `from` to `to`.
+QVector<float> tallest(const AudioBuffer &buffer, const SpectrumParams &params, double from, double to)
+{
+    SpectrumAnalyzer a;
+    a.setParams(params);
+    QVector<float> out;
+    for (double t = from; t < to; t += 1.0 / 60.0) {
+        const SpectrumFrame f = a.analyze(buffer, t, 1.0 / 60.0);
+        out.append(*std::max_element(f.bands.cbegin(), f.bands.cend()));
+    }
+    return out;
+}
+
+} // namespace
+
+void TestFft::theMelodyStandsInForMissingBass()
+{
+    // A tenth as loud is the same song turned down: how far the bars go is not to change.
+    for (const double melody : {0.3, 0.03}) {
+        const AudioBuffer buffer = bassFromTheMiddle(melody);
+
+        const QVector<float> without = tallest(buffer, bassOnly(0.0), 2.0, 6.0);
+        QVERIFY(*std::max_element(without.cbegin(), without.cend()) < 0.05f);
+
+        const QVector<float> with = tallest(buffer, bassOnly(0.6), 2.0, 6.0);
+        const auto [low, high] = std::minmax_element(with.cbegin() + 60, with.cend());
+        QVERIFY2(*high > 0.45f && *high <= 0.6f, qPrintable(QString::number(*high)));
+        // And it moves with the notes. Lifted to one height it would be as dead as before.
+        QVERIFY2(*low < *high * 0.6f, qPrintable(QString::number(*low)));
+    }
+
+    // Where there is a bass, nothing is different at all.
+    const AudioBuffer buffer = bassFromTheMiddle(0.3);
+    QCOMPARE(tallest(buffer, bassOnly(0.6), 9.0, 12.0), tallest(buffer, bassOnly(0.0), 9.0, 12.0));
+
+    // Nor does silence get anything to stand in for it.
+    const AudioBuffer silence(QVector<float>(48000 * 8, 0.0f), 48000, 2);
+    for (const float v : tallest(silence, bassOnly(0.6), 1.0, 3.0))
+        QCOMPARE(v, 0.0f);
+}
+
+void TestFft::aGapBetweenKicksIsNotMissingBass()
+{
+    // A kick a second has nothing under it for most of that second. The melody coming up in
+    // every gap would take the beat out of the picture.
+    const AudioBuffer buffer = bassFromTheMiddle(0.3, 1.0);
+    QCOMPARE(tallest(buffer, bassOnly(0.6), 10.0, 14.0), tallest(buffer, bassOnly(0.0), 10.0, 14.0));
+}
+
+void TestFft::theStandInIsAFunctionOfTheTrack()
+{
+    // Played up to a moment, or jumped to it, across the change from one to the other. The
+    // envelope is off, since that is meant to remember.
+    const AudioBuffer buffer = bassFromTheMiddle(0.3);
+    SpectrumParams p = bassOnly(0.6);
+    p.attackTau = p.decayTau = 0.0;
+
+    SpectrumAnalyzer played;
+    played.setParams(p);
+    for (double t = 5.0; t < 9.0; t += 0.05) {
+        const SpectrumFrame there = played.analyze(buffer, t, 0.05);
+        SpectrumAnalyzer jumped;
+        jumped.setParams(p);
+        const SpectrumFrame same = jumped.analyze(buffer, t, 0.05);
+        for (int b = 0; b < p.bandCount; ++b)
+            QVERIFY(std::abs(same.bands[b] - there.bands[b]) < 1e-5f);
+    }
+
+    // Another track, or a remix of this one, is measured again.
+    const AudioBuffer silence(QVector<float>(buffer.samples().size(), 0.0f), 48000, 2);
+    for (const float v : played.analyze(silence, 5.0, 0.05).bands)
+        QCOMPARE(v, 0.0f);
 }
 
 QTEST_MAIN(TestFft)

@@ -43,7 +43,9 @@ QVector<AnalysisResult> SpectrumWorker::analyze(const AudioBuffer &buffer, doubl
 void SpectrumWorker::setBuffer(const mv::AudioBuffer &buffer)
 {
     m_buffer = buffer;
-    resetState();
+    // Not only reset: an analyzer holds on to the track it has measured, and an export's is
+    // not asked for anything again until the next one.
+    m_analyzers.clear();
 }
 
 void SpectrumWorker::replaceBuffer(const mv::AudioBuffer &buffer)
