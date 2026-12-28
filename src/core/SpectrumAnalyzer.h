@@ -195,6 +195,15 @@ struct SpectrumParams
     double standIn = 0.0;
     double standInMinHz = 150.0;
     double standInMaxHz = 2000.0;
+    /// How wide each note of the other range is drawn, as a share of the row. A note up there
+    /// is one band wide, and 0 leaves it at that.
+    double standInWidth = 2.0 / 9.0;
+
+    /// The same for the bands' own range, where a note does have a width: the window smears it
+    /// over some hertz, which over a narrow range is a good part of the row. A longer window
+    /// smears it less and is late; this only draws it narrower, or wider.
+    bool shapePillars = false;
+    double pillarWidth = 0.12;
 };
 
 struct SpectrumFrame

@@ -450,6 +450,10 @@ class SeparatorNode : public AudioSourceNode
     Q_PROPERTY(qreal spatialSmoothing MEMBER m_spatialSmoothing NOTIFY changed)
     /// Pulls down whatever stands beside a taller band, 0..1, so notes read as towers.
     Q_PROPERTY(qreal peakFocus MEMBER m_peakFocus NOTIFY changed)
+    /// Draws every note pillarWidth wide, a share of the row, instead of as wide as the
+    /// window smears it. The top of each stays where it is.
+    Q_PROPERTY(bool shapePillars MEMBER m_shapePillars NOTIFY changed)
+    Q_PROPERTY(qreal pillarWidth MEMBER m_pillarWidth NOTIFY changed)
     /// Minimum drawn level, so idle bars stay visible.
     Q_PROPERTY(qreal floorLevel MEMBER m_floorLevel NOTIFY changed)
 
@@ -459,6 +463,8 @@ class SeparatorNode : public AudioSourceNode
     Q_PROPERTY(qreal standInHeight MEMBER m_standInHeight NOTIFY changed)
     Q_PROPERTY(qreal standInMinHz MEMBER m_standInMinHz NOTIFY changed)
     Q_PROPERTY(qreal standInMaxHz MEMBER m_standInMaxHz NOTIFY changed)
+    /// pillarWidth, for the notes that stand in.
+    Q_PROPERTY(qreal standInWidth MEMBER m_standInWidth NOTIFY changed)
 
     // --- Live data ---------------------------------------------------------
     Q_PROPERTY(qreal bass READ bass NOTIFY bandsChanged)
@@ -505,11 +511,14 @@ private:
     qreal m_decayMs = 220.0;
     qreal m_spatialSmoothing = 0.15;
     qreal m_peakFocus = 0.0;
+    bool m_shapePillars = false;
+    qreal m_pillarWidth = 0.12;
     qreal m_floorLevel = 0.0;
 
     qreal m_standInHeight = 0.0;
     qreal m_standInMinHz = 150.0;
     qreal m_standInMaxHz = 2000.0;
+    qreal m_standInWidth = 2.0 / 9.0;
 
     qreal m_bass = 0.0;
     qreal m_mid = 0.0;

@@ -339,6 +339,26 @@ NodeInspector {
                           + "louder.")
             from: 0; to: 1
         }
+        SwitchRow {
+            node: root.node; name: "shapePillars"
+            label: qsTr("Set pillar width")
+            info: qsTr("Draws each note as wide as set below, instead of as wide as the "
+                       + "sound makes it.")
+            details: qsTr("A bass note lifts the bars beside it too, and the narrower the "
+                          + "range between Low cut and High cut, the more of them. This "
+                          + "keeps the top of each pillar where it is and gives it sides of "
+                          + "a width of your own.\n\n"
+                          + "Settings linked to this node follow the average of its bars, "
+                          + "so narrow pillars move them a little less.")
+        }
+        NumberRow {
+            visible: root.node?.shapePillars ?? false
+            node: root.node; name: "pillarWidth"
+            label: qsTr("Pillar width")
+            info: qsTr("How wide each pillar is, as a share of all the bars. 0 is a single "
+                       + "bar.")
+            from: 0; to: 0.6
+        }
         NumberRow {
             node: root.node; name: "floorLevel"
             label: qsTr("Resting level")
@@ -380,6 +400,14 @@ NodeInspector {
             label: qsTr("Stand-in to")
             info: qsTr("The highest frequency the bars follow while their own range is empty.")
             from: 500; to: 12000; step: 100; unit: "Hz"
+        }
+        NumberRow {
+            visible: root.node?.standInHeight > 0
+            node: root.node; name: "standInWidth"
+            label: qsTr("Stand-in pillar width")
+            info: qsTr("How wide each pillar is while the bars follow the melody, as a "
+                       + "share of all of them. 0 is a single bar.")
+            from: 0; to: 0.6
         }
     }
 }

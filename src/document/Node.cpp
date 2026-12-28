@@ -354,6 +354,9 @@ SpectrumParams SeparatorNode::analysisParams() const
     p.standIn = m_standInHeight;
     p.standInMinHz = m_standInMinHz;
     p.standInMaxHz = m_standInMaxHz;
+    p.standInWidth = m_standInWidth;
+    p.shapePillars = m_shapePillars;
+    p.pillarWidth = m_pillarWidth;
     return p;
 }
 

@@ -54,6 +54,34 @@ double nearness(double distance, double reach)
     return std::max(0.0, 1.0 - d * d);
 }
 
+/// Every band as tall as the sides of whatever stands near it, sloping down over `reach` bands
+/// either way, and never lower than it was.
+void withSlopes(const QVector<float> &row, double reach, QVector<float> &out)
+{
+    const int count = row.size();
+    out = row;
+    for (int d = 1; d < reach && d < count; ++d) {
+        const float slope = float(nearness(d, reach));
+        for (int b = 0; b + d < count; ++b) {
+            out[b] = std::max(out[b], row[b + d] * slope);
+            out[b + d] = std::max(out[b + d], row[b] * slope);
+        }
+    }
+}
+
+/// Lowers each band by how far it is under the tallest one near it, to the power of `power`.
+/// One that is its own tallest is left alone, and nothing is ever lifted.
+void clearAroundTowers(QVector<float> &row, float power)
+{
+    // A ninth of the row either way: the same width on screen for any number of bands.
+    static thread_local QVector<float> tallest;
+    withSlopes(row, std::max(2.5, row.size() / 9.0), tallest);
+    for (int b = 0; b < row.size(); ++b) {
+        if (tallest[b] > row[b])
+            row[b] *= std::pow(row[b] / tallest[b], power);
+    }
+}
+
 } // namespace
 
 float blendFactor(double tau, double dt)
@@ -88,6 +116,8 @@ void SpectrumAnalyzer::setParams(const SpectrumParams &params)
     p.standIn = std::clamp(p.standIn, 0.0, 1.0);
     p.standInMinHz = std::clamp(p.standInMinHz, 20.0, 20000.0);
     p.standInMaxHz = std::max(p.standInMinHz + 1.0, p.standInMaxHz);
+    p.standInWidth = std::clamp(p.standInWidth, 0.0, 1.0);
+    p.pillarWidth = std::clamp(p.pillarWidth, 0.0, 1.0);
 
     // Callers hand the parameters over on EVERY frame, so this must distinguish
     // "the buffers need rebuilding" from "a value changed". Rebuilding
@@ -411,19 +441,13 @@ void SpectrumAnalyzer::standIn(const AudioBuffer &buffer, double timeSeconds, fl
             : shaped(m_params.ceilingDb + 20.0 * std::log10(amplitude + 1e-12)));
     }
 
-    // Every note gets sloping sides, a ninth of the row either way. A few hertz apart, as in
-    // the bass, that is how far the window smears one by itself. Up here a note is one band
-    // wide, and next to those hills it draws as a stick.
-    const double reach = count / 9.0;
+    // Every note gets sloping sides. In the bass the window gives it some by itself. Up here it
+    // is one band wide, and next to those hills it draws as a stick.
+    static thread_local QVector<float> sloped;
+    withSlopes(notes, 0.5 * m_params.standInWidth * count, sloped);
     for (int b = 0; b < count; ++b) {
-        float level = notes[b];
-        for (int d = 1; d < reach; ++d) {
-            const float slope = float(nearness(d, reach));
-            level = std::max({level, b - d >= 0 ? notes[b - d] * slope : 0.0f,
-                              b + d < count ? notes[b + d] * slope : 0.0f});
-        }
         float &raw = m_raw[m_activeFrom + b];
-        raw = float(there * raw + (1.0 - there) * level * m_params.standIn);
+        raw = float(there * raw + (1.0 - there) * sloped[b] * m_params.standIn);
     }
 }
 
@@ -555,6 +579,17 @@ SpectrumFrame SpectrumAnalyzer::analyze(const AudioBuffer &buffer, double timeSe
         m_raw[b] = float(shaped(db));
     }
 
+    // Down to its notes first, and then as wide as asked for. The power is high enough to leave
+    // hardly more than the top band of each. Looking for peaks and keeping only those would do
+    // as well for one frame, but a small one comes and goes between two of them.
+    if (m_params.shapePillars) {
+        constexpr float kToTheNote = 12.0f;
+        clearAroundTowers(m_raw, kToTheNote);
+        static thread_local QVector<float> thin;
+        thin = m_raw;
+        withSlopes(thin, 0.5 * m_params.pillarWidth * count, m_raw);
+    }
+
     // Before anything that moves the bands: the other range is smoothed by the same settings,
     // and the change from one to the other is too.
     if (m_params.standIn > 0.0)
@@ -573,28 +608,10 @@ SpectrumFrame SpectrumAnalyzer::analyze(const AudioBuffer &buffer, double timeSe
         }
     }
 
-    // After the blur, which would fill in again what this clears. Each band is measured
-    // against the tallest near it, where a neighbour counts for less the further off it is,
-    // so a band that is its own tallest is left alone and nothing is ever lifted.
+    // After the blur, which would fill in again what this clears.
     if (m_params.peakFocus > 0.0 && count > 2) {
-        constexpr double kStrength = 3.0; // the power of that ratio, at full focus
-        // A ninth of the row either way: the same width on screen for any number of bands.
-        const double reach = std::max(2.5, count / 9.0);
-        const float power = float(kStrength * m_params.peakFocus);
-        static thread_local QVector<float> before;
-        before = m_raw;
-        for (int b = 0; b < count; ++b) {
-            float tallest = before[b];
-            for (int d = 1; d < reach; ++d) {
-                const float counts = float(1.0 - (d / reach) * (d / reach));
-                if (b - d >= 0)
-                    tallest = std::max(tallest, before[b - d] * counts);
-                if (b + d < count)
-                    tallest = std::max(tallest, before[b + d] * counts);
-            }
-            if (tallest > before[b])
-                m_raw[b] = before[b] * std::pow(before[b] / tallest, power);
-        }
+        constexpr double kStrength = 3.0; // the power, at full focus
+        clearAroundTowers(m_raw, float(kStrength * m_params.peakFocus));
     }
 
     const float symmetric = blendFactor(m_params.smoothTau, dt);

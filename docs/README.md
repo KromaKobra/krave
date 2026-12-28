@@ -129,7 +129,7 @@ rather than silently corrected, because fixing them is a code change:
   comment is stale. See [ADR-0014](decisions/0014-zero-pad-the-analysis-window.md).
 - **`SeparatorNode::lowFreqMagnitude` may not take effect on its own.** It is folded
   into the band gains by `layoutBands()`, but it is not in `setParams`'s relayout
-  trigger set (`SpectrumAnalyzer.cpp:92-115`). Looks like a live bug.
+  trigger set (`SpectrumAnalyzer.cpp:122-145`). Looks like a live bug.
 - **A stalled ffmpeg wedges an export silently.** Once the 32 MiB write high-water mark
   pauses the frame loop, it waits for ffmpeg to read or to exit. One that does neither is
   waited for without end: there is no watchdog, so the symptom is a frozen progress bar.

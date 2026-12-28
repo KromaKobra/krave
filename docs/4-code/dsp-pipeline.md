@@ -27,9 +27,9 @@ independently and neither can perturb the other. Pass the real frame interval as
 
 | Step | Where | What |
 |---|---|---|
-| 1 | `analyze():434-437` | `if (m_dirty) rebuild();` then `if (sampleRate != m_builtForRate) layoutBands(sampleRate);` |
-| 2 | `rebuild():125` | `m_windowLen = windowSamples`; `m_fftSize = nextPowerOfTwo(windowLen × padFactor)`; new `Fft(m_fftSize)`; Hann coefficients computed over the **true window only**; `m_frame.assign(m_fftSize, 0.0f)` |
-| 3 | `layoutBands():159` | Band edges, per-band gains, `m_activeFrom` |
+| 1 | `analyze():458-461` | `if (m_dirty) rebuild();` then `if (sampleRate != m_builtForRate) layoutBands(sampleRate);` |
+| 2 | `rebuild():155` | `m_windowLen = windowSamples`; `m_fftSize = nextPowerOfTwo(windowLen × padFactor)`; new `Fft(m_fftSize)`; Hann coefficients computed over the **true window only**; `m_frame.assign(m_fftSize, 0.0f)` |
+| 3 | `layoutBands():189` | Band edges, per-band gains, `m_activeFrom` |
 
 **The zero padding is written once and must never be disturbed.** `rebuild()` zeroes the
 whole `m_frame` buffer; `analyze` then only ever writes `[0, m_windowLen)`. Any future
@@ -37,11 +37,11 @@ code that writes past `m_windowLen`, or resizes `m_frame`, silently destroys the
 continuous-resolution property.
 → [ADR-0014](../decisions/0014-zero-pad-the-analysis-window.md)
 
-### Band layout (`layoutBands`, `:159-229`)
+### Band layout (`layoutBands`, `:189-259`)
 
 - `binsPerHz = fftSize / sampleRate`.
 - Log endpoints are clamped to ≥ 1e-3 **because `minHz` may be negative** and `log` is
-  undefined there (`:169-173`).
+  undefined there (`:199-203`).
 - Each band edge blends the two spacings: `edgeHz(t) = logHz × (1-k) + linHz × k`, where
   `k = hzLinearFactor`.
 - Bin edges are **fractional**, clamped to `[1, bins-1]` — so **bin 0 (DC) is excluded**.
@@ -68,8 +68,9 @@ flowchart TD
     H --> I{amplitudeMode}
     I -->|linear| J["× linearGain → × tilt gain → − linearFloor, rescale → clamp → curve"]
     I -->|db| K["20·log10 → + tilt dB → per-band auto-gain → soft gate → floor/ceiling window → curve"]
-    J --> S["stand-in: another range, where there is nothing in this one"]
-    K --> S
+    J --> W
+    W --> S["stand-in: another range, where there is nothing in this one"]
+    K --> W["pillar width: down to its notes, then sides of a set width"]
     S --> L["spatial smoothing across neighbours"]
     L --> P["peak focus: lower what stands beside something taller"]
     P --> M["temporal envelope — attack/decay, symmetric or weighted"]
@@ -77,7 +78,7 @@ flowchart TD
     N --> O["bass / mid / treble means"]
 ```
 
-### 1 · Read and window (`:460-475`)
+### 1 · Read and window (`:484-499`)
 
 `passes = max(1, averageCount)`, `hop = windowLen / 2`. For each pass the window is
 offset by `(p - (passes-1)/2) × hop`, so the set of windows is **centred on the
@@ -89,7 +90,7 @@ milliseconds — with no edge case.
 
 Then `m_frame[i] *= m_window[i]` for `i < windowLen` only. The padding tail stays zero.
 
-### 2 · Transform and average (`:477-486`)
+### 2 · Transform and average (`:501-510`)
 
 `m_fft->magnitudes(...)` over the full padded size; `m_power[i] += mag²`. After all
 passes, `m_magnitudes[i] = sqrt(m_power[i] / passes)` — averaged in the **power** domain,
@@ -98,7 +99,7 @@ then back to magnitude.
 Averaging several half-overlapped windows is Welch's method. A single FFT is a
 high-variance estimate and the floor between partials looks like grass.
 
-### 3 · Normalise (`:492`)
+### 3 · Normalise (`:516`)
 
 ```
 norm = 2.0f / (windowLen * 0.5f)
@@ -107,7 +108,7 @@ norm = 2.0f / (windowLen * 0.5f)
 2 for the one-sided spectrum; `windowLen × 0.5` is the coherent gain of the Hann taper
 over the **true** window — so changing `padFactor` does not shift the amplitude scale.
 
-### 4 · Band collapse (`:495-529`)
+### 4 · Band collapse (`:519-553`)
 
 Three mutually exclusive cases per band:
 
@@ -117,7 +118,7 @@ Three mutually exclusive cases per band:
 | `measure == Peak` | `max` over the covered bins |
 | otherwise (**Rms**, the default) | energy average with **fractional end-bin weights**, then `sqrt` |
 
-### 5a · Linear amplitude mode (`:531-536`, `shaped()`)
+### 5a · Linear amplitude mode (`:555-560`, `shaped()`)
 
 ```
 v = amplitude × norm × linearGain
@@ -131,7 +132,7 @@ v = curve(v)                        ← linear | log10(1+9v) | pow(v, gamma)
 what leaves a flat floor with sharp peaks standing on it.
 → [ADR-0015](../decisions/0015-linear-amplitude-and-expansion.md)
 
-### 5b · Decibel mode (`:538-556`, `shaped()`)
+### 5b · Decibel mode (`:562-580`, `shaped()`)
 
 ```
 db  = 20·log10(amplitude × norm + 1e-12)
@@ -155,7 +156,23 @@ The auto-gain reference is each band's own slow-moving **average**, deliberately
 recent peak — a peak reference pins every band at its maximum and flattens dynamics
 completely, which measured as a punch ratio of exactly 1.0.
 
-### 5c · Stand-in (`standIn()`, `:344-428`)
+### 5b½ · Pillar width (`:582-591`)
+
+Only if `shapePillars`. A note in the bass is as wide as the window smears it: ±15 Hz at 132 ms, which
+is four bars either way if 36 of them share 135 Hz. This draws it `pillarWidth` of the row wide instead.
+
+```
+thin[b] = raw[b] · (raw[b] / tallest)^12                       tallest: as in § 7
+raw[b]  = max over d of  thin[b ± d] · (1 − (d / reach)²)      reach = pillarWidth · bandCount / 2
+```
+
+The first line is peak focus at four times its strength, and leaves hardly more than the top band of
+each note. It is a power and not a search for peaks, because a small peak comes and goes from one frame
+to the next, and the bars beside it would jump. A top keeps its height and its place.
+
+It works on the bands' own range only. What stands in for it has `standInWidth`, below.
+
+### 5c · Stand-in (`standIn()`, `:374-452`)
 
 Only if `standIn > 0`. It answers two questions, both of the track around this moment and neither of
 the frames before it. → [ADR-0035](../decisions/0035-a-stand-in-asks-the-track.md)
@@ -181,11 +198,11 @@ raw[b] = there·raw[b] + (1 − there)·standIn·note[b]
 ```
 
 where `note` is the other range over all the bands from `activeFrom` up, in equal parts of an octave,
-each note with sloping sides a ninth of the row wide. At `there = 1` nothing is touched at all.
+each note `standInWidth` of the row wide. At `there = 1` nothing is touched at all.
 
 `bass`, `mid` and `treble` (§ 9) go by a band's own frequency, whatever stands in for it.
 
-### 6 · Spatial smoothing (`:563-574`)
+### 6 · Spatial smoothing (`:598-609`)
 
 Only if `spatialSmoothing > 0` **and** `bandCount > 2`. One pass:
 
@@ -200,7 +217,7 @@ edges clamped. Turns a comb of unrelated spikes into one moving contour.
 > re-entrant — but it means the analyzer is thread-*compatible*, not fully
 > self-contained.
 
-### 7 · Peak focus (`:576-598`)
+### 7 · Peak focus (`:611-615`)
 
 Only if `peakFocus > 0` **and** `bandCount > 2`. With `reach` a ninth of the row, at least 2.5 bands:
 
@@ -218,7 +235,7 @@ It is for the bass. A hit lifts every band in its octave together and they draw 
 bands narrower than the window can resolve all show the same drum, and there is no peak among them
 to find.
 
-### 8 · Temporal envelope (`:600-616`)
+### 8 · Temporal envelope (`:617-633`)
 
 ```
 k = symmetric ? blendFactor(smoothTau, dt)
@@ -233,7 +250,7 @@ where
 blendFactor(tau, dt) = 1 - exp(-dt / tau)      (returns 1.0 for tau <= 0)
 ```
 
-In **weighted** mode `swing()` (`:231-261`) replaces those two lines. Each band also has a
+In **weighted** mode `swing()` (`:261-291`) replaces those two lines. Each band also has a
 speed, and is pulled to its target by a critically damped spring:
 
 ```
@@ -251,7 +268,7 @@ it had, which is what reads as weight.
 **This derivation from `dt` is the single line that makes a 30 fps export look like a
 60 Hz preview.** → [ADR-0010](../decisions/0010-smoothing-is-a-time-constant.md)
 
-### 9 · Aggregates (`:618-635`)
+### 9 · Aggregates (`:635-652`)
 
 `bass` / `mid` / `treble` are means of the **already-smoothed output** bands, bucketed by
 band centre frequency: `< 250 Hz`, `< 2000 Hz`, else treble. Empty buckets yield 0.0.
@@ -285,7 +302,7 @@ live   = setting + (loudest - setting) × amount
 
 ## `SeparatorNode` property → `SpectrumParams` field
 
-`Node.cpp:307-358` is the only real producer of `SpectrumParams`.
+`Node.cpp:307-361` is the only real producer of `SpectrumParams`.
 
 | Node property | Params field | Conversion |
 |---|---|---|
@@ -305,7 +322,8 @@ live   = setting + (loudest - setting) × amount
 | `attackMs` / `decayMs` / `smoothMs` | `attackTau` / `decayTau` / `smoothTau` | `max(0, ms) / 1000` |
 | `spatialSmoothing`, `peakFocus`, `floorLevel` | same | direct |
 | `standInHeight` | `standIn` | direct |
-| `standInMinHz`, `standInMaxHz` | same | direct |
+| `standInMinHz`, `standInMaxHz`, `standInWidth` | same | direct |
+| `shapePillars`, `pillarWidth` | same | direct |
 | — | `padFactor` | **not exposed**; fixed at 2 |
 
 The 48 kHz constant is harmless today because `AudioDecoder` always resamples to 48 kHz,
@@ -322,7 +340,7 @@ one band, 20 Hz–20 kHz, Decibel, `attackTau 0.01`, `decayTau 0.15`, auto-gain 
 
 `SpectrumEngine` re-sends the full parameter struct on **every tick**. So
 `setParams` must distinguish "the buffers need rebuilding" from "a value changed"
-(`SpectrumAnalyzer.cpp:92-115`):
+(`SpectrumAnalyzer.cpp:122-145`):
 
 | Class | Triggered by | Effect |
 |---|---|---|
@@ -381,6 +399,7 @@ envelope is *still falling*, so the comparison cannot pass on two equally-broken
 | `theMelodyStandsInForMissingBass` | a passage without bass moves, a quiet song as far as a loud one, and where there is a bass nothing changes |
 | `aGapBetweenKicksIsNotMissingBass` | the melody does not come up between two kicks |
 | `theStandInIsAFunctionOfTheTrack` | jumped to or played up to, a moment is the same; a new track is measured again |
+| `aPillarIsAsWideAsItIsSetTo` | both widths do what they say, and a top stays where it was |
 | `matchesNaiveDft`, `sineLandsInOneBin`, `impulseGivesFlatSpectrum` | the transform itself |
 | `bufferReadMonoPadsEdges` | out-of-range frames read as silence |
 | `tst_graph::driveSmoothingIsFrameRateIndependent` | a link falls alike at 30 and 60 fps |

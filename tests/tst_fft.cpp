@@ -70,6 +70,7 @@ private Q_SLOTS:
     void theMelodyStandsInForMissingBass();
     void aGapBetweenKicksIsNotMissingBass();
     void theStandInIsAFunctionOfTheTrack();
+    void aPillarIsAsWideAsItIsSetTo();
 };
 
 void TestFft::impulseGivesFlatSpectrum()
@@ -730,4 +731,57 @@ void TestFft::theStandInIsAFunctionOfTheTrack()
 }
 
 QTEST_MAIN(TestFft)
+void TestFft::aPillarIsAsWideAsItIsSetTo()
+{
+    // A second of it, so that the envelope has arrived: the tallest band, how many beside it are
+    // at least half as tall, and where it is.
+    struct Pillar { float height; int width; qsizetype at; };
+    const auto pillar = [](const AudioBuffer &buffer, const SpectrumParams &p, double from) {
+        SpectrumAnalyzer a;
+        a.setParams(p);
+        SpectrumFrame f;
+        for (int i = 0; i <= 60; ++i)
+            f = a.analyze(buffer, from + i / 60.0, 1.0 / 60.0);
+        const auto top = std::max_element(f.bands.cbegin(), f.bands.cend());
+        Pillar out{*top, 1, top - f.bands.cbegin()};
+        for (const int step : {-1, 1}) {
+            for (qsizetype b = out.at + step; b >= 0 && b < f.bands.size()
+                                              && f.bands[b] >= out.height * 0.5f; b += step)
+                ++out.width;
+        }
+        return out;
+    };
+    const AudioBuffer buffer = bassFromTheMiddle(0.3);
+
+    // The melody, where there is no bass. It ends just after a note begins.
+    SpectrumParams p = bassOnly(0.6);
+    p.bandCount = 48;
+    p.standInWidth = 0.0;
+    const Pillar thin = pillar(buffer, p, 3.1);
+    p.standInWidth = 0.4;
+    const Pillar thick = pillar(buffer, p, 3.1);
+    QVERIFY2(thin.width <= 3, qPrintable(QString::number(thin.width)));
+    QVERIFY2(thick.width >= 11, qPrintable(QString::number(thick.width)));
+    QCOMPARE(thick.at, thin.at);
+    QVERIFY(std::abs(thick.height - thin.height) < 0.001f);
+
+    // The bass. How wide its pillar is by itself is up to the window; the width that is set
+    // can be under that and over it, and the top stays where it was.
+    p = bassOnly(0.0);
+    p.bandCount = 48;
+    const Pillar itself = pillar(buffer, p, 11.0);
+    p.pillarWidth = 0.4;
+    QCOMPARE(pillar(buffer, p, 11.0).width, itself.width); // not switched on
+    p.shapePillars = true;
+    const Pillar wide = pillar(buffer, p, 11.0);
+    p.pillarWidth = 0.05;
+    const Pillar narrow = pillar(buffer, p, 11.0);
+    QVERIFY2(narrow.width * 2 <= itself.width && itself.width < wide.width,
+             qPrintable(QStringLiteral("%1 %2 %3").arg(narrow.width).arg(itself.width).arg(wide.width)));
+    for (const Pillar &one : {wide, narrow}) {
+        QVERIFY(std::abs(one.at - itself.at) <= 1);
+        QVERIFY(std::abs(one.height - itself.height) < 0.001f);
+    }
+}
+
 #include "tst_fft.moc"
