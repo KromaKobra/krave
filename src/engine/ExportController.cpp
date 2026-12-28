@@ -266,6 +266,20 @@ QStringList ExportController::buildFfmpegArgs() const
         args << m_h264Arguments;
     }
 
+    // The picture is RGB and video is not, and ffmpeg turns one into the other the way of
+    // standard definition (BT.601) unless it is told otherwise. Everything that plays a video
+    // of this size reads it as BT.709, so reds went orange and greens dark.
+    // The filter does the sums. The labels are for whoever opens the file, and are there
+    // twice: ffmpeg 9 takes them from the frames and drops the primaries and the transfer
+    // given as options, while an older one may know of the options only.
+    args << QStringLiteral("-vf")
+         << QStringLiteral("scale=out_color_matrix=bt709:out_range=tv,"
+                           "setparams=color_primaries=bt709:color_trc=bt709")
+         << QStringLiteral("-colorspace") << QStringLiteral("bt709")
+         << QStringLiteral("-color_primaries") << QStringLiteral("bt709")
+         << QStringLiteral("-color_trc") << QStringLiteral("bt709")
+         << QStringLiteral("-color_range") << QStringLiteral("tv");
+
     if (withAudio) {
         if (m_videoCodec == QLatin1String("prores"))
             args << QStringLiteral("-c:a") << QStringLiteral("pcm_s16le");

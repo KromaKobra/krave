@@ -417,7 +417,7 @@
         {
             "id": 2,
             "props": {
-                "eqBass": 3,
+                "eqBass": 2,
                 "eqHighMids": 0,
                 "eqLowMids": 0,
                 "eqMids": 0,

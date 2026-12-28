@@ -312,6 +312,8 @@ private Q_SLOTS:
     void anExportedFrameHasNoMarks();
     void everyCanvasKnowsTheProjectsHeight();
     void anExportRoundsCornersLikeThePreview();
+    void anExportKeepsItsColours_data();
+    void anExportKeepsItsColours();
 
     void aClickReachesEachElementInTurn();
     void aClickOnNothingSelectsNothing();
@@ -4553,6 +4555,72 @@ void TestUi::anExportRoundsCornersLikeThePreview()
     QVERIFY(frame.pixelColor(0, 90).value() < 100);
     QVERIFY2(frame.pixelColor(3, 93).value() > 160,
              qPrintable(frame.pixelColor(3, 93).name()));
+    NO_QML_WARNINGS();
+}
+
+void TestUi::anExportKeepsItsColours_data()
+{
+    QTest::addColumn<QString>("codec");
+    QTest::newRow("H.264") << QStringLiteral("h264");
+    QTest::newRow("ProRes") << QStringLiteral("prores");
+}
+
+/// Read the way a player reads a video of this size, which is as BT.709 whether or not the
+/// file says so. ffmpeg's own guess for a file that says nothing is BT.601, the same wrong
+/// one it makes when it writes one, so left to itself it would find nothing the matter.
+void TestUi::anExportKeepsItsColours()
+{
+    NEEDS_A_DISPLAY();
+    QFETCH(QString, codec);
+    if (!ffmpeg::isAvailable())
+        QSKIP("no ffmpeg on this machine");
+    if (codec == QLatin1String("h264") && ffmpeg::h264Arguments(18, QSize(320, 180)).isEmpty())
+        QSKIP("this ffmpeg has no H.264 encoder that works");
+
+    // Side by side, a quarter of the picture each. The strong ones go furthest wrong.
+    const QList<QColor> colours{QColor(255, 0, 0), QColor(0, 255, 0), QColor(0, 0, 255),
+                                QColor(230, 110, 130)};
+    QList<int> fills;
+    for (int i = 0; i < colours.size(); ++i)
+        fills.append(fill(colours.at(i), (i + 0.5) / colours.size(), 1.0 / colours.size(), 1));
+    showOnly(fills);
+    QTemporaryDir dir;
+    const QString track = dir.filePath(QStringLiteral("tone.wav"));
+    writeTone(track, 1);
+    m_editor->audioEngine.importFile(QUrl::fromLocalFile(track));
+    QTRY_VERIFY(m_editor->audioEngine.hasTrack());
+
+    ExportController &exporter = m_editor->exportController;
+    exporter.setProperty("width", 320);
+    exporter.setProperty("height", 180);
+    exporter.setProperty("fps", 10);
+    exporter.setProperty("videoCodec", codec);
+    const QString video = dir.filePath(QStringLiteral("out.") + exporter.suggestedExtension());
+    QVERIFY2(exporter.start(QUrl::fromLocalFile(video)), qPrintable(exporter.lastError()));
+    QTRY_VERIFY_WITH_TIMEOUT(!exporter.isExporting(), 60000);
+
+    const QString picture = dir.filePath(QStringLiteral("frame.png"));
+    QProcess decode;
+    decode.start(ffmpeg::ffmpegPath(),
+                 {QStringLiteral("-hide_banner"), QStringLiteral("-i"), video,
+                  QStringLiteral("-frames:v"), QStringLiteral("1"), QStringLiteral("-vf"),
+                  QStringLiteral("scale=in_color_matrix=bt709:in_range=tv,format=rgb24"), picture});
+    QVERIFY(decode.waitForFinished());
+    const QImage frame(picture);
+    QCOMPARE(frame.size(), QSize(320, 180));
+    for (int i = 0; i < colours.size(); ++i) {
+        const QColor wanted = colours.at(i);
+        const QColor got = frame.pixelColor(40 + 80 * i, 90);
+        QVERIFY2(std::abs(got.red() - wanted.red()) <= 4 && std::abs(got.green() - wanted.green()) <= 4
+                     && std::abs(got.blue() - wanted.blue()) <= 4,
+                 qPrintable(wanted.name() + QStringLiteral(" came out ") + got.name()));
+    }
+
+    // And the file says so. ffmpeg writes the matrix, the primaries and the transfer as one
+    // word when they agree, and as three when any of them is missing.
+    const QString about = QString::fromUtf8(decode.readAllStandardError());
+    QVERIFY2(about.contains(QRegularExpression(QStringLiteral("Video: .*\\(tv, bt709[,)]"))),
+             qPrintable(about));
     NO_QML_WARNINGS();
 }
 

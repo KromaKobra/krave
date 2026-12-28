@@ -30,7 +30,7 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 | `tst_pictures` | `krave_engine` | `offscreen` | 18 |
 | `tst_playback` | `krave_engine` | `offscreen` | 16 |
 | `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 46 |
-| `tst_ui` | `krave_gui` | `offscreen` | 118 |
+| `tst_ui` | `krave_gui` | `offscreen` | 119 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
@@ -52,7 +52,7 @@ temporary folder, so it neither reads nor changes your own panel layout.
 
 ## The suite as an executable spec
 
-The 385 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 386 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -276,7 +276,7 @@ solid), **`aMaskStandsStillWhileThePictureMoves`** (a Transform on either side o
 `aMaskIsDrawnAsAnyPictureIs` (with a transform, a blur and a mask of its own) and `aMaskedLayerStillBlends`.
 → [ADR-0034](../decisions/0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)
 
-### `tst_ui` — 118 cases
+### `tst_ui` — 119 cases
 
 | Test | Invariant |
 |---|---|
@@ -324,6 +324,7 @@ solid), **`aMaskStandsStillWhileThePictureMoves`** (a Transform on either side o
 | ⌧ `pointingFadesTheRest`, `selectingOutlinesTheElement`, `thePreviewEndsAtTheFrame` | by the pixels on screen |
 | `marksSurviveADeletedNode`, `anEditKeepsTheMarks` | the graph changes under the pointer; a slider does not start a dozen textures over |
 | ⌧ **`anExportedFrameHasNoMarks`** | the same clip with and without a node selected and pointed at, frame by frame |
+| ⌧ **`anExportKeepsItsColours`** | in both codecs, read as BT.709 the way a player does, and labelled as it |
 | ⌧ `aClickReachesEachElementInTurn`, `aClickOnNothingSelectsNothing`, `seeThroughPartsAreNotHit` | clicking the canvas |
 | ⌧ `theCaptionListsWhatIsUnderTheClick`, `aPickedNodeIsBroughtIntoView`, `draggingTheCanvasAtFullSizeStillScrolls` | and what follows from it |
 | `ctrlScrollZoomsTheCanvasAroundThePointer`, `theMiddleButtonMovesTheCanvas` | the view of the canvas, and that the project hears nothing of it |

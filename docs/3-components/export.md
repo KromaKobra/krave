@@ -124,6 +124,7 @@ otherwise queued 8 MB frames would balloon memory.
 | `prores` | `.mov` | `prores_ks -profile:v 3 -pix_fmt yuv422p10le` | `pcm_s16le` |
 
 H.264 is `yuv420p` because "some players and most hardware decoders will not touch 4:4:4 H.264".
+Both are BT.709 and labelled so, which is what players take a video of this size to be.
 `-shortest` because the frame count and the audio length can differ by a fraction of a
 frame.
 

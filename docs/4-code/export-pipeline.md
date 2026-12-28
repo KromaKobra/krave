@@ -173,6 +173,8 @@ trouble".
 [h264, libx264]    -c:v libx264 -preset medium -crf {quality} -pix_fmt yuv420p
 [h264, otherwise]  -c:v libopenh264 -profile:v high -rc_mode quality
                    -qmin {quality} -qmax {quality} -pix_fmt yuv420p
+-vf scale=out_color_matrix=bt709:out_range=tv,setparams=color_primaries=bt709:color_trc=bt709
+-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv
 [withAudio+prores] -c:a pcm_s16le
 [withAudio+h264]   -c:a aac -b:a 320k
 [withAudio]        -shortest
@@ -186,6 +188,11 @@ size with each, `libx264` first. Fedora's ffmpeg has only `libopenh264`, and `ff
 cannot be trusted to say so: Fedora also has an empty stand-in for that library, with which
 it is listed and does not work. The frame's size matters because `libopenh264` stops at about 4K.
 Pinned by `tst_h264`.
+
+**Both codecs are written as BT.709, and say so.** Left alone, ffmpeg turns the RGB frames into
+BT.601 and labels nothing, and players read a video of this size as BT.709: pure red came out
+`#ff1700`. Exports made before this was fixed are like that, and cannot be cut together with newer
+ones without a jump in the colours. Pinned by `tst_ui::anExportKeepsItsColours`.
 
 Two choices are commented in place:
 
@@ -257,7 +264,8 @@ a dead ffmpeg is reported. The offscreen platform has no RHI to render with, so 
 they skip. → [how to run them](../guides/testing-and-debugging.md#the-ones-that-need-a-display)
 `tst_ui::anExportCarriesTheRemix` reads the video back and listens to it: length and pitch.
 None of those looks at the pixels. `tst_ui::anExportedFrameHasNoMarks` does, but only to see that
-an outline and a fade in the editor change none of them. The headless `--render --cancel-after N` mode that once provided
+an outline and a fade in the editor change none of them. `tst_ui::anExportKeepsItsColours` checks four
+colours in each codec, read the way a player reads them, and the labels. The headless `--render --cancel-after N` mode that once provided
 regression coverage was deleted in `5fa7fa8` along with all CLI parsing — see
 [Known discrepancies](../README.md#known-discrepancies).
 
