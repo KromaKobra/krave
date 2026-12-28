@@ -4,6 +4,7 @@
 #include "ElementPictures.h"
 #include "ExportController.h"
 #include "History.h"
+#include "NodeClipboard.h"
 #include "NodeGraph.h"
 #include "Project.h"
 #include "SpectrumEngine.h"
@@ -39,6 +40,7 @@ public:
     SpectrumEngine spectrumEngine;
     Project project;
     History history{nodeGraph, project};
+    NodeClipboard nodeClipboard{nodeGraph, project};
     ElementPictures elementPictures{&nodeGraph, &project};
     ExportController exportController;
     SystemFonts systemFonts;

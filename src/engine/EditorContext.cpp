@@ -49,6 +49,7 @@ void EditorContext::install(QQmlEngine &engine, const QString &notice)
     ctx->setContextProperty(QStringLiteral("spectrumEngine"), &spectrumEngine);
     ctx->setContextProperty(QStringLiteral("project"), &project);
     ctx->setContextProperty(QStringLiteral("history"), &history);
+    ctx->setContextProperty(QStringLiteral("nodeClipboard"), &nodeClipboard);
     ctx->setContextProperty(QStringLiteral("elementPictures"), &elementPictures);
     engine.addImageProvider(QStringLiteral("elements"), elementPictures.makeProvider());
     ctx->setContextProperty(QStringLiteral("exportController"), &exportController);

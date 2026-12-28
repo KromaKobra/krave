@@ -5,6 +5,7 @@
 #include <FfmpegLocator.h>
 #include <H264Encoder.h>
 
+#include <QClipboard>
 #include <QDataStream>
 #include <QDir>
 #include <QElapsedTimer>
@@ -13,6 +14,7 @@
 #include <QGuiApplication>
 #include <QKeySequence>
 #include <QMetaProperty>
+#include <QMimeData>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -228,6 +230,10 @@ private Q_SLOTS:
     void movingAPipeIsOneUndo();
     void ctrlZBelongsToWhateverIsBeingTyped();
     void ctrlZUndoesADelete();
+    void ctrlCAndCtrlVCopyNodes();
+    void aPasteFindsRoom();
+    void pastingHereIsWhereTheMenuWas();
+    void ctrlCInANumberFieldIsTheNumbers();
     void portsSayWhetherTheyAreConnected();
     void undoIsOffDuringAnExport();
 
@@ -1826,6 +1832,169 @@ void TestUi::ctrlZUndoesADelete()
     QTest::keyClick(m_window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
     QTest::qWait(60);
     QVERIFY(!graph.nodeById(separator));
+    NO_QML_WARNINGS();
+}
+
+/// The cards that lie on this one, itself aside.
+static int cardsOn(QQuickItem *canvas, QQuickItem *card)
+{
+    const auto box = [](QQuickItem *item) {
+        return QRectF(item->position(), item->size()).adjusted(1, 1, -1, -1);
+    };
+    int count = 0;
+    for (QQuickItem *other : itemsOf(canvas, QStringLiteral("NodeCard")))
+        count += other != card && box(other).intersects(box(card));
+    return count;
+}
+
+void TestUi::ctrlCAndCtrlVCopyNodes()
+{
+    QGuiApplication::clipboard()->clear();
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    QObject *paste = commands()->property("pasteNodes").value<QObject *>();
+    QObject *copy = commands()->property("copyNodes").value<QObject *>();
+    QVERIFY(!paste->property("enabled").toBool());
+
+    // The Output is not to be copied.
+    graph.setSelectedNodeId(nodeOfType(QStringLiteral("output")));
+    QVERIFY(!copy->property("enabled").toBool());
+
+    const int spectrum = nodeOfType(QStringLiteral("spectrum"));
+    click(cardOf(spectrum));
+    const Snapshot before = Snapshot::of(graph);
+    QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+    QVERIFY(paste->property("enabled").toBool());
+
+    // Each selects its copy, so that the next thing is about that.
+    QSet<int> seen{spectrum};
+    for (int i = 0; i < 3; ++i) {
+        QTest::keyClick(m_window, Qt::Key_V, Qt::ControlModifier);
+        QTest::qWait(40);
+        QCOMPARE(graph.count(), 6 + i);
+        const int id = graph.selectedNodeId();
+        QVERIFY(id && !seen.contains(id));
+        seen << id;
+        QVERIFY(cardOf(id));
+        QCOMPARE(cardsOn(graphCanvas(), cardOf(id)), 0);
+    }
+    for (int i = 0; i < 3; ++i)
+        history().undo();
+    QVERIFY(Snapshot::of(graph) == before);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::aPasteFindsRoom()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    const auto inView = [&](int id) {
+        QQuickItem *card = cardOf(id);
+        return canvas->boundingRect().contains(card->mapRectToItem(canvas, card->boundingRect()));
+    };
+
+    for (const char *look : {"names", "small", "big"}) {
+        canvas->setProperty("look", QString::fromLatin1(look));
+        QTest::qWait(20);
+
+        // All of it: how the copies lie to each other is how the originals do.
+        graph.selectAll();
+        const QList<int> originals = graph.selectedIds();
+        trigger("copyNodes");
+        trigger("pasteNodes");
+        QTest::qWait(40);
+        const QList<int> pasted = graph.selectedIds();
+        QCOMPARE(pasted.size(), originals.size() - 2);
+        QVERIFY(inView(pasted.constFirst()));
+        QList<QPointF> moved;
+        for (const int id : pasted) {
+            QCOMPARE(cardsOn(canvas, cardOf(id)), 0);
+            // The Output and the Audio node are not among them.
+            for (const int old : originals) {
+                if (graph.nodeById(old)->typeId() == graph.nodeById(id)->typeId())
+                    moved << cardOf(id)->position() - cardOf(old)->position();
+            }
+        }
+        for (const QPointF &by : moved)
+            QVERIFY((by - moved.constFirst()).manhattanLength() < 0.01);
+        QVERIFY(graph.removeNodes(pasted));
+
+        // Copied somewhere that has since been scrolled away from.
+        graph.setSelectedNodeId(nodeOfType(QStringLiteral("background")));
+        trigger("copyNodes");
+        QMetaObject::invokeMethod(canvas, "pan", Q_ARG(QVariant, 5000), Q_ARG(QVariant, 3000));
+        QObject *content = canvas->property("content").value<QObject *>();
+        const double x = content->property("x").toDouble();
+        trigger("pasteNodes");
+        QTest::qWait(40);
+        QVERIFY(inView(graph.selectedNodeId()));
+        // It came to the view, not the view to it.
+        QCOMPARE(content->property("x").toDouble(), x);
+        QVERIFY(graph.removeNodes(graph.selectedIds()));
+        QMetaObject::invokeMethod(canvas, "fit");
+    }
+    NO_QML_WARNINGS();
+}
+
+void TestUi::pastingHereIsWhereTheMenuWas()
+{
+    QGuiApplication::clipboard()->clear();
+    NodeGraph &graph = m_editor->nodeGraph;
+    waitForThePanels();
+    QQuickItem *canvas = graphCanvas();
+    QObject *menu = declared(QStringLiteral("GraphMenu"));
+    const QPointF corner = canvas->mapToScene(QPointF(200, canvas->height() - 60));
+    const auto open = [&] {
+        QTest::mouseClick(m_window, Qt::RightButton, {}, corner.toPoint());
+        QTRY_VERIFY(menu->property("opened").toBool());
+    };
+
+    open();
+    QQuickItem *here = menuItem(menu, QStringLiteral("Paste here"));
+    QVERIFY(here);
+    QVERIFY(!here->property("enabled").toBool());
+    QMetaObject::invokeMethod(menu, "close");
+    QTRY_VERIFY(!menu->property("visible").toBool());
+
+    graph.setSelectedNodeId(nodeOfType(QStringLiteral("background")));
+    trigger("copyNodes");
+    open();
+    click(here);
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QCOMPARE(graph.count(), 6);
+
+    // To the nearest step of the grid.
+    const QVariantMap look = canvas->property("metrics").toMap();
+    const double zoom = canvas->property("zoom").toDouble();
+    const QPointF off = cardOf(graph.selectedNodeId())->mapToScene(QPointF(0, 0)) - corner;
+    QVERIFY(qAbs(off.x()) <= look.value(QStringLiteral("stepX")).toDouble() / 2 * zoom + 1);
+    QVERIFY(qAbs(off.y()) <= look.value(QStringLiteral("stepY")).toDouble() / 2 * zoom + 1);
+    NO_QML_WARNINGS();
+}
+
+void TestUi::ctrlCInANumberFieldIsTheNumbers()
+{
+    NodeGraph &graph = m_editor->nodeGraph;
+    const int id = graph.addNode(QStringLiteral("text"), 0, 0);
+    QQuickItem *inspector = inspectorFor(id);
+    trigger("copyNodes");
+    const int count = graph.count();
+
+    // Only focused, which is how a field is left after a number has been entered.
+    const auto focus = [&](const char *setting) {
+        rowFor(inspector, QString::fromLatin1(setting))
+            ->property("control").value<QQuickItem *>()->forceActiveFocus(Qt::TabFocusReason);
+    };
+    for (const char *setting : {"posX", "text"}) {
+        focus(setting);
+        QTest::keyClick(m_window, Qt::Key_V, Qt::ControlModifier);
+        QTest::qWait(20);
+        QCOMPARE(graph.count(), count);
+    }
+    focus("posX");
+    QTest::keyClick(m_window, Qt::Key_C, Qt::ControlModifier);
+    QVERIFY(QGuiApplication::clipboard()->mimeData()->hasText());
     NO_QML_WARNINGS();
 }
 

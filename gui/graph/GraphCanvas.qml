@@ -138,6 +138,55 @@ Item {
                                   : at
     }
 
+    /// How far to move nodes at `places`, [{ graphX, graphY }], so that they lie on no card:
+    /// the nearest there is to where they are, or to the middle of the view if that is not on
+    /// show. In saved coordinates.
+    function roomFor(places) {
+        const look = viewport.metrics
+        const cards = places.map(place => GraphLayout.nodePos(place, look))
+        const left = Math.min(...cards.map(card => card.x))
+        const top = Math.min(...cards.map(card => card.y))
+        const width = Math.max(...cards.map(card => card.x)) + look.width - left
+        const height = Math.max(...cards.map(card => card.y)) + look.height - top
+
+        let from = Qt.point(0, 0)
+        const view = viewport.toLayout(0, 0)
+        const viewEnd = viewport.toLayout(viewport.width, viewport.height)
+        const middle = Qt.point(left + width / 2, top + height / 2)
+        if (middle.x < view.x || middle.x > viewEnd.x || middle.y < view.y || middle.y > viewEnd.y) {
+            const corner = viewport.snapped(Qt.point((view.x + viewEnd.x - width) / 2,
+                                                     (view.y + viewEnd.y - height) / 2))
+            from = Qt.point(corner.x - left, corner.y - top)
+        }
+
+        const others = []
+        for (let row = 0; row < nodeGraph.count; ++row)
+            others.push(GraphLayout.nodePos(nodeGraph.nodeAt(row), look))
+        const isFree = by => !cards.some(card => others.some(
+            other => Math.abs(card.x + by.x - other.x) < look.width
+                     && Math.abs(card.y + by.y - other.y) < look.height))
+
+        // Whole steps of the grid, so that what lay on it still does. Further back or up counts
+        // as further away, because the graph is read to the right and down.
+        const steps = []
+        for (let i = -8; i <= 8; ++i) {
+            for (let j = -8; j <= 8; ++j) {
+                const x = i * look.stepX
+                const y = j * look.stepY
+                steps.push({ x: from.x + x, y: from.y + y,
+                             far: Math.hypot(x, y) * (i < 0 || j < 0 ? 1.5 : 1) })
+            }
+        }
+        steps.sort((a, b) => a.far - b.far)
+        let by = steps.find(isFree)
+        if (!by) {
+            // Half the graph was copied, say. To the right of everything there is always room.
+            const right = Math.max(...others.map(other => other.x)) + look.column
+            by = { x: Math.ceil((right - left) / look.stepX) * look.stepX, y: 0 }
+        }
+        return GraphLayout.toSavedDistance(by.x, by.y, look)
+    }
+
     // ---------------------------------------------------------------- moving
 
     /// Take hold of node `held`, and of all that are selected with it.

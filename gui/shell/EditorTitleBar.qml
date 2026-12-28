@@ -50,6 +50,9 @@ TitleBar {
         CommandItem { command: bar.commands.undo }
         CommandItem { command: bar.commands.redo }
         MenuSeparator { }
+        CommandItem { command: bar.commands.copyNodes }
+        CommandItem { command: bar.commands.pasteNodes }
+        MenuSeparator { }
         CommandItem { command: bar.commands.selectAll }
         CommandItem { command: bar.commands.deleteNodes }
     }

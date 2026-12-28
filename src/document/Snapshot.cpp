@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QHash>
+#include <QJsonArray>
 #include <QMetaProperty>
 
 namespace mv {
@@ -58,6 +59,72 @@ QSet<int> Snapshot::nodeIds() const
     for (const QJsonObject &node : nodes)
         ids.insert(node.value(QStringLiteral("id")).toInt());
     return ids;
+}
+
+void Snapshot::writeTo(QJsonObject &root) const
+{
+    QJsonArray nodeArray;
+    for (const QJsonObject &node : nodes)
+        nodeArray.append(node);
+
+    QJsonArray connections;
+    for (const NodeEdge &edge : edges) {
+        QJsonObject entry;
+        entry.insert(QStringLiteral("from"), edge.fromId);
+        entry.insert(QStringLiteral("to"), edge.toId);
+        entry.insert(QStringLiteral("port"), edge.port);
+        connections.append(entry);
+    }
+
+    QJsonArray driveArray;
+    for (const DriveRecord &drive : drives) {
+        QJsonObject entry;
+        entry.insert(QStringLiteral("from"), drive.fromId);
+        entry.insert(QStringLiteral("to"), drive.toId);
+        entry.insert(QStringLiteral("property"), drive.setting);
+        entry.insert(QStringLiteral("loudest"), drive.loudest.value_or(0.0));
+        entry.insert(QStringLiteral("quietAt"), drive.quietAt);
+        entry.insert(QStringLiteral("loudAt"), drive.loudAt);
+        entry.insert(QStringLiteral("riseMs"), drive.riseMs);
+        entry.insert(QStringLiteral("fallMs"), drive.fallMs);
+        driveArray.append(entry);
+    }
+
+    root.insert(QStringLiteral("nodes"), nodeArray);
+    root.insert(QStringLiteral("connections"), connections);
+    root.insert(QStringLiteral("drives"), driveArray);
+}
+
+Snapshot Snapshot::readFrom(const QJsonObject &root)
+{
+    Snapshot graph;
+    for (const QJsonValue &value : root.value(QStringLiteral("nodes")).toArray())
+        graph.nodes.append(value.toObject());
+
+    for (const QJsonValue &value : root.value(QStringLiteral("connections")).toArray()) {
+        const QJsonObject obj = value.toObject();
+        NodeEdge edge;
+        edge.fromId = obj.value(QStringLiteral("from")).toInt();
+        edge.toId = obj.value(QStringLiteral("to")).toInt();
+        edge.port = obj.value(QStringLiteral("port")).toString();
+        graph.edges.append(edge);
+    }
+
+    for (const QJsonValue &value : root.value(QStringLiteral("drives")).toArray()) {
+        const QJsonObject obj = value.toObject();
+        DriveRecord drive;
+        drive.fromId = obj.value(QStringLiteral("from")).toInt();
+        drive.toId = obj.value(QStringLiteral("to")).toInt();
+        drive.setting = obj.value(QStringLiteral("property")).toString();
+        if (const QJsonValue loudest = obj.value(QStringLiteral("loudest")); loudest.isDouble())
+            drive.loudest = loudest.toDouble();
+        drive.quietAt = obj.value(QStringLiteral("quietAt")).toDouble(drive.quietAt);
+        drive.loudAt = obj.value(QStringLiteral("loudAt")).toDouble(drive.loudAt);
+        drive.riseMs = obj.value(QStringLiteral("riseMs")).toDouble(drive.riseMs);
+        drive.fallMs = obj.value(QStringLiteral("fallMs")).toDouble(drive.fallMs);
+        graph.drives.append(drive);
+    }
+    return graph;
 }
 
 Snapshot Snapshot::of(const NodeGraph &graph, const Snapshot &previous)

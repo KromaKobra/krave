@@ -20,6 +20,7 @@ QtObject {
     signal exportDialogRequested()
     signal remixRequested()
     signal renameRequested(int nodeId)
+    signal pasteRequested()
     signal arrangeRequested()
     signal fitGraphRequested()
     signal zoomGraphToFullRequested()
@@ -79,7 +80,7 @@ QtObject {
 
     // ------------------------------------------------------------------- edit
     //
-    // Neither is `typable`. A text cursor takes Ctrl+Z for itself before any shortcut sees it,
+    // Undo and redo are not `typable`. A text cursor takes Ctrl+Z for itself before any shortcut sees it,
     // and a number field that is only focused must not hold them back: that is where the
     // keyboard still is after a number has been entered.
     readonly property Command undo: Command {
@@ -94,6 +95,22 @@ QtObject {
         keys: ["Ctrl+Shift+Z", "Ctrl+Y"]
         enabled: root.unlocked && history.canRedo
         onTriggered: history.redo()
+    }
+    // These two are `typable`: a number field that is only focused copies and pastes its number.
+    readonly property Command copyNodes: Command {
+        text: nodeGraph.selectedIds.length > 1 ? qsTr("Copy nodes") : qsTr("Copy node")
+        keys: [StandardKey.Copy]
+        typable: true
+        // There is one Output and one Audio node, so neither is ever copied.
+        enabled: nodeGraph.selectedIds.some(id => nodeGraph.canRemove(id))
+        onTriggered: nodeClipboard.copy(nodeGraph.selectedIds)
+    }
+    readonly property Command pasteNodes: Command {
+        text: qsTr("Paste nodes")
+        keys: [StandardKey.Paste]
+        typable: true
+        enabled: root.unlocked && nodeClipboard.hasNodes
+        onTriggered: root.pasteRequested()
     }
     readonly property Command deleteNodes: Command {
         text: nodeGraph.selectedIds.length > 1 ? qsTr("Delete nodes") : qsTr("Delete node")
@@ -168,7 +185,7 @@ QtObject {
     /// works from its menu, and its keys silently do nothing -- tst_ui checks that none is.
     readonly property list<Command> all: [
         newProject, open, save, saveAs, importAudio, exportVideo, quit,
-        undo, redo, deleteNodes, selectAll, rename, fitGraph, zoomGraphToFull, playPause,
-        remix
+        undo, redo, copyNodes, pasteNodes, deleteNodes, selectAll, rename, fitGraph,
+        zoomGraphToFull, playPause, remix
     ]
 }

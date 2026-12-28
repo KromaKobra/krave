@@ -379,7 +379,8 @@ needs a real display and skips without one.
 ## Shortcuts
 
 `Space` play/pause · `Ctrl+N/O/S/Shift+S` document · `Ctrl+I` import · `Ctrl+E` export ·
-`Ctrl+Q` quit · `Ctrl+Z` undo · `Ctrl+Shift+Z` or `Ctrl+Y` redo · `Ctrl+A` select all nodes ·
+`Ctrl+Q` quit · `Ctrl+Z` undo · `Ctrl+Shift+Z` or `Ctrl+Y` redo · `Ctrl+C` copy the selected nodes ·
+`Ctrl+V` paste them · `Ctrl+A` select all nodes ·
 `F2` rename · `Del` delete selected · `F` fit the graph · `1` graph at 100%.
 
 They are **window** shortcuts, one set per window, so Qt holds them back while a modal

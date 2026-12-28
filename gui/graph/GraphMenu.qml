@@ -15,6 +15,8 @@ Menu {
 
     /// Add a node where the menu was opened.
     signal addRequested(string typeId)
+    /// Paste the copied nodes where the menu was opened.
+    signal pasteRequested()
 
     // A line that is on or off, and kept in GraphSettings.
     component SettingItem: MenuItem {
@@ -37,6 +39,12 @@ Menu {
     AddNodeMenu {
         title: qsTr("Add node")
         onPicked: typeId => menu.addRequested(typeId)
+    }
+    // Not the command itself, which finds a place of its own.
+    MenuItem {
+        text: qsTr("Paste here")
+        enabled: menu.commands.pasteNodes.enabled
+        onTriggered: menu.pasteRequested()
     }
     MenuSeparator { }
     MenuItem { text: qsTr("Node look"); enabled: false }

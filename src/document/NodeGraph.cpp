@@ -43,6 +43,15 @@ int depthOf(const Node *node, QHash<const Node *, int> &memo, QSet<const Node *>
     return d;
 }
 
+void setNumbers(Drive *drive, const DriveRecord &record)
+{
+    drive->setProperty("loudest", record.loudest.value_or(drive->loudest()));
+    drive->setProperty("quietAt", record.quietAt);
+    drive->setProperty("loudAt", record.loudAt);
+    drive->setProperty("riseMs", record.riseMs);
+    drive->setProperty("fallMs", record.fallMs);
+}
+
 } // namespace
 
 NodeGraph::NodeGraph(QObject *parent)
@@ -197,6 +206,74 @@ int NodeGraph::addNode(const QString &typeId, qreal x, qreal y)
     Q_EMIT topologyChanged();
     Q_EMIT graphChanged();
     return node->nodeId();
+}
+
+QList<int> NodeGraph::addCopies(const Snapshot &what, const QHash<int, int> &outside, qreal dx,
+                                qreal dy)
+{
+    QVector<Node *> copies;
+    QHash<int, int> idHere = outside;
+    for (QJsonObject object : what.nodes) {
+        const int idThere = object.value(QStringLiteral("id")).toInt();
+        // No id, so that adoptNode gives it one of its own.
+        object.insert(QStringLiteral("id"), 0);
+        Node *node = deserializeNode(object);
+        if (!node)
+            continue;
+        if (node->spec().essential) {
+            delete node;
+            continue;
+        }
+        node->setProperty("graphX", node->property("graphX").toReal() + dx);
+        node->setProperty("graphY", node->property("graphY").toReal() + dy);
+        adoptNode(node);
+        idHere.insert(idThere, node->nodeId());
+        copies.append(node);
+    }
+    if (copies.isEmpty())
+        return {};
+
+    QList<int> ids;
+    for (const Node *node : std::as_const(copies))
+        ids.append(node->nodeId());
+
+    bool hasDrives = false;
+    {
+        const QScopedValueRollback<bool> quiet(m_restoring, true);
+
+        const int row = int(m_nodes.size());
+        beginInsertRows({}, row, row + int(copies.size()) - 1);
+        m_nodes += copies;
+        endInsertRows();
+
+        // Only into the copies: nothing that was here before changes.
+        for (const NodeEdge &edge : what.edges) {
+            const int from = idHere.value(edge.fromId);
+            const int to = idHere.value(edge.toId);
+            if (!ids.contains(to) || !canLink(from, to, edge.port))
+                continue;
+            Node *target = nodeById(to);
+            target->setInput(target->portIndex(edge.port), nodeById(from));
+        }
+        for (const DriveRecord &record : what.drives) {
+            const int from = idHere.value(record.fromId);
+            const int to = idHere.value(record.toId);
+            if (!ids.contains(to) || !canDrive(from, to, record.setting)
+                || driveFor(to, record.setting))
+                continue;
+            Node *target = nodeById(to);
+            setNumbers(makeDrive(from, target, record.setting, target->loudestOf(record.setting)),
+                       record);
+            hasDrives = true;
+        }
+    }
+
+    Q_EMIT countChanged();
+    Q_EMIT topologyChanged();
+    if (hasDrives)
+        Q_EMIT drivesChanged();
+    Q_EMIT graphChanged();
+    return ids;
 }
 
 bool NodeGraph::canRemove(int nodeId) const
@@ -733,11 +810,7 @@ void NodeGraph::resetNodes(const QVector<Node *> &nodes, const QVector<NodeEdge>
                      qUtf8Printable(record.setting));
             continue;
         }
-        drive->setProperty("loudest", record.loudest.value_or(drive->loudest()));
-        drive->setProperty("quietAt", record.quietAt);
-        drive->setProperty("loudAt", record.loudAt);
-        drive->setProperty("riseMs", record.riseMs);
-        drive->setProperty("fallMs", record.fallMs);
+        setNumbers(drive, record);
     }
 
     m_selectedIds.clear();
@@ -855,11 +928,7 @@ QSet<int> NodeGraph::restore(const Snapshot &to)
                                   record.loudest.value_or(target->loudestOf(record.setting)));
             }
             drive->setSourceId(record.fromId);
-            drive->setProperty("loudest", record.loudest.value_or(drive->loudest()));
-            drive->setProperty("quietAt", record.quietAt);
-            drive->setProperty("loudAt", record.loudAt);
-            drive->setProperty("riseMs", record.riseMs);
-            drive->setProperty("fallMs", record.fallMs);
+            setNumbers(drive, record);
             inOrder.append(drive);
         }
         m_drives = inOrder;

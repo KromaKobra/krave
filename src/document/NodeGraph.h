@@ -5,6 +5,7 @@
 #include "RenderList.h"
 
 #include <QAbstractListModel>
+#include <QHash>
 #include <QQmlEngine>
 #include <QSet>
 #include <QVariantList>
@@ -113,6 +114,13 @@ public:
     /// Remove these, but for any that canRemove refuses, as one change. False if none went.
     Q_INVOKABLE bool removeNodes(const QList<int> &nodeIds);
     Q_INVOKABLE bool canRemove(int nodeId) const;
+    /// Add what is in `what` as new nodes, moved by (dx, dy), as one change, and return their
+    /// ids. The pipes and links between them come along.
+    ///
+    /// `outside` is for the ones that start at a node not in `what`: the id it has there, and
+    /// the id of the node here to start from instead. One that is not listed is left out, and
+    /// so is anything this graph would not allow.
+    QList<int> addCopies(const Snapshot &what, const QHash<int, int> &outside, qreal dx, qreal dy);
 
     /// Would this edge be legal? Checks kind compatibility, that the port exists,
     /// and that it would not close a cycle.
@@ -270,7 +278,8 @@ private:
     std::unique_ptr<RenderList> m_renderList;
     std::unique_ptr<RenderList> m_looseList;
     QList<int> m_selectedIds;
-    /// restore() writes many properties and is one edit, so it says so once, at the end.
+    /// restore() and addCopies() write many properties and are one edit, so they say so once,
+    /// at the end.
     bool m_restoring = false;
 
     /// Never reset and never reused within a session. Reuse would let a deleted

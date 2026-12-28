@@ -4,7 +4,6 @@
 
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
@@ -73,42 +72,11 @@ bool Project::save(const QUrl &url)
     canvas.insert(QStringLiteral("height"), m_canvasHeight);
     canvas.insert(QStringLiteral("color"), m_canvasColor.name(QColor::HexArgb));
 
-    const Snapshot graph = Snapshot::of(*m_graph);
-
-    QJsonArray nodes;
-    for (const QJsonObject &node : graph.nodes)
-        nodes.append(node);
-
-    QJsonArray connections;
-    for (const NodeEdge &edge : graph.edges) {
-        QJsonObject entry;
-        entry.insert(QStringLiteral("from"), edge.fromId);
-        entry.insert(QStringLiteral("to"), edge.toId);
-        entry.insert(QStringLiteral("port"), edge.port);
-        connections.append(entry);
-    }
-
-    QJsonArray drives;
-    for (const DriveRecord &drive : graph.drives) {
-        QJsonObject entry;
-        entry.insert(QStringLiteral("from"), drive.fromId);
-        entry.insert(QStringLiteral("to"), drive.toId);
-        entry.insert(QStringLiteral("property"), drive.setting);
-        entry.insert(QStringLiteral("loudest"), drive.loudest.value_or(0.0));
-        entry.insert(QStringLiteral("quietAt"), drive.quietAt);
-        entry.insert(QStringLiteral("loudAt"), drive.loudAt);
-        entry.insert(QStringLiteral("riseMs"), drive.riseMs);
-        entry.insert(QStringLiteral("fallMs"), drive.fallMs);
-        drives.append(entry);
-    }
-
     QJsonObject root;
     root.insert(QStringLiteral("format"), QStringLiteral("music-visualizer-project"));
     root.insert(QStringLiteral("version"), kFormatVersion);
     root.insert(QStringLiteral("canvas"), canvas);
-    root.insert(QStringLiteral("nodes"), nodes);
-    root.insert(QStringLiteral("connections"), connections);
-    root.insert(QStringLiteral("drives"), drives);
+    Snapshot::of(*m_graph).writeTo(root);
 
     // QSaveFile so a failed write cannot destroy the previous project file.
     QSaveFile file(path);
@@ -186,39 +154,14 @@ bool Project::load(const QUrl &url)
     // Two passes: create every node with the id from the file, then resolve the
     // edge list against those ids. resetNodes validates each edge and drops the
     // ones that fail, so one bad connection does not lose the project.
+    const Snapshot graph = Snapshot::readFrom(root);
     QVector<Node *> nodes;
-    for (const QJsonValue &value : root.value(QStringLiteral("nodes")).toArray()) {
-        if (Node *node = deserializeNode(value.toObject()))
+    for (const QJsonObject &object : graph.nodes) {
+        if (Node *node = deserializeNode(object))
             nodes.append(node);
     }
 
-    QVector<NodeEdge> edges;
-    for (const QJsonValue &value : root.value(QStringLiteral("connections")).toArray()) {
-        const QJsonObject obj = value.toObject();
-        NodeEdge edge;
-        edge.fromId = obj.value(QStringLiteral("from")).toInt();
-        edge.toId = obj.value(QStringLiteral("to")).toInt();
-        edge.port = obj.value(QStringLiteral("port")).toString();
-        edges.append(edge);
-    }
-
-    QVector<DriveRecord> drives;
-    for (const QJsonValue &value : root.value(QStringLiteral("drives")).toArray()) {
-        const QJsonObject obj = value.toObject();
-        DriveRecord drive;
-        drive.fromId = obj.value(QStringLiteral("from")).toInt();
-        drive.toId = obj.value(QStringLiteral("to")).toInt();
-        drive.setting = obj.value(QStringLiteral("property")).toString();
-        if (const QJsonValue loudest = obj.value(QStringLiteral("loudest")); loudest.isDouble())
-            drive.loudest = loudest.toDouble();
-        drive.quietAt = obj.value(QStringLiteral("quietAt")).toDouble(drive.quietAt);
-        drive.loudAt = obj.value(QStringLiteral("loudAt")).toDouble(drive.loudAt);
-        drive.riseMs = obj.value(QStringLiteral("riseMs")).toDouble(drive.riseMs);
-        drive.fallMs = obj.value(QStringLiteral("fallMs")).toDouble(drive.fallMs);
-        drives.append(drive);
-    }
-
-    m_graph->resetNodes(nodes, edges, drives);
+    m_graph->resetNodes(nodes, graph.edges, graph.drives);
 
     setError({});
     setFilePath(path);

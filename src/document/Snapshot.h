@@ -33,6 +33,11 @@ struct Snapshot
 
     QSet<int> nodeIds() const;
 
+    /// Into `root` as "nodes", "connections" and "drives", and out of it again. A project file
+    /// and copied nodes are both written this way.
+    void writeTo(QJsonObject &root) const;
+    static Snapshot readFrom(const QJsonObject &root);
+
     /// A node that is as it was in `previous` shares its memory with it. That is what makes
     /// two hundred steps affordable: each costs the nodes it changed and not the project.
     static Snapshot of(const NodeGraph &graph, const Snapshot &previous = {});

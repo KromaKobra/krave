@@ -94,6 +94,8 @@ ApplicationWindow {
         // The name is asked for in the graph, and what is asked in a closed panel is not
         // seen. NodeGraphPanel hears this one itself.
         onRenameRequested: graphPanel.open()
+        // Likewise.
+        onPasteRequested: graphPanel.open()
         // The settings of the remix are the Audio node's.
         onRemixRequested: {
             propertiesPanel.open()

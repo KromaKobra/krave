@@ -33,6 +33,27 @@ Item {
         nodeGraph.selectedNodeId = nodeGraph.addNode(typeId, at.x, at.y)
     }
 
+    /// Paste the copied nodes where there is room for them, and have them where they can be seen.
+    function paste() {
+        const places = nodeClipboard.places()
+        if (places.length === 0)
+            return
+        const by = canvas.roomFor(places)
+        const ids = nodeClipboard.paste(by.x, by.y)
+        if (ids.length > 0)
+            canvas.reveal(ids[0])
+    }
+
+    /// Paste them with the corner of the lot at this point of the graph's panel.
+    function pasteAt(corner) {
+        const places = nodeClipboard.places()
+        if (places.length === 0)
+            return
+        const at = canvas.savedAt(corner.x, corner.y)
+        nodeClipboard.paste(at.x - Math.min(...places.map(place => place.graphX)),
+                            at.y - Math.min(...places.map(place => place.graphY)))
+    }
+
     /// Have this node where it can be seen.
     function reveal(nodeId) {
         canvas.reveal(nodeId)
@@ -52,6 +73,7 @@ Item {
     Connections {
         target: root.commands
         function onRenameRequested(nodeId) { root.rename(nodeId) }
+        function onPasteRequested() { root.paste() }
         function onFitGraphRequested() { canvas.fit() }
         function onZoomGraphToFullRequested() { canvas.zoomToFull() }
         function onArrangeRequested() {
@@ -78,6 +100,7 @@ Item {
             commands: root.commands
             canvas: canvas
             onAddRequested: typeId => root.addNodeAt(typeId, backgroundMenu.openedAt)
+            onPasteRequested: root.pasteAt(backgroundMenu.openedAt)
         }
     }
 

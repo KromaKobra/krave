@@ -84,8 +84,8 @@ private Gui headers and is required by the export path. See
 ## How C++ reaches QML
 
 **One mechanism only: `QQmlContext::setContextProperty`.** There is no `QML_ELEMENT`,
-no `qmlRegisterType`, and no C++ singleton anywhere in `src/`. Ten names are
-registered in `src/engine/EditorContext.cpp:47-58`:
+no `qmlRegisterType`, and no C++ singleton anywhere in `src/`. Twelve names are
+registered in `src/engine/EditorContext.cpp:47-59`:
 
 | QML name | C++ type |
 |---|---|
@@ -94,8 +94,10 @@ registered in `src/engine/EditorContext.cpp:47-58`:
 | `spectrumEngine` | `mv::SpectrumEngine` |
 | `project` | `mv::Project` |
 | `history` | `mv::History`: undo and redo |
+| `nodeClipboard` | `mv::NodeClipboard`: copying and pasting nodes |
 | `elementPictures` | `mv::ElementPictures`: the pictures on the graph's cards, and what is under a click. Its images come through the provider `image://elements/` |
 | `exportController` | `mv::ExportController` |
+| `systemFonts` | `mv::SystemFonts`: the fonts on this computer |
 | `ffmpegAvailable` | `bool` snapshot |
 | `ffmpegPath` | `QString` snapshot (currently unused by QML) |
 | `sessionWarning` | `QString`, joined warnings |

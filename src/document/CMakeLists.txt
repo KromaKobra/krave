@@ -12,6 +12,7 @@ add_library(krave_document STATIC
     History.h          History.cpp
     Lyrics.h           Lyrics.cpp
     Node.h             Node.cpp
+    NodeClipboard.h    NodeClipboard.cpp
     NodeGraph.h        NodeGraph.cpp
     NodePorts.h        NodePorts.cpp
     Project.h          Project.cpp
@@ -27,7 +28,7 @@ target_include_directories(krave_document PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(krave_document PUBLIC
     krave_core
     Qt6::Core
-    Qt6::Gui   # QColor on the node properties
+    Qt6::Gui   # QColor on the node properties, and the clipboard
     Qt6::Qml   # QQmlEngine::setObjectOwnership, Q_INVOKABLE registration
 )
 

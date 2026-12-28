@@ -15,7 +15,7 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 ./build/linux-debug/bin/tst_graph cyclesAreRejected                    # one case
 ```
 
-## The twelve targets
+## The thirteen targets
 
 | Target | Links | Platform plugin | Cases |
 |---|---|---|---|
@@ -27,10 +27,11 @@ ctest --test-dir build/linux-debug --output-on-failure -R renderList   # one pat
 | `tst_lyrics` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 20 |
 | `tst_session` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 6 |
 | `tst_history` | `krave_document` | none — `QTEST_GUILESS_MAIN` | 19 |
+| `tst_clipboard` | `krave_document` | `offscreen` | 12 |
 | `tst_pictures` | `krave_engine` | `offscreen` | 18 |
 | `tst_playback` | `krave_engine` | `offscreen` | 16 |
 | `tst_canvas` | `krave_document`, `krave_canvas` | `offscreen` | 46 |
-| `tst_ui` | `krave_gui` | `offscreen` | 119 |
+| `tst_ui` | `krave_gui` | `offscreen` | 123 |
 
 `tst_project` and `tst_graph` build a `QGuiApplication` only to own QML engine types, so
 they are pinned to `QT_QPA_PLATFORM=offscreen` to survive SSH, CI and a package build.
@@ -52,7 +53,7 @@ temporary folder, so it neither reads nor changes your own panel layout.
 
 ## The suite as an executable spec
 
-The 386 test names are **invariants, not descriptions**. Reading the list is a fast way to
+The 402 test names are **invariants, not descriptions**. Reading the list is a fast way to
 learn what the system guarantees, and a failing name usually tells you what you broke
 without opening the file.
 
@@ -212,6 +213,12 @@ Undo without an editor: the graph as data, going back to it, and what counts as 
 - `aLiveValueIsNotAStep`, `aStepThatChangesNothingIsNoStep`, `undoingToTheSavedStateClearsTheDot`,
   `newAndLoadClearTheHistory` are what their names say.
 
+### `tst_clipboard` — 12 cases
+
+Copying nodes without an editor: `aCopyHasEverySetting` walks every property of every type, and the
+rest are about which pipes and links a copy keeps, and in which project.
+→ [graph-rules § Copy and paste](../4-code/graph-rules.md#copy-and-paste)
+
 ### `tst_pictures` — 19 cases
 
 The pictures on the graph's cards, from a sheet of copies on.
@@ -276,7 +283,7 @@ solid), **`aMaskStandsStillWhileThePictureMoves`** (a Transform on either side o
 `aMaskIsDrawnAsAnyPictureIs` (with a transform, a blur and a mask of its own) and `aMaskedLayerStillBlends`.
 → [ADR-0034](../decisions/0034-a-mask-cuts-each-layer-with-a-picture-of-its-own.md)
 
-### `tst_ui` — 119 cases
+### `tst_ui` — 123 cases
 
 | Test | Invariant |
 |---|---|
@@ -301,6 +308,8 @@ solid), **`aMaskStandsStillWhileThePictureMoves`** (a Transform on either side o
 | `aDragInTheInspectorIsOneUndo`, `draggingACardIsOneUndo`, `movingAPipeIsOneUndo` | by a real mouse, several frames long |
 | `ctrlZBelongsToWhateverIsBeingTyped` | the field's while typing, the project's after Return |
 | `ctrlZUndoesADelete`, `portsSayWhetherTheyAreConnected` | the node, its card, its lines and its ports |
+| `ctrlCAndCtrlVCopyNodes`, `aPasteFindsRoom`, `pastingHereIsWhereTheMenuWas` | a copy lies on no other card, and is in view |
+| `ctrlCInANumberFieldIsTheNumbers` | and not the node's, even when the field is only focused |
 | `leavingAsksOnlyWhenThereAreChanges`, `dontSaveGoesOn`, `saveSavesAndGoesOn`, `savingAProjectWithNoFileAsksWhere`, `aSaveThatFailsLeavesTheProject` | New, Open, Quit and closing the window |
 | **`pipesAndLinksMeetTheirPorts`** | in every look at every zoom: pipes are drawn from numbers, ports by the cards |
 | **`looksAndZoomLeaveTheProjectAlone`** | for every example: not a position written, nothing to undo, nothing to save |

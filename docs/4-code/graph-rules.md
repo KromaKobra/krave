@@ -1,6 +1,6 @@
 # 4 · Graph rules — ports, linking, cycles, deletion
 
-**Sources:** `src/document/NodePorts.h`, `src/document/NodePorts.cpp`, `src/document/NodeGraph.h`, `src/document/NodeGraph.cpp`, `src/document/Node.cpp`, `src/document/Drive.h`, `src/document/Drive.cpp`, `tests/tst_graph.cpp`
+**Sources:** `src/document/NodePorts.h`, `src/document/NodePorts.cpp`, `src/document/NodeGraph.h`, `src/document/NodeGraph.cpp`, `src/document/Node.cpp`, `src/document/Drive.h`, `src/document/Drive.cpp`, `src/document/NodeClipboard.*`, `tests/tst_graph.cpp`, `tests/tst_clipboard.cpp`
 
 Everything that decides what may connect to what, and what happens when the graph
 changes.
@@ -293,6 +293,30 @@ nothing new if nodes only went, and otherwise the ones that changed.
 
 ---
 
+## Copy and paste
+
+`NodeClipboard` puts a `Snapshot` of the copied nodes on the system's clipboard, written the way a
+project file is and with the same version number, under a type of its own:
+`application/x-krave-nodes+json`. So a paste works in another project and in another Krave.
+
+| What is joined to a copied node | In the copy |
+|---|---|
+| a pipe or a link from another copied node | the same, between the copies |
+| an audio pipe, a mask or a link from a node that was not copied | kept, from that same node |
+| what it is on top of (a `stacked` port) | left out: joining the original and the copy would draw it twice |
+| whatever its output goes to | left out |
+| the Output, the Audio node | never copied |
+
+"That same node" is looked up by id, which holds only in the document it was copied in. In another
+one the ids are other nodes, and only the track is found again: the clipboard says which id it was.
+
+`NodeGraph::addCopies` makes the nodes, under new ids, and sends each signal once. Where they go is
+`GraphCanvas.roomFor`: the nearest place with no card on it, from where the originals were, or from
+the middle of the view when that is out of sight. "Paste here" in the background's menu puts them
+where the menu was opened.
+
+---
+
 ## Port index *is* compositing order
 
 `NodePorts.cpp:9-13` explains three behaviours at once:
@@ -362,6 +386,7 @@ would land level with the separator".
 | `addNode(typeId, x, y)` | add menu |
 | `removeNodes` / `canRemove` | `Delete` shortcut |
 | `selectAll` | `Ctrl+A` |
+| `nodeClipboard.copy` / `places` / `paste` | `Ctrl+C`, `Ctrl+V`, "Paste here" |
 | `canLink` / `link` / `unlink` | drag-to-connect |
 | `nodeById` / `nodeAt(row)` | card lookup, port hit test |
 | `canDrive` / `addDrive` / `removeDrive` / `driveFor` / `isDrivable` / `hasAudio` | the inspector's link button and rows |
@@ -404,6 +429,9 @@ Model roles: `nodeObject`, `name`, `typeId`, `layerVisible`.
 | `restoringASettingTouchesNothingElse` | undoing a number rebuilds nothing |
 | `restoringADeletedNodeBringsBackItsPipesAndLinks` | id, row, pipes, links and their numbers |
 | `restoringEveryPropertyOfEveryType` | whatever is saved can be undone |
+| `aCopyHasEverySetting` | whatever is saved is copied |
+| `aCopyIsNotPutOnTopOfAnything`, `aCopyHearsWhatTheOriginalHears`, `aCopiedMaskKeepsItsMask` | which pipes a copy keeps |
+| `anotherProjectSharesOnlyItsTrack` | an id is not taken for another project's node |
 
 ---
 

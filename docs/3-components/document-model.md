@@ -1,6 +1,6 @@
 # 3 · The document model
 
-**Sources:** `src/document/Node.*`, `src/document/NodePorts.*`, `src/document/NodeGraph.*`, `src/document/RenderList.*`, `src/document/Snapshot.*`, `src/document/History.*`, `src/document/Project.*`, `src/document/Session.*`
+**Sources:** `src/document/Node.*`, `src/document/NodePorts.*`, `src/document/NodeGraph.*`, `src/document/RenderList.*`, `src/document/Snapshot.*`, `src/document/History.*`, `src/document/NodeClipboard.*`, `src/document/Project.*`, `src/document/Session.*`
 
 The `krave_document` library: what a project *is*, in memory and on disk. Headless — no Quick, no
 Multimedia — so all of it is testable without a window.
@@ -18,6 +18,7 @@ graph TB
     proj["<b>Project</b><br/>.krv save/load<br/>via QMetaObject walk"]
     snap["<b>Snapshot</b><br/>the graph as plain data"]
     hist["<b>History</b><br/>undo and redo"]
+    clip["<b>NodeClipboard</b><br/>copy and paste"]
     sess["<b>Session</b><br/>session.json<br/>last project, track, volume"]
 
     node -->|spec| ports
@@ -29,6 +30,8 @@ graph TB
     proj -->|saves| snap
     hist -->|keeps many| snap
     hist -->|restore| graph
+    clip -->|copies one| snap
+    clip -->|addCopies| graph
     rl -.->|topologyChanged only| graph
 
     style graph fill:#9184d9,stroke:#6b5fb8,color:#ffffff

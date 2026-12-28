@@ -134,6 +134,7 @@ broken. The ones that fail *silently* are marked.
 | `src/document/NodePorts.cpp` | `docs/4-code/graph-rules.md` (the port grid) |
 | `src/document/Drive*` | `docs/4-code/graph-rules.md` (§ Drives) |
 | `src/document/Snapshot.*`, `src/document/History.*` | `docs/4-code/graph-rules.md` (§ Undo) |
+| `src/document/NodeClipboard.*` | `docs/4-code/graph-rules.md` (§ Copy and paste) |
 | `src/document/RenderList.*` | `docs/4-code/render-list.md` |
 | `Project.cpp` on-disk shape | `docs/4-code/project-format.md` **and bump `kFormatVersion`** |
 | `src/engine/ExportController.cpp`, `src/core/H264Encoder.cpp` | `docs/4-code/export-pipeline.md` |

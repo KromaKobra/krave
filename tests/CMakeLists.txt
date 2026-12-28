@@ -43,6 +43,12 @@ target_link_libraries(tst_history PRIVATE krave_document Qt6::Test)
 set_target_properties(tst_history PROPERTIES WIN32_EXECUTABLE FALSE)
 add_test(NAME tst_history COMMAND tst_history)
 
+# Copying and pasting nodes. Not in tst_history, because a clipboard takes a platform.
+qt_add_executable(tst_clipboard tst_clipboard.cpp)
+target_link_libraries(tst_clipboard PRIVATE krave_document Qt6::Test)
+set_target_properties(tst_clipboard PROPERTIES WIN32_EXECUTABLE FALSE)
+add_test(NAME tst_clipboard COMMAND tst_clipboard)
+
 # Lyrics: reading a file, and which line is where at which moment.
 qt_add_executable(tst_lyrics tst_lyrics.cpp)
 target_link_libraries(tst_lyrics PRIVATE krave_document Qt6::Test)
@@ -92,5 +98,5 @@ add_test(NAME tst_ui COMMAND tst_ui)
 # These build a QGuiApplication only to own the QML engine types -- they open no
 # window. Forcing the offscreen platform keeps them runnable over SSH, in CI and
 # in the Nix build sandbox, where connecting to a display server would abort.
-set_tests_properties(tst_project tst_graph tst_playback tst_pictures tst_canvas tst_ui PROPERTIES
+set_tests_properties(tst_project tst_graph tst_clipboard tst_playback tst_pictures tst_canvas tst_ui PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
