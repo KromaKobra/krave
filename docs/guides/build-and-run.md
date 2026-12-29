@@ -169,7 +169,7 @@ VS Build Tools.
 
 > **No command-line flags work.** `main.cpp` contains no `QCommandLineParser` and never
 > inspects `argv`. The README's `krave --audio track.mp3` example and the headless
-> `--render` mode both date from before `5fa7fa8` removed all CLI parsing. See
+> `--render` mode both date from before `369c2b8` removed all CLI parsing. See
 > [Known discrepancies](../README.md#known-discrepancies).
 
 Import a track with `Ctrl+I` instead. The editor reopens the last project, the last track

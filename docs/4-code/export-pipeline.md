@@ -266,7 +266,7 @@ they skip. → [how to run them](../guides/testing-and-debugging.md#the-ones-tha
 None of those looks at the pixels. `tst_ui::anExportedFrameHasNoMarks` does, but only to see that
 an outline and a fade in the editor change none of them. `tst_ui::anExportKeepsItsColours` checks four
 colours in each codec, read the way a player reads them, and the labels. The headless `--render --cancel-after N` mode that once provided
-regression coverage was deleted in `5fa7fa8` along with all CLI parsing — see
+regression coverage was deleted in `369c2b8` along with all CLI parsing — see
 [Known discrepancies](../README.md#known-discrepancies).
 
 What is verified: `tst_fft::analyzerSmoothingIsFrameRateIndependent` pins the DSP half of

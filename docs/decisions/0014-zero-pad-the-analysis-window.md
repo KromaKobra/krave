@@ -1,6 +1,6 @@
 # ADR-0014 — Zero-pad the analysis window rather than round it to a power of two
 
-**Status:** Accepted · **Source:** commit `32d7a8a`, `src/core/SpectrumAnalyzer.h:70-84` · **Pinned by:** `windowLengthSetsResolutionContinuously`
+**Status:** Accepted · **Source:** commit `ce9e61f`, `src/core/SpectrumAnalyzer.h:70-84` · **Pinned by:** `windowLengthSetsResolutionContinuously`
 
 ## Context
 

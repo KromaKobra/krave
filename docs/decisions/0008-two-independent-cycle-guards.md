@@ -1,6 +1,6 @@
 # ADR-0008 — Cycles are rejected at link time and guarded again in the flatten
 
-**Status:** Accepted · **Source:** commit `3281a95` · **Pinned by:** `cyclesAreRejected`, `flattenSurvivesACycleBuiltByHand`, `aCycleThroughAMergesSecondInputIsRefused`
+**Status:** Accepted · **Source:** commit `1c10603` · **Pinned by:** `cyclesAreRejected`, `flattenSurvivesACycleBuiltByHand`, `aCycleThroughAMergesSecondInputIsRefused`
 
 ## Context
 

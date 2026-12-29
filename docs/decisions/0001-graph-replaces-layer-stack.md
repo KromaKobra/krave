@@ -1,6 +1,6 @@
 # ADR-0001 — The graph replaces the layer stack
 
-**Status:** Accepted · **Source:** commit `3281a95` · **Pinned by:** `renderListFollowsTheVisualChain`, `renderListSkipsUnreachableNodes`, `organizingNodesNeverAppearInTheRenderList`
+**Status:** Accepted · **Source:** commit `1c10603` · **Pinned by:** `renderListFollowsTheVisualChain`, `renderListSkipsUnreachableNodes`, `organizingNodesNeverAppearInTheRenderList`
 
 ## Context
 

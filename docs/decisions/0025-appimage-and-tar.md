@@ -43,5 +43,5 @@ Nothing updates Krave by itself.
 ## Revisiting it
 
 If somebody wants to look after an AUR or COPR package, the old recipes are a start:
-`git show 4c7432b:packaging/arch/PKGBUILD` and `packaging/fedora/krave.spec` beside it. They
+`git show 3e60518:packaging/arch/PKGBUILD` and `packaging/fedora/krave.spec` beside it. They
 should ask for the exact Qt version.

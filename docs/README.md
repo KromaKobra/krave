@@ -118,7 +118,7 @@ Things the repository currently claims that the code no longer does. Documented 
 rather than silently corrected, because fixing them is a code change:
 
 - **No command-line flags work.** `main.cpp` contains no `QCommandLineParser` and never
-  inspects `argv`. The headless `--render` mode was deleted in `5fa7fa8` (a rename
+  inspects `argv`. The headless `--render` mode was deleted in `369c2b8` (a rename
   commit — almost certainly collateral damage, no commit message mentions it).
   `.vscode/launch.json:63,137` still define launch configs passing `--render`; they
   silently open the editor instead. That removal also took the export pipeline's only

@@ -54,7 +54,7 @@ a chain; walking it backwards produces the draw order. A **Merge** branches it i
 tree, and its two subtrees land one after another because port order is compositing
 order.
 
-This replaced a flat layer stack in `3281a95`. The argument that forced it was one
+This replaced a flat layer stack in `1c10603`. The argument that forced it was one
 property: `BarLayer::providerId`, an explicit reference from a bar layer to the provider
 feeding it. It had no UI, it was 0 in every project file, and it only ever resolved
 correctly because the loader happened to renumber ids from 1 in array order. **A stack

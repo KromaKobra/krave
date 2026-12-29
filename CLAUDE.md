@@ -178,6 +178,6 @@ explicitly that none exists.
 - **QML `console.log` prints nothing in this Qt build.** Debug via side effects — a visible
   property, a colour change. `qWarning` from C++ does work.
 - **No command-line flags work.** `main.cpp` has no `QCommandLineParser`. The `--render`
-  mode and `--audio` flag were removed in `5fa7fa8`; the README and
+  mode and `--audio` flag were removed in `369c2b8`; the README and
   `.vscode/launch.json` still reference them. See
   [Known discrepancies](docs/README.md#known-discrepancies).

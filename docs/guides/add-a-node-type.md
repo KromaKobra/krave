@@ -1,7 +1,7 @@
 # Guide · Add a node type
 
-**Derived from** the commits that actually added nodes: `4e40c67` (merge, transform,
-image) and `c5efbd9` (blur). Every file below appears in one of those diffs.
+**Derived from** the commits that actually added nodes: `a64456e` (merge, transform,
+image) and `41e1796` (blur). Every file below appears in one of those diffs.
 
 Read [4 · node-reference](../4-code/node-reference.md) and
 [4 · graph-rules](../4-code/graph-rules.md) first.

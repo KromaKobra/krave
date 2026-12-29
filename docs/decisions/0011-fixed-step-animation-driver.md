@@ -1,6 +1,6 @@
 # ADR-0011 — Export installs a fixed-step animation driver
 
-**Status:** Accepted · **Source:** commit `e8749d7`, `src/engine/ExportController.cpp:37-64` · **Pinned by:** **none** — see below
+**Status:** Accepted · **Source:** commit `075058f`, `src/engine/ExportController.cpp:37-64` · **Pinned by:** **none** — see below
 
 ## Context
 
@@ -58,7 +58,7 @@ since been removed, and today's particles have no animation in them
 **There is no test.** The original commit verified it by measurement — "mean luma at the
 same timestamp differs by 0.6% between a 30 fps and a 60 fps render of the same project" —
 but that was a manual check, and the `--render` headless mode that made such checks
-scriptable was deleted in `5fa7fa8`.
+scriptable was deleted in `369c2b8`.
 
 A pinning test would render a project containing an animation at 30 and at 60 fps and
 compare frames at equal timestamps. It needs a headless render entry point to exist first.

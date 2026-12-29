@@ -1,6 +1,6 @@
 # ADR-0003 — The port table lives in C++, not QML
 
-**Status:** Accepted · **Source:** commit `2599abb`, `src/document/NodePorts.h:55-58` · **Pinned by:** `portTableCoversEveryNodeType`, `portTableInvariantsHold`, `onlyDataDependenciesAreRequired`
+**Status:** Accepted · **Source:** commit `38ce840`, `src/document/NodePorts.h:55-58` · **Pinned by:** `portTableCoversEveryNodeType`, `portTableInvariantsHold`, `onlyDataDependenciesAreRequired`
 
 ## Context
 

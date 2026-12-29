@@ -1,6 +1,6 @@
 # ADR-0004 — Connections are serialized by port name, never by index
 
-**Status:** Accepted · **Source:** commit `2599abb`, `src/document/NodePorts.h:21-24` · **Pinned by:** `connectionsRoundTripByPortName`, `aMergesTwoEdgesSurviveAsDistinctPorts`
+**Status:** Accepted · **Source:** commit `38ce840`, `src/document/NodePorts.h:21-24` · **Pinned by:** `connectionsRoundTripByPortName`, `aMergesTwoEdgesSurviveAsDistinctPorts`
 
 ## Context
 

@@ -235,7 +235,7 @@ launch."
 ## Migration: `migrate_v2_to_v3.py`
 
 Gone from the tree, as it asked to be: "DELETE THIS FILE once your projects are converted."
-It is last in commit `97347dc`, and described here because it is also the best account of what
+It is last in commit `5d6d739`, and described here because it is also the best account of what
 changed between the formats.
 
 Writes `<name>-v3.mvproj` **alongside** the input rather than over it, because "saving

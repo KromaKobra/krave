@@ -1,6 +1,6 @@
 # Guide · Add a shader effect
 
-**Derived from** `c5efbd9`, which added `blur_separable.frag` and `chroma_split.frag`
+**Derived from** `41e1796`, which added `blur_separable.frag` and `chroma_split.frag`
 together with the blur node.
 
 Read [4 · shaders](../4-code/shaders.md) first.

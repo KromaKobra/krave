@@ -24,7 +24,7 @@ Adding `migrateFromV2` would mean carrying all three forever.
 conversion script. `tools/migrate_v2_to_v3.py` does the job once, offline.
 
 > The script is gone, as it asked to be ("DELETE THIS FILE once your projects are
-> converted"). It is last in commit `97347dc`, and the error message says so in other words.
+> converted"). It is last in commit `5d6d739`, and the error message says so in other words.
 > The rest of this page describes it as it was.
 
 ## Consequences
