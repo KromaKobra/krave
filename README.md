@@ -46,6 +46,8 @@ On Fedora or Arch Linux, [install the build dependencies](docs/guides/build-and-
 3. Click **Track title** on the canvas and enter your song's name under **Properties → Content → Text**.
 4. Press `Ctrl+E` to export your video.
 
+This app already has immense customizability so you can make your visualizer unique. However, it is unreleased because there are still many bugs, inadequate example projects to get the creativity flowing, and no support for Windows just yet. v1.0.0 is on its way. :)
+
 ## Where to go next
 
 | I want to… | Go to |

@@ -51,6 +51,8 @@
             "to": 13
         }
     ],
+    "drives": [
+    ],
     "format": "music-visualizer-project",
     "nodes": [
         {
@@ -65,9 +67,17 @@
         {
             "id": 2,
             "props": {
+                "eqBass": 0,
+                "eqHighMids": 0,
+                "eqLowMids": 0,
+                "eqMids": 0,
+                "eqTreble": 0,
                 "graphX": 40,
                 "graphY": 40,
-                "name": "Audio"
+                "keepPitch": false,
+                "name": "Audio",
+                "pitch": 0,
+                "speed": 1.15
             },
             "type": "audio"
         },
@@ -96,10 +106,17 @@
                 "minHz": -72,
                 "name": "Audio provider",
                 "normalizationTau": 3,
+                "peakFocus": 0,
+                "pillarWidth": 0.12,
                 "scalingCurve": "log",
+                "shapePillars": false,
                 "smoothMs": 45,
                 "smoothingMode": "attackDecay",
                 "spatialSmoothing": 0.44,
+                "standInHeight": 0,
+                "standInMaxHz": 2000,
+                "standInMinHz": 150,
+                "standInWidth": 0.2222222222222222,
                 "tiltDbPerOctave": 0,
                 "windowMs": 160
             },
@@ -119,7 +136,12 @@
                 "posX": 0.5,
                 "posY": 0.5,
                 "sizeH": 1,
-                "sizeW": 1
+                "sizeW": 1,
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
             },
             "type": "background"
         },
@@ -143,6 +165,7 @@
                 "layerRotation": 0,
                 "layerVisible": true,
                 "maxHeight": 0.6000000000000001,
+                "melt": 0.35,
                 "minHeight": 0.01,
                 "mirrorBars": false,
                 "mirrorSpectrum": true,
@@ -151,8 +174,16 @@
                 "posX": 0.5,
                 "posY": 0.45,
                 "reactiveBrightness": 0,
+                "roundCorners": false,
+                "shape": "bars",
+                "singleCentreBar": false,
                 "sizeH": 1.1,
-                "sizeW": 1.29
+                "sizeW": 1.29,
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
             },
             "type": "spectrum"
         },
@@ -170,12 +201,17 @@
             "props": {
                 "alignment": "center",
                 "blendMode": "normal",
-                "bold": true,
                 "color": "#ffffffff",
                 "fontFamily": "Segoe UI",
                 "fontScale": 0.06,
+                "fontWeight": 700,
+                "glitchAmount": 0.5,
+                "glitchEnabled": false,
+                "glitchOften": 0.25,
+                "glitchSplit": 0.06,
                 "graphX": 304,
                 "graphY": 24,
+                "italic": false,
                 "layerOpacity": 1,
                 "layerRotation": 0,
                 "layerVisible": true,
@@ -184,7 +220,18 @@
                 "posY": 0.94,
                 "sizeH": 1,
                 "sizeW": 1,
-                "text": "Track title"
+                "sweepColor": "#ffff5fa2",
+                "sweepEnabled": false,
+                "sweepEvery": 4,
+                "sweepGlow": 0.6,
+                "sweepTakes": 1,
+                "sweepWidth": 0.15,
+                "text": "Track title",
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
             },
             "type": "text"
         },
@@ -207,7 +254,12 @@
                 "posY": 0.5,
                 "sizeH": 0.49,
                 "sizeW": 0.51,
-                "source": "file:///home/kroma/Pictures/Wallpapers/nix-bright.png"
+                "source": "file:///home/kroma/Pictures/Wallpapers/nix-bright.png",
+                "wiggleRotation": 0,
+                "wiggleSeed": 0,
+                "wiggleSpeed": 0.5,
+                "wiggleX": 0,
+                "wiggleY": 0
             },
             "type": "image"
         },
@@ -226,7 +278,11 @@
                 "chromaBlurAmount": 0.088,
                 "chromaBlurEnabled": true,
                 "chromaSplitAmount": 0.01,
+                "chromaSplitDirection": "outward",
                 "chromaSplitEnabled": true,
+                "chromaSplitKeep": 0,
+                "chromaSplitSmear": 0,
+                "chromaSplitStrength": 1,
                 "gaussianAmount": 0.02,
                 "gaussianEnabled": false,
                 "graphX": 264,
@@ -260,5 +316,5 @@
             "type": "merge"
         }
     ],
-    "version": 3
+    "version": 4
 }
